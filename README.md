@@ -11,3 +11,15 @@ Protótipo web que conta repetições pela câmera (agachamento, leg press, supi
 - Séries separadas automaticamente, carga por série, histórico salvo no navegador
 
 Para usar a câmera ao vivo, abra pelo GitHub Pages (HTTPS).
+
+## Dados
+
+Os dados ficam em um único documento JSON no `localStorage` do navegador (chave `rt_db`), separados por pessoa:
+
+```json
+{ "version": 1, "lastUser": "id", "users": { "id": { "name": "Fernando", "kg": { "squat": 60 },
+  "workouts": [ { "date": "10/12/2026", "start": 0, "end": 0, "duration": 1800, "source": "ao vivo",
+    "sets": [ { "ex": "squat", "kg": 60, "reps": 8, "valid": 7, "rest": 120, "chained": false, "vel": 0.6, "detail": [] } ] } ] } } }
+```
+
+Dá para baixar e importar esse JSON pela tela inicial. A mesma estrutura pode ir para um banco de verdade (Supabase, Firebase) depois.

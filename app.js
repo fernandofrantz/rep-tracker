@@ -302,38 +302,113 @@ function say(t) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; u.rate = 1.15; speechSynthesis.speak(u) } catch (_) {}
 }
 
-/* ---------- treino do dia e histórico ---------- */
-const today0 = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() };
-let today = store.get('rt_today', null);
-if (!today || today.day !== today0()) {
-  if (today && today.sets && today.sets.length) { const h = store.get('rt_hist2', []); h.unshift(today); store.set('rt_hist2', h) }
-  today = { day: today0(), date: new Date().toLocaleDateString('pt-BR'), sets: [] }; store.set('rt_today', today);
+/* ---------- banco de dados local (JSON no navegador) ---------- */
+// Um único documento JSON guardado no navegador. Estrutura pronta para ir para um servidor depois:
+// { version, lastUser, users: { [id]: { id, name, created, kg: {exercício: carga}, workouts: [ ... ] } } }
+const DB_KEY = 'rt_db';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let db = store.get(DB_KEY, null);
+if (!db || !db.users) db = { version: 1, lastUser: null, users: {} };
+const saveDb = () => store.set(DB_KEY, db);
+let me = db.lastUser && db.users[db.lastUser] ? db.users[db.lastUser] : null;
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// dados da versão anterior (sem perfis) vão para a primeira pessoa criada
+function migrateOld(u) {
+  const old = [].concat(store.get('rt_today', null) || [], store.get('rt_hist2', []) || []).filter(w => w && w.sets && w.sets.length);
+  if (!old.length) return;
+  for (const w of old) u.workouts.push({ id: uid(), date: w.date, start: w.sets[0].t || null, end: null, duration: null, source: 'antigo', sets: w.sets.map(x => ({ ex: x.ex, kg: x.kg, reps: x.reps, valid: x.valid, rest: x.rest ?? null })) });
+  store.del('rt_today'); store.del('rt_hist2');
 }
-const lastKg = ex => { for (let i = today.sets.length - 1; i >= 0; i--) if (today.sets[i].ex === ex && today.sets[i].kg !== '') return today.sets[i].kg; return store.get('rt_kg_' + ex, '') };
-function addSet(s) {
-  const vels = s.reps.map(r => r.vel).filter(v => v != null);
-  today.sets.push({ ex: s.ex, kg: s.kg ?? '', reps: s.reps.length, valid: s.reps.filter(r => r.min <= thr(s.ex)).length, rest: s.rest, vel: vels.length ? vels.reduce((a, b) => a + b, 0) / vels.length : null, t: Date.now() });
-  store.set('rt_today', today); if (s.kg !== '' && s.kg != null) store.set('rt_kg_' + s.ex, s.kg);
+function createUser(name) {
+  name = name.trim().slice(0, 40); if (!name) return null;
+  const ex = Object.values(db.users).find(u => u.name.toLowerCase() === name.toLowerCase());
+  if (ex) return ex;
+  const u = { id: uid(), name, created: Date.now(), kg: {}, workouts: [] };
+  if (!Object.keys(db.users).length) migrateOld(u);
+  db.users[u.id] = u; saveDb(); return u;
 }
-function setLines(sets) {
-  return sets.map((s, i) => `<div class="set-line"><span><b>${EX[s.ex] ? EX[s.ex].name : 'Exercício'}</b> · série ${i + 1}</span><span>${+s.reps} reps <span class="mut">(${+s.valid} válidas)</span> · ${fmtKg(s.kg)} kg</span></div>`).join('');
+function login(u) { me = u; db.lastUser = u.id; saveDb(); $('login').hidden = true; renderHome() }
+function showLogin() {
+  const users = Object.values(db.users).sort((x, y) => x.name.localeCompare(y.name));
+  const has = users.length > 0;
+  $('loginSel').innerHTML = users.map(u => `<option value="${esc(u.id)}" ${me && me.id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('') + '<option value="__new">+ Nova pessoa</option>';
+  $('loginPick').hidden = !has;
+  const syncNew = () => { const n = !has || $('loginSel').value === '__new'; $('loginNew').hidden = !n; if (n) setTimeout(() => $('loginName').focus(), 50) };
+  $('loginSel').onchange = syncNew; syncNew();
+  $('loginTitle').textContent = has ? 'Quem vai treinar?' : 'Como você se chama?';
+  $('login').hidden = false;
 }
+$('loginForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('loginSel').value;
+  if ($('loginPick').hidden || v === '__new') { const u = createUser($('loginName').value); if (!u) { $('loginName').focus(); return } $('loginName').value = ''; login(u) }
+  else login(db.users[v]);
+});
+$('switchUser').addEventListener('click', showLogin);
+
+const lastKg = ex => (me && me.kg[ex] != null) ? me.kg[ex] : '';
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const r2 = v => v == null ? null : Math.round(v * 100) / 100;
+function saveWorkout(sets, meta) {
+  if (!me) return;
+  const keep = sets.filter(x => !x.skip);
+  if (!keep.length) return;
+  const w = {
+    id: uid(), date: new Date(meta.startMs || Date.now()).toLocaleDateString('pt-BR'), start: meta.startMs || null, end: meta.endMs || null,
+    duration: meta.duration != null ? Math.round(meta.duration) : null, source: meta.source,
+    sets: keep.map(x => ({
+      ex: x.ex, kg: x.kg === '' || x.kg == null ? null : +x.kg, reps: x.reps.length, valid: x.reps.filter(r => r.min <= thr(x.ex)).length,
+      rest: x.rest == null ? null : Math.round(x.rest), chained: !!x.chained,
+      vel: r2(avg(x.reps.map(r => r.vel).filter(v => v != null))),
+      jumpH: r2(avg(x.reps.map(r => r.jumpH).filter(v => v != null))),
+      detail: x.reps.map(r => ({ angle: Math.round(r.min), down: r2(r.p1), up: r2(r.p2), vel: r2(r.vel), extra: (() => { const v = EX[x.ex].extra.val(r); return v == null ? null : Math.round(v) })() }))
+    }))
+  };
+  me.workouts.unshift(w);
+  for (const x of w.sets) if (x.kg != null) me.kg[x.ex] = x.kg;
+  saveDb();
+}
+const fmtDur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : Math.max(1, Math.round(s / 60)) + ' min';
 function renderHome() {
-  $('todaySec').hidden = !today.sets.length;
-  $('today').innerHTML = setLines(today.sets);
-  const h = store.get('rt_hist2', []);
-  $('hist').innerHTML = h.length ? h.slice(0, 30).map(w => {
+  if (!me) { $('who').textContent = ''; return }
+  $('who').textContent = me.name;
+  const W = me.workouts;
+  // progresso por exercício
+  const prog = {};
+  for (const w of W) for (const x of w.sets) {
+    const p = prog[x.ex] = prog[x.ex] || { sets: 0, reps: 0, best: 0, last: null, vol: 0, days: new Set() };
+    p.sets++; p.reps += +x.reps || 0; p.best = Math.max(p.best, +x.kg || 0); if (p.last == null && x.kg != null) p.last = x.kg; p.vol += (+x.kg || 0) * (+x.valid || 0); p.days.add(w.date);
+  }
+  $('prog').innerHTML = Object.keys(prog).length ? EX_ORDER.filter(k => prog[k]).map(k => { const p = prog[k]; return `<div class="set-line"><span><b>${EX[k].name}</b> · ${p.days.size} ${p.days.size > 1 ? 'treinos' : 'treino'}</span><span>${p.reps} reps · recorde ${fmtKg(p.best)} kg</span></div>` }).join('') : '<p class="mut" style="margin:0">Seu progresso aparece aqui depois do primeiro treino salvo.</p>';
+  $('hist').innerHTML = W.length ? W.slice(0, 40).map(w => {
     const by = {};
-    for (const s of w.sets) { (by[s.ex] = by[s.ex] || { n: 0, reps: 0, kg: 0 }); by[s.ex].n++; by[s.ex].reps += +s.reps; by[s.ex].kg = Math.max(by[s.ex].kg, +s.kg || 0) }
-    return `<div class="card wk"><b>${String(w.date).replace(/[<>&]/g, '')}</b>${Object.entries(by).map(([k, v]) => `<div class="set-line"><span>${EX[k] ? EX[k].name : 'Exercício'}</span><span>${v.n} séries · ${v.reps} reps · até ${fmtKg(v.kg)} kg</span></div>`).join('')}</div>`;
+    for (const x of w.sets) { const b = by[x.ex] = by[x.ex] || { n: 0, reps: 0, kg: 0 }; b.n++; b.reps += +x.reps || 0; b.kg = Math.max(b.kg, +x.kg || 0) }
+    return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''}${w.source === 'vídeo' ? ' · vídeo' : ''}</span></div>${Object.entries(by).map(([k, v]) => `<div class="set-line"><span>${EX[k] ? EX[k].name : 'Exercício'}</span><span>${v.n} ${v.n > 1 ? 'séries' : 'série'} · ${v.reps} reps · até ${fmtKg(v.kg)} kg</span></div>`).join('')}</div>`;
   }).join('') : '<p class="mut">Nenhum treino salvo ainda.</p>';
 }
-$('finishWk').addEventListener('click', () => {
-  if (!today.sets.length) return;
-  const h = store.get('rt_hist2', []); h.unshift(today); store.set('rt_hist2', h);
-  today = { day: today0(), date: new Date().toLocaleDateString('pt-BR'), sets: [] }; store.set('rt_today', today); renderHome();
+// exportar / importar o banco como arquivo JSON
+$('exportDb').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rep-tracker-dados-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
-renderHome();
+$('importDb').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (!d || !d.users) throw 0;
+    let n = 0;
+    for (const u of Object.values(d.users)) {
+      const cur = db.users[u.id] || Object.values(db.users).find(x => x.name.toLowerCase() === String(u.name).toLowerCase());
+      if (!cur) { db.users[u.id] = { id: u.id, name: String(u.name), created: u.created || Date.now(), kg: u.kg || {}, workouts: u.workouts || [] }; n += (u.workouts || []).length; continue }
+      const ids = new Set(cur.workouts.map(w => w.id));
+      for (const w of u.workouts || []) if (!ids.has(w.id)) { cur.workouts.push(w); n++ }
+      cur.workouts.sort((x, y) => (y.start || 0) - (x.start || 0)); Object.assign(cur.kg, u.kg || {});
+    }
+    saveDb(); $('dbMsg').textContent = `Importado: ${n} ${n === 1 ? 'treino' : 'treinos'}.`; renderHome();
+  } catch (_) { $('dbMsg').textContent = 'Esse arquivo não é um backup do Rep Tracker.' }
+});
+if (me) renderHome(); else showLogin();
 
 /* ---------- cartão de série (revisão) ---------- */
 function chart(series, ex) {
@@ -386,7 +461,7 @@ function setCard(el, set, idx, timeLabel, act = {}) {
   draw();
 }
 let vRun = 0;
-function showReview(sets, { title, video, timeOf }) {
+function showReview(sets, { title, video, timeOf, meta = {} }) {
   $('home').hidden = true; $('cam').hidden = true; $('vidv').hidden = false; scrollTo(0, 0);
   $('revTitle').textContent = title; $('vbox').hidden = !video;
   const out = $('vout');
@@ -413,7 +488,7 @@ function showReview(sets, { title, video, timeOf }) {
   $('vstat').textContent = sets.length ? `${sets.length} ${sets.length > 1 ? 'séries' : 'série'}. Confira o exercício e coloque a carga de cada uma.` : 'Nenhuma série encontrada. O corpo inteiro precisa aparecer e cada série começa com você parado na posição inicial.';
   const sv = $('saveAll'); sv.hidden = !sets.length; sv.textContent = 'Salvar treino'; sv.disabled = false;
   sv.onclick = () => {
-    for (const s of sets) if (!s.skip) addSet(s);
+    saveWorkout(sets, meta);
     store.del('rt_session'); sv.textContent = 'Treino salvo ✓'; sv.disabled = true; renderHome();
   };
 }
@@ -537,6 +612,7 @@ function liveTick(f, lm) {
   if (lm !== undefined) drawPose(ov, video, f && f.person && !camMoving ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', trail);
 }
 $('startBtn').addEventListener('click', async () => {
+  if (!me) { showLogin(); return }
   say(' ');
   $('home').hidden = true; $('cam').hidden = false; camOn = true; handler = liveResults;
   sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; $('wkCount').textContent = '0'; hud('', '');
@@ -551,7 +627,8 @@ function endLive() {
   const sets = sess.sets.slice(); sess = null;
   if (!sets.length) { $('cam').hidden = true; $('home').hidden = false; renderHome(); return }
   store.set('rt_session', { start: sessStart, sets });
-  showReview(sets, { title: 'Resumo do treino', timeOf: s => 'às ' + clock(s.start * 1000) });
+  const endMs = Date.now();
+  showReview(sets, { title: 'Resumo do treino', timeOf: s => 'às ' + clock(s.start * 1000), meta: { startMs: sessStart, endMs, duration: (endMs - sessStart) / 1000, source: 'ao vivo' } });
 }
 $('goBtn').addEventListener('click', endLive);
 $('closeCam').addEventListener('click', endLive);
@@ -596,7 +673,9 @@ $('file').addEventListener('change', async e => {
     $('vstat').textContent = `Analisando… ${Math.round(t / dur * 100)}% · ${S.all().length} ${S.all().length === 1 ? 'série' : 'séries'} até agora`;
   }
   S.close(); $('vprog').style.width = '100%';
-  showReview(S.sets, { title: 'Resumo do vídeo', video: true, timeOf: s => 'aos ' + mmss(s.start) + ' do vídeo' });
+  const vs = S.sets;
+  showReview(vs, { title: 'Resumo do vídeo', video: true, timeOf: s => 'aos ' + mmss(s.start) + ' do vídeo',
+    meta: { startMs: file.lastModified ? file.lastModified - dur * 1000 : Date.now(), endMs: file.lastModified || Date.now(), duration: vs.length ? vs[vs.length - 1].end - vs[0].start : 0, source: 'vídeo' } });
 });
 if (/[?&]debug/.test(location.search)) window.__rt = { showReview };
 }

@@ -100,6 +100,7 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
 <!-- HOME -->
 <main id="home">
   <div class="row sp"><h1 style="font-size:26px">Rep Tracker</h1><span class="mut small" id="mstat">carregando modelo…</span></div>
+  <div class="row sp" style="margin-top:6px"><span>Treinando como <b id="who"></b></span><button class="btn ghost" id="switchUser" style="min-height:40px">Trocar pessoa</button></div>
   <div class="hero">
     <h1>Seu treino, contado pela câmera.</h1>
     <p class="mut" style="margin:0">Apoie o celular, toque em começar e vá treinar. O app acha você na imagem, reconhece agachamento (com ou sem salto), leg press, supino e rosca direta, separa as séries sozinho, conta as repetições, mede a trajetória e a velocidade da barra e cronometra o descanso. Sem precisar voltar no celular.</p>
@@ -110,9 +111,9 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
     </div>
   </div>
 
-  <section class="sec" id="todaySec" hidden>
-    <div class="row sp"><h2>Treino de hoje</h2><button class="btn ghost" id="finishWk" style="min-height:40px">Encerrar treino</button></div>
-    <div class="card wk" id="today"></div>
+  <section class="sec">
+    <h2>Progresso</h2>
+    <div class="card wk" id="prog"></div>
   </section>
 
   <section class="sec">
@@ -131,6 +132,15 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
       <label class="row sp">Falar a contagem em voz alta <input type="checkbox" id="voice" style="width:24px;height:24px"></label>
     </div>
     <p class="mut small">Dica: de lado ou na diagonal mede melhor a amplitude. Tudo roda no seu celular; nenhum vídeo sai dele.</p>
+  </section>
+
+  <section class="sec">
+    <h2>Seus dados</h2>
+    <div class="card stack">
+      <p class="mut small" style="margin:0">Os treinos ficam guardados neste navegador, neste celular. Baixe o arquivo de vez em quando como backup, ou para levar para outro aparelho. No iPhone, adicione o app à Tela de Início para o Safari não apagar os dados.</p>
+      <div class="row"><button class="btn" id="exportDb">Baixar dados (JSON)</button><label class="btn ghost" for="importDb">Importar arquivo</label><input type="file" id="importDb" accept="application/json,.json" hidden></div>
+      <p class="mut small" id="dbMsg" style="margin:0"></p>
+    </div>
   </section>
 </main>
 
@@ -172,6 +182,16 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
   <div class="stack" id="vout"></div>
   <button class="btn pri full" id="saveAll" hidden style="margin-top:16px;min-height:56px">Salvar treino</button>
 </section>
+
+<!-- ENTRADA (perfil) -->
+<div class="sheet" id="login" hidden style="justify-content:center;padding:18px">
+  <form class="card stack" id="loginForm" style="max-width:420px;width:100%;margin:0 auto;padding:22px">
+    <h2 id="loginTitle" style="font-size:30px">Como você se chama?</h2>
+    <div id="loginPick" hidden><select id="loginSel" aria-label="Escolha a pessoa" style="width:100%"></select></div>
+    <div id="loginNew"><input type="text" id="loginName" placeholder="Seu nome" autocomplete="given-name" maxlength="40" style="width:100%;min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);padding:0 14px;font-size:17px"></div>
+    <button class="btn pri full" type="submit">Entrar</button>
+  </form>
+</div>
 
 <!-- FOLHA DA SÉRIE -->
 <div class="sheet" id="sheet" hidden><div class="in" id="sheetIn"></div></div>
