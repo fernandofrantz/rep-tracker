@@ -278,7 +278,7 @@ try {
 
 /* ---------- desenho: esqueleto e trajetória ---------- */
 const EDGES = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [11, 13], [13, 15], [12, 14], [14, 16], [27, 31], [28, 32]];
-function drawPose(cv, video, lm, color, trail) {
+function drawPose(cv, video, lm, color, trail, tag) {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H }
   const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, W, H);
@@ -287,6 +287,18 @@ function drawPose(cv, video, lm, color, trail) {
   if (trail && trail.length > 1) {
     ctx.lineWidth = 4 * dpr; ctx.strokeStyle = '#ffd23f'; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
     trail.forEach((p, i) => { const x = ox + p.x * w, y = oy + p.y * h; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) }); ctx.stroke();
+  }
+  if (tag) {
+    // cantoneiras em volta da pessoa travada + etiqueta
+    const pad = .06, x0 = ox + (tag.cx - tag.w / 2 - pad * tag.w) * w, x1 = ox + (tag.cx + tag.w / 2 + pad * tag.w) * w, y0 = oy + (tag.cy - tag.h / 2 - .05 * tag.h) * h, y1 = oy + (tag.cy + tag.h / 2 + .03 * tag.h) * h;
+    const L = Math.min(x1 - x0, y1 - y0) * .18;
+    ctx.strokeStyle = '#c6f432'; ctx.lineWidth = 4 * dpr; ctx.lineCap = 'round'; ctx.beginPath();
+    for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y) }
+    ctx.stroke();
+    const fs = 13 * dpr; ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+    const label = 'VOCÊ', tw = ctx.measureText(label).width + 14 * dpr, ty = Math.max(y0 - fs - 12 * dpr, 2 * dpr);
+    ctx.save(); if (getComputedStyle(cv.parentElement).transform.startsWith('matrix(-')) { ctx.translate(x0 + tw / 2, 0); ctx.scale(-1, 1); ctx.translate(-(x0 + tw / 2), 0) }
+    ctx.fillStyle = '#c6f432'; ctx.fillRect(x0, ty, tw, fs + 10 * dpr); ctx.fillStyle = '#111'; ctx.fillText(label, x0 + 7 * dpr, ty + fs + 2 * dpr); ctx.restore();
   }
   if (!lm) return;
   const p = i => [ox + lm[i].x * w, oy + lm[i].y * h];
@@ -536,15 +548,122 @@ function buildZooms() {
     await applyZoom(o.z); buildZooms();
   }));
 }
-$('flip').addEventListener('click', async () => { facing = mirror ? 'environment' : 'user'; devId = null; await openCam() });
-function frameSrc() {
-  if (digital <= 1) return video;
-  const vw = video.videoWidth, vh = video.videoHeight, cw = vw / digital, ch = vh / digital, ow = Math.min(cw, 720), oh = ow * ch / cw;
-  if (off.width !== Math.round(ow)) { off.width = Math.round(ow); off.height = Math.round(oh) }
-  offCtx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, off.width, off.height);
-  return off;
+$('flip').addEventListener('click', async () => { facing = mirror ? 'environment' : 'user'; devId = null; locker.reset(); await openCam() });
+// tocar em alguém na imagem trava o rastreamento nessa pessoa
+$('stage').addEventListener('click', e => {
+  if (!camOn || e.target.closest('button,select,.pill')) return;
+  const st = $('stage').getBoundingClientRect(), cx = st.width / 2, cy = st.height / 2;
+  let x = e.clientX - st.left, y = e.clientY - st.top;
+  x = cx + (x - cx) / (mirror ? -digital : digital); y = cy + (y - cy) / digital;   // desfaz o zoom e o espelho da tela
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
+  const sc = Math.min(st.width / vw, st.height / vh), ox = (st.width - vw * sc) / 2, oy = (st.height - vh * sc) / 2;
+  const nx = (x - ox) / (vw * sc), ny = (y - oy) / (vh * sc);
+  if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+  locker.reset({ x: nx, y: ny }); msg('Procurando quem você tocou…'); flashT = now() + 1;
+});
+$('lockPill').addEventListener('click', e => { e.stopPropagation(); locker.reset(); msg('Travamento liberado. Toque em você na tela, ou espere eu te achar.'); flashT = now() + 2 });
+/* recorte da imagem que vai para o modelo (zoom digital e/ou área em volta da pessoa travada), em coordenadas 0..1 do quadro inteiro */
+const FULL = { x: 0, y: 0, w: 1, h: 1 };
+const zoomRect = () => digital <= 1 ? FULL : { x: (1 - 1 / digital) / 2, y: (1 - 1 / digital) / 2, w: 1 / digital, h: 1 / digital };
+function cropSrc(src, r, canvas = off, ctx = offCtx) {
+  if (r.w >= .999 && r.h >= .999) return src;
+  const vw = src.videoWidth, vh = src.videoHeight, cw = r.w * vw, ch = r.h * vh, ow = Math.min(cw, 720), oh = ow * ch / cw;
+  if (canvas.width !== Math.round(ow) || canvas.height !== Math.round(oh)) { canvas.width = Math.round(ow); canvas.height = Math.round(oh) }
+  ctx.drawImage(src, r.x * vw, r.y * vh, cw, ch, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
-const unzoom = lm => digital <= 1 ? lm : lm.map(p => ({ x: .5 + (p.x - .5) / digital, y: .5 + (p.y - .5) / digital, z: p.z, visibility: p.visibility }));
+const unmap = (lm, r) => r === FULL ? lm : lm.map(p => ({ x: r.x + p.x * r.w, y: r.y + p.y * r.h, z: p.z, visibility: p.visibility }));
+
+/* ---------- travamento na pessoa que treina ---------- */
+// Assinatura: cores da roupa (tronco e coxas), proporções do corpo em 3D e posição. Com a pessoa travada,
+// o modelo só recebe um recorte em volta dela; quem passa ao lado fica fora da imagem analisada.
+// Se ela some (descanso), a busca volta para o quadro inteiro e só aceita quem tiver a mesma assinatura.
+const sampCv = document.createElement('canvas'), sampCtx = sampCv.getContext('2d', { willReadFrequently: true });
+function colors(src, lm) {
+  try {
+    const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height, W = 48, H = Math.max(16, Math.round(48 * sh / sw));
+    sampCv.width = W; sampCv.height = H; sampCtx.drawImage(src, 0, 0, W, H);
+    const d = sampCtx.getImageData(0, 0, W, H).data;
+    const px = (x, y) => { let r = 0, g = 0, b = 0, n = 0; const X = Math.round(x * W), Y = Math.round(y * H);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const xx = X + i, yy = Y + j; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const k = (yy * W + xx) * 4; r += d[k]; g += d[k + 1]; b += d[k + 2]; n++ }
+      return n ? [r / n, g / n, b / n] : null };
+    const lerp = (a, b, t) => ({ x: lm[a].x + (lm[b].x - lm[a].x) * t, y: lm[a].y + (lm[b].y - lm[a].y) * t });
+    const mean = arr => { arr = arr.filter(Boolean); if (!arr.length) return null; return [0, 1, 2].map(i => arr.reduce((s, c) => s + c[i], 0) / arr.length) };
+    const top = mean([[11, 24, .4], [12, 23, .4], [11, 24, .6], [12, 23, .6]].map(([a, b, t]) => { const p = lerp(a, b, t); return px(p.x, p.y) }));
+    const legs = lm[25].visibility > .5 || lm[26].visibility > .5;
+    const bot = legs ? mean([[23, 25, .4], [23, 25, .6], [24, 26, .4], [24, 26, .6]].map(([a, b, t]) => { const p = lerp(a, b, t); return px(p.x, p.y) })) : null;
+    return { top, bot };
+  } catch (_) { return null }
+}
+function colDist(a, b) {
+  if (!a || !b) return .15;
+  const dd = (x, y) => x && y ? Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) / 441 : null;
+  const v = [dd(a.top, b.top), dd(a.bot, b.bot)].filter(x => x != null);
+  return v.length ? Math.max(...v) : .15;
+}
+function props(W) {
+  if (!W) return null;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), mid = (a, b) => ({ x: (W[a].x + W[b].x) / 2, y: (W[a].y + W[b].y) / 2, z: (W[a].z + W[b].z) / 2 });
+  const tor = dist(mid(11, 12), mid(23, 24)) || .01;
+  return [dist(W[11], W[12]) / tor, (dist(W[23], W[25]) + dist(W[24], W[26])) / 2 / tor, (dist(W[25], W[27]) + dist(W[26], W[28])) / 2 / tor];
+}
+const propDist = (a, b) => a && b ? Math.max(...a.map((v, i) => Math.abs(v - b[i]) / Math.max(b[i], .05))) : 0;
+function bbox(lm) {
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0, n = 0;
+  for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) if (lm[i].visibility > .5) { n++; x0 = Math.min(x0, lm[i].x); x1 = Math.max(x1, lm[i].x); y0 = Math.min(y0, lm[i].y); y1 = Math.max(y1, lm[i].y) }
+  return n < 4 ? null : { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+}
+class Locker {
+  constructor() { this.reset() }
+  reset(pick = null) { this.T = null; this.pick = pick; this.roi = null; this.seen = null; this.cnt = 0; this.other = 0 }
+  get locked() { return !!this.T }
+  lost(t) { return this.T && t - this.T.okT > 1.2 }
+  // área da imagem a analisar
+  rect(base, t) {
+    let want = null;
+    if (this.pick) want = { cx: this.pick.x, cy: this.pick.y, w: .5, h: .9 };
+    else if (this.T && !this.lost(t)) { const b = this.T.box; want = { cx: b.cx, cy: b.cy, w: Math.max(b.w * 1.9, .4), h: Math.max(b.h * 1.5, .55) } }
+    if (!want) { this.roi = null; return base }
+    // histerese: só move o recorte quando a pessoa chega perto da borda
+    const r = this.roi, b = this.T && this.T.box;
+    const inside = r && b && b.cx - b.w / 2 > r.x + r.w * .08 && b.cx + b.w / 2 < r.x + r.w * .92 && b.cy - b.h / 2 > r.y + r.h * .05 && b.cy + b.h / 2 < r.y + r.h * .95;
+    if (!r || !inside || this.pick) {
+      const x0 = Math.max(base.x, want.cx - want.w / 2), y0 = Math.max(base.y, want.cy - want.h / 2);
+      const x1 = Math.min(base.x + base.w, want.cx + want.w / 2), y1 = Math.min(base.y + base.h, want.cy + want.h / 2);
+      if (x1 - x0 < .1 || y1 - y0 < .1) return base;
+      this.roi = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      try { pose.reset && pose.reset() } catch (_) {}
+    }
+    return this.roi;
+  }
+  // devolve true se o esqueleto encontrado é a pessoa travada
+  check(t, lm, wl, src, person) {
+    const box = lm && bbox(lm);
+    if (!box || !person) { if (!this.T) this.seen = null; return false }
+    if (!this.T) {
+      if (this.pick && Math.hypot(box.cx - this.pick.x, box.cy - this.pick.y) > Math.max(box.w, box.h) * .9) return false;
+      if (this.seen == null) this.seen = t;
+      if (t - this.seen < .8 && !this.pick) return true;
+      this.T = { box, sig: colors(src, lm), prop: props(wl), okT: t }; this.pick = null;
+      return true;
+    }
+    const T = this.T, lost = this.lost(t);
+    const dc = Math.hypot(box.cx - T.box.cx, box.cy - T.box.cy) / Math.max(T.box.w, T.box.h, .1);
+    const col = (++this.cnt % 3 === 0 || lost) ? colors(src, lm) : null;
+    const cd = col ? colDist(col, T.sig) : (T.cd ?? 0), pd = propDist(props(wl), T.prop);
+    const ok = lost ? (cd < .2 && pd < .35) : (dc < .7 && cd < .3 && pd < .5);
+    if (ok) {
+      T.okT = t; T.cd = cd; this.other = 0;
+      T.box = { cx: T.box.cx * .5 + box.cx * .5, cy: T.box.cy * .5 + box.cy * .5, w: T.box.w * .7 + box.w * .3, h: T.box.h * .7 + box.h * .3 };
+      if (col && cd < .12 && T.sig && col.top) T.sig = { top: T.sig.top.map((v, i) => v * .9 + col.top[i] * .1), bot: T.sig.bot && col.bot ? T.sig.bot.map((v, i) => v * .9 + col.bot[i] * .1) : (T.sig.bot || col.bot) };
+      if (!T.prop) T.prop = props(wl);
+    } else this.other = t;
+    return ok;
+  }
+}
+const locker = new Locker();
+let lastRect = FULL;
+function frameSrc() { lastRect = locker.rect(zoomRect(), now()); return cropSrc(video, lastRect) }
 
 /* ---------- detector de câmera se mexendo ---------- */
 // compara miniaturas 32x24 de quadros seguidos: se quase a imagem toda muda, é o celular que está se mexendo, não a pessoa
@@ -569,15 +688,16 @@ function msg(t, cls = '') { const m = $('msg'); m.textContent = t; m.className =
 function hud(big, small) { $('cnt').textContent = big; $('hudlab').textContent = small }
 async function camLoop() {
   while (camOn) {
-    if (ready && video.readyState >= 2 && video.videoWidth) { try { const src = frameSrc(); camMoving = camMotion(src); await pose.send({ image: src }) } catch (e) { console.error(e); await sleep(200) } }
+    if (ready && video.readyState >= 2 && video.videoWidth) { try { camMoving = camMotion(video); const src = frameSrc(); await pose.send({ image: src }) } catch (e) { console.error(e); await sleep(200) } }
     else { if (sess) liveTick(null); await sleep(100) }
     await raf();
   }
 }
 function liveResults(r) {
   if (!camOn || !sess) return;
-  const lm = r.poseLandmarks ? unzoom(r.poseLandmarks) : null;
-  const f = lm ? feats(lm, r.poseWorldLandmarks, video.videoWidth / video.videoHeight) : null;
+  const lm = r.poseLandmarks ? unmap(r.poseLandmarks, lastRect) : null;
+  let f = lm ? feats(lm, r.poseWorldLandmarks, video.videoWidth / video.videoHeight) : null;
+  if (f && !camMoving && !locker.check(now(), lm, r.poseWorldLandmarks, video, f.person)) f = { ...f, person: false, other: f.person };
   liveTick(f, lm);
 }
 function liveTick(f, lm) {
@@ -603,19 +723,24 @@ function liveTick(f, lm) {
   if (t > flashT) {
     if (!ready) msg('Carregando o modelo de pose…');
     else if (sess.status === 'moving') msg('Câmera se mexendo. Começo a contar quando ela ficar parada.', 'warn');
-    else if (sess.status === 'absent') msg(s ? 'Te perdi de vista. Volte para o quadro.' : 'Procurando você… Deixe o corpo inteiro aparecer.', 'warn');
+    else if (sess.status === 'absent' && f && f.other && locker.locked) msg('Tem outra pessoa no quadro. Ignorando e procurando você…', 'warn');
+    else if (sess.status === 'absent') msg(s ? 'Te perdi de vista. Volte para o quadro.' : locker.pick ? 'Procurando quem você tocou…' : 'Procurando você… Deixe o corpo inteiro aparecer.', 'warn');
     else if (sess.status === 'locking') msg('Te achei. Só um instante…');
     else if (s) msg('Contando', 'go');
     else if (sess.armed) msg('Pronto. Pode começar.', 'go');
     else msg(sess.mode !== 'auto' ? EX[sess.mode].start : 'Te vejo. Fique na posição inicial do exercício e comece.');
   }
-  if (lm !== undefined) drawPose(ov, video, f && f.person && !camMoving ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', trail);
+  if (lm !== undefined) {
+    const mine = f && f.person && !camMoving;
+    drawPose(ov, video, mine ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', trail, mine && locker.locked ? bbox(lm) : null);
+  }
+  $('lockPill').hidden = !locker.locked;
 }
 $('startBtn').addEventListener('click', async () => {
   if (!me) { showLogin(); return }
   say(' ');
   $('home').hidden = true; $('cam').hidden = false; camOn = true; handler = liveResults;
-  sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; $('wkCount').textContent = '0'; hud('', '');
+  locker.reset(); sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; $('wkCount').textContent = '0'; hud('', '');
   msg('Abrindo a câmera…');
   if (await openCam()) camLoop();
 });
@@ -655,20 +780,23 @@ $('file').addEventListener('change', async e => {
   await new Promise(r => { vv.onloadedmetadata = r; vv.onerror = r });
   if (!vv.duration) { $('vstat').textContent = 'Não consegui abrir esse vídeo.'; return }
   try { await vv.play(); vv.pause() } catch (_) {}
-  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter();
+  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter(), vLock = new Locker();
+  const vOff = document.createElement('canvas'), vOffCtx = vOff.getContext('2d');
+  try { pose.reset && pose.reset() } catch (_) {}
   let res = null, vtrail = [];
   handler = r => { res = r };
   for (let t = 0; t < dur; t += step) {
     if (run !== vRun) return;
     vv.currentTime = t; await new Promise(r => { vv.onseeked = r; setTimeout(r, 800) });
-    const mv = vMotion(vv); res = null; await pose.send({ image: vv });
-    const lm = res && res.poseLandmarks;
-    const f = lm ? feats(lm, res.poseWorldLandmarks, ar) : null;
+    const mv = vMotion(vv), vr = vLock.rect(FULL, t); res = null; await pose.send({ image: cropSrc(vv, vr, vOff, vOffCtx) });
+    const lm = res && res.poseLandmarks ? unmap(res.poseLandmarks, vr) : null;
+    let f = lm ? feats(lm, res.poseWorldLandmarks, ar) : null;
+    if (f && !mv && !vLock.check(t, lm, res.poseWorldLandmarks, vv, f.person)) f = { ...f, person: false };
     S.feed(t, f, mv);
     const ex = S.open ? S.open.ex : S.tr.ex;
     if (f && f.person && ex && S.status === 'ok') { const b = f.bars[EX[ex].bar]; vtrail.push({ x: b.x / ar, y: b.y, t }) }
     vtrail = vtrail.filter(p => t - p.t < 3);
-    drawPose(vov, vv, f && f.person && !mv ? lm : null, '#c6f432', vtrail);
+    drawPose(vov, vv, f && f.person && !mv ? lm : null, '#c6f432', vtrail, f && f.person && vLock.locked ? bbox(lm) : null);
     $('vprog').style.width = (t / dur * 100) + '%';
     $('vstat').textContent = `Analisando… ${Math.round(t / dur * 100)}% · ${S.all().length} ${S.all().length === 1 ? 'série' : 'séries'} até agora`;
   }
@@ -677,5 +805,5 @@ $('file').addEventListener('change', async e => {
   showReview(vs, { title: 'Resumo do vídeo', video: true, timeOf: s => 'aos ' + mmss(s.start) + ' do vídeo',
     meta: { startMs: file.lastModified ? file.lastModified - dur * 1000 : Date.now(), endMs: file.lastModified || Date.now(), duration: vs.length ? vs[vs.length - 1].end - vs[0].start : 0, source: 'vídeo' } });
 });
-if (/[?&]debug/.test(location.search)) window.__rt = { showReview };
+if (/[?&]debug/.test(location.search)) window.__rt = { showReview, Locker };
 }
