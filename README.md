@@ -4,7 +4,8 @@ Protótipo web que conta repetições pela câmera (agachamento, leg press, supi
 
 - Câmera ao vivo (frontal ou traseira, lente 0,5× quando existir, zoom 1–5×) ou vídeo gravado
 - Detecção automática do exercício, com confirmação no fim da série
-- Contagem só começa depois de você ficar parado na posição inicial
+- Monitoramento contínuo: as séries abrem e fecham sozinhas (15 s sem repetição ou saindo do quadro), com tempo de descanso entre elas
+- Trajetória da carga e velocidade média concêntrica por repetição (estimadas)
 - Repetições válidas e parciais pela profundidade do joelho (ângulo em 3D)
 - Tempo de descida e de subida, inclinação do tronco
 - Séries separadas automaticamente, carga por série, histórico salvo no navegador
