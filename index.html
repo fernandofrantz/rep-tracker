@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rep Tracker</title>
+<meta name="claude:search" content="Protótipo de rastreador de treino que analisa um vídeo de agachamento com detecção de pose. Grave ou escolha um vídeo, e a página desenha o esqueleto, conta repetições válidas e parciais, mede profundidade, tempo de descida e subida e inclinação do tronco, e agrupa em séries com campo de carga. Lembra um app de contador de repetições por câmera.">
+<style>
+/* VOICE: direto, de academia, números grandes
+   IDEA: o painel de uma máquina de treino — um visor escuro com contador
+   PICTURE: o próprio vídeo com o esqueleto desenhado por cima
+   COLOUR and TYPE: grafite, verde-lima de visor, laranja para alerta; Barlow Condensed + Inter
+   LAYOUT: uma coluna, vídeo no topo, contador grande, séries abaixo */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap');
+:root{color-scheme:dark;--bg:#141615;--panel:#1e2120;--line:#2e3331;--ink:#eef2ef;--mut:#9aa39e;--acc:#c6f432;--warn:#ff8a3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 60px}
+h1,h2,.big{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05}
+h1{font-size:34px;margin:4px 0 2px}h2{font-size:24px;margin:28px 0 10px}
+.mut{color:var(--mut);font-size:14px}
+button,.btn,select,input{font:inherit;font-size:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--acc);color:#141615;border-color:var(--acc)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.stage{position:relative;margin-top:14px;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:9/12;max-height:70vh;display:grid;place-items:center}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.empty{color:var(--mut);text-align:center;padding:24px;font-size:15px}
+.hud{position:absolute;left:12px;top:12px;background:rgba(20,22,21,.8);border-radius:12px;padding:6px 14px;text-align:center}
+.hud .big{font-size:56px;color:var(--acc)}
+.hud .lab{font-size:12px;color:var(--mut)}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h3{margin:0;font-size:20px;font-family:"Barlow Condensed",sans-serif}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+.ok{color:var(--acc)}.bad{color:var(--warn)}
+.fig{position:relative;height:170px;margin-top:8px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+details{margin-top:18px}summary{cursor:pointer;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Rep Tracker · protótipo</h1>
+  <div class="mut">Agachamento livre. Corpo inteiro no quadro, da cabeça aos pés. De lado ou na diagonal é o ideal, mas de frente e de costas também contam.</div>
+
+  <div class="row" style="margin-top:14px">
+    <select id="ex" aria-label="Exercício">
+      <option value="squat">Agachamento livre</option>
+      <option disabled>Supino (em breve)</option>
+      <option disabled>Remada curvada (em breve)</option>
+    </select>
+    <label class="btn pri" for="file">Gravar / escolher vídeo</label>
+    <input id="file" type="file" accept="video/*" capture="environment" hidden>
+    <button class="btn" id="live">Câmera ao vivo</button>
+  </div>
+  <div class="row mut" style="margin-top:10px">
+    <label>Profundidade válida: joelho ≤ <input id="depth" type="number" value="100" min="60" max="140" style="width:72px">°</label>
+  </div>
+
+  <div class="stage" id="stage">
+    <video id="vid" playsinline muted></video>
+    <canvas id="cv"></canvas>
+    <div class="empty" id="empty">Grave uma série de agachamentos ou escolha um vídeo do seu rolo de câmera.</div>
+    <div class="hud" id="hud" hidden><div class="big" id="cnt">0</div><div class="lab" id="hudlab">reps</div></div>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="mut" id="status" style="margin-top:6px">Carregando o modelo de pose…</div>
+
+  <section id="out"></section>
+
+  <details>
+    <summary>Como funciona</summary>
+    <p class="mut">O MediaPipe Pose roda no seu celular e acha 33 pontos do corpo em cada quadro. O app mede o ângulo do joelho (quadril–joelho–tornozelo) em 3D, combinando as duas pernas, por isso funciona em vários ângulos de câmera: quando cai abaixo de 140° começa uma repetição, e quando volta acima de 155° ela termina. É válida se o menor ângulo ficou no limite de profundidade. A inclinação do tronco é o ângulo entre ombro–quadril e a vertical. Um intervalo de mais de 10 s sem repetições abre uma nova série. Nada é enviado para servidor nenhum.</p>
+  </details>
+  <h2>Histórico</h2>
+  <div id="hist" class="mut">Nenhum treino salvo ainda.</div>
+</div>
+
+<script src="models.js"></script>
+<script>
+{
+const B={};for(const k in window.__B){const s=atob(window.__B[k]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);B[k]=u.buffer}delete window.__B;
+const nm=u=>String(u).split('?')[0].split('/').pop();
+const rf=window.fetch.bind(window);
+window.fetch=(u,...r)=>B[nm(u)]?Promise.resolve(new Response(B[nm(u)].slice(0))):rf(u,...r);
+const RX=window.XMLHttpRequest;
+window.XMLHttpRequest=function(){const x=new RX();let f=null;const o=x.open,s=x.send;
+x.open=function(m,u,...a){if(B[nm(u)]){f=nm(u);return}return o.call(x,m,u,...a)};
+x.send=function(b){if(f){Object.defineProperty(x,'status',{value:200});Object.defineProperty(x,'response',{value:B[f].slice(0)});setTimeout(()=>x.onload&&x.onload({}),0);return}return s.call(x,b)};
+return x};
+}
+</script>
+<script src="pose.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const vid=$('vid'),cv=$('cv'),ctx=cv.getContext('2d');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let pose=null,ready=false,onRes=null;
+const status=t=>$('status').textContent=t;
+
+try{
+  pose=new Pose({locateFile:f=>f});
+  pose.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.5,minTrackingConfidence:.5});
+  pose.onResults(r=>onRes&&onRes(r));
+  pose.initialize().then(()=>{ready=true;status('Modelo pronto. Grave ou escolha um vídeo.')}).catch(e=>status('Erro ao carregar o modelo: '+e));
+}catch(e){status('Erro ao iniciar o modelo: '+e)}
+
+const ang=(a,b,c)=>{const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];const d=Math.hypot(...v1)*Math.hypot(...v2);return d?Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI:null};
+
+/* motor de repetições */
+function Engine(){
+  this.reps=[];this.series=[];this.state='up';this.cur=null;this.buf=[];
+  this.views={lado:0,diagonal:0,frente:0};
+  this.feed=(t,lm,ar,wl)=>{
+    const L=[11,23,25,27],R=[12,24,26,28];
+    const vis=s=>s.reduce((a,i)=>a+(lm[i].visibility||0),0);
+    const vL=vis(L),vR=vis(R);
+    if(Math.max(vL,vR)<2) return null;
+    let k,lean;
+    if(wl){
+      /* 3D: funciona de lado, na diagonal, de frente ou de costas */
+      const a3=(a,b,c)=>{const u=[a.x-b.x,a.y-b.y,a.z-b.z],v=[c.x-b.x,c.y-b.y,c.z-b.z];const d=Math.hypot(...u)*Math.hypot(...v);return d?Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/d)))*180/Math.PI:null};
+      const kL=a3(wl[23],wl[25],wl[27]),kR=a3(wl[24],wl[26],wl[28]);
+      k=(kL*vL+kR*vR)/(vL+vR);
+      const m=(i,j)=>({x:(wl[i].x+wl[j].x)/2,y:(wl[i].y+wl[j].y)/2,z:(wl[i].z+wl[j].z)/2});
+      const sh=m(11,12),hp=m(23,24),d=[sh.x-hp.x,sh.y-hp.y,sh.z-hp.z];
+      lean=Math.acos(Math.max(-1,Math.min(1,-d[1]/Math.hypot(...d))))*180/Math.PI;
+    }else{
+      const s=vL>=vR?L:R;const P=s.map(i=>({x:lm[i].x*ar,y:lm[i].y}));
+      k=ang(P[1],P[2],P[3]);
+      lean=Math.abs(Math.atan2(P[0].x-P[1].x,P[1].y-P[0].y)*180/Math.PI);
+    }
+    if(k==null||isNaN(k))return null;
+    /* de que ângulo a câmera está vendo: largura dos ombros na imagem / altura do tronco */
+    const sw=Math.abs(lm[11].x-lm[12].x)*ar,th=Math.abs((lm[11].y+lm[12].y)/2-(lm[23].y+lm[24].y)/2)||1,rr=sw/th;
+    this.views[rr<.25?'lado':rr<.55?'diagonal':'frente']++;
+    this.buf.push(k);if(this.buf.length>3)this.buf.shift();
+    k=this.buf.reduce((a,b)=>a+b,0)/this.buf.length;
+    this.series.push({t,k});
+    if(this.state==='up'&&k<140){this.state='down';this.cur={start:t,min:k,tmin:t,lean}}
+    else if(this.state==='down'){
+      if(k<this.cur.min){this.cur.min=k;this.cur.tmin=t}
+      this.cur.lean=Math.max(this.cur.lean,lean);
+      if(k>155){this.state='up';const c=this.cur;this.reps.push({start:c.start,end:t,min:c.min,down:c.tmin-c.start,up:t-c.tmin,lean:c.lean});this.cur=null;return 'rep'}
+    }
+    return k;
+  };
+}
+function sets(reps){const out=[];for(const r of reps){const l=out[out.length-1];if(!l||r.start-l[l.length-1].end>10)out.push([r]);else l.push(r)}return out}
+
+function draw(lm){
+  cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(!lm||!vid.videoWidth)return;
+  const sc=Math.min(cv.width/vid.videoWidth,cv.height/vid.videoHeight),w=vid.videoWidth*sc,h=vid.videoHeight*sc,ox=(cv.width-w)/2,oy=(cv.height-h)/2;
+  const p=i=>[ox+lm[i].x*w,oy+lm[i].y*h];
+  const E=[[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[11,13],[13,15],[12,14],[14,16],[27,31],[28,32]];
+  ctx.lineWidth=4*devicePixelRatio;ctx.strokeStyle='#c6f432';ctx.lineCap='round';
+  for(const[a,b]of E){if(lm[a].visibility<.4||lm[b].visibility<.4)continue;ctx.beginPath();ctx.moveTo(...p(a));ctx.lineTo(...p(b));ctx.stroke()}
+  ctx.fillStyle='#fff';for(const i of[11,12,23,24,25,26,27,28]){if(lm[i].visibility<.4)continue;ctx.beginPath();ctx.arc(...p(i),5*devicePixelRatio,0,7);ctx.fill()}
+}
+
+/* análise do vídeo gravado */
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(!ready){status('O modelo ainda está carregando, tente de novo em instantes.');return}
+  stopLive();
+  vid.srcObject=null;vid.src=URL.createObjectURL(f);$('empty').hidden=true;$('hud').hidden=false;$('cnt').textContent='0';$('hudlab').textContent='reps';$('out').innerHTML='';
+  await new Promise(r=>vid.onloadedmetadata=r);
+  try{await vid.play();vid.pause()}catch(_){}
+  const eng=new Engine(),ar=vid.videoWidth/vid.videoHeight,dur=vid.duration,step=1/12;
+  let last=null,lastW=null;onRes=r=>{last=r.poseLandmarks||null;lastW=r.poseWorldLandmarks||null};
+  for(let t=0;t<dur;t+=step){
+    vid.currentTime=t;await new Promise(r=>{vid.onseeked=r;setTimeout(r,800)});
+    last=null;lastW=null;await pose.send({image:vid});
+    draw(last);
+    if(last&&eng.feed(t,last,ar,lastW)==='rep')$('cnt').textContent=eng.reps.length;
+    $('prog').style.width=(t/dur*100)+'%';status('Analisando… '+Math.round(t/dur*100)+'%');
+  }
+  $('prog').style.width='100%';
+  status(eng.reps.length?'Análise concluída. Confira as séries abaixo e coloque a carga.':'Nenhuma repetição encontrada. Confira se o corpo inteiro aparece no vídeo, da cabeça aos pés.');
+  render(eng);
+});
+
+/* câmera ao vivo (só funciona fora do visualizador do Claude) */
+let stream=null,liveOn=false;
+function stopLive(){liveOn=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('live').textContent='Câmera ao vivo'}
+$('live').addEventListener('click',async()=>{
+  if(liveOn){stopLive();return}
+  if(!ready){status('O modelo ainda está carregando.');return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}
+  catch(e){status('A câmera ao vivo foi bloqueada aqui dentro do Claude. Use "Gravar / escolher vídeo": a câmera do celular abre, você grava a série e a análise começa assim que terminar.');return}
+  vid.src='';vid.srcObject=stream;await vid.play();$('empty').hidden=true;$('hud').hidden=false;$('out').innerHTML='';
+  liveOn=true;$('live').textContent='Parar e ver resultado';
+  const eng=new Engine(),t0=performance.now();
+  onRes=r=>{draw(r.poseLandmarks);if(r.poseLandmarks&&eng.feed((performance.now()-t0)/1000,r.poseLandmarks,vid.videoWidth/vid.videoHeight,r.poseWorldLandmarks)==='rep')$('cnt').textContent=eng.reps.length};
+  status('Ao vivo. Faça o agachamento; toque em parar para ver o resultado.');
+  while(liveOn){await pose.send({image:vid});await new Promise(r=>requestAnimationFrame(r))}
+  render(eng);
+});
+
+/* resultado */
+let current=[];
+function render(eng){
+  const thr=+$('depth').value||100;
+  const S=sets(eng.reps);
+  current=S.map((reps,i)=>({reps,kg:null}));
+  let prevKg=(()=>{try{return localStorage.getItem('rt_lastkg')||''}catch(_){return ''}})();
+  const V=eng.views,vt=V.lado+V.diagonal+V.frente,vw=vt?Object.keys(V).sort((a,b)=>V[b]-V[a])[0]:'';
+  const vnote=!vt?'':vw==='frente'?'Câmera de frente ou de costas: a contagem é confiável, mas a profundidade e a inclinação do tronco são estimadas. De lado ou na diagonal fica mais preciso.':vw==='diagonal'?'Câmera na diagonal: boa para contar e medir a profundidade.':'Câmera de lado: o melhor ângulo para medir profundidade e tronco.';
+  $('out').innerHTML='<h2>Resultado</h2>'+(vnote?`<p class="mut">${vnote}</p>`:'')+chart(eng.series,eng.reps,thr)+S.map((reps,i)=>{
+    const v=reps.filter(r=>r.min<=thr).length;
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h3>Série ${i+1} · ${reps.length} reps <span class="mut" style="font-family:Inter;font-size:14px">(${v} válidas, ${reps.length-v} parciais)</span></h3>
+    <label class="mut">Carga <input type="number" inputmode="decimal" class="kg" data-i="${i}" value="${esc(prevKg)}" style="width:80px"> kg</label></div>
+    <table><thead><tr><th>Rep</th><th>Joelho mín.</th><th>Descida</th><th>Subida</th><th>Tronco</th></tr></thead><tbody>
+    ${reps.map((r,j)=>`<tr><td>${j+1}</td><td class="${r.min<=thr?'ok':'bad'}">${r.min.toFixed(0)}°${r.min<=thr?'':' parcial'}</td><td>${r.down.toFixed(1)} s</td><td>${r.up.toFixed(1)} s</td><td class="${r.lean>50?'bad':''}">${r.lean.toFixed(0)}°</td></tr>`).join('')}
+    </tbody></table></div>`}).join('')+(S.length?'<button class="btn pri" id="save">Salvar treino</button>':'');
+  document.querySelectorAll('.kg').forEach(inp=>inp.addEventListener('input',()=>{
+    const i=+inp.dataset.i;document.querySelectorAll('.kg').forEach(o=>{if(+o.dataset.i>i&&!o.dataset.touched)o.value=inp.value});inp.dataset.touched=1}));
+  const sv=$('save');if(sv)sv.addEventListener('click',()=>{
+    const w={date:new Date().toLocaleString('pt-BR'),ex:'Agachamento livre',sets:current.map((s,i)=>{const kg=document.querySelector(`.kg[data-i="${i}"]`).value;return{reps:s.reps.length,valid:s.reps.filter(r=>r.min<=thr).length,kg}})};
+    try{const h=JSON.parse(localStorage.getItem('rt_hist')||'[]');h.unshift(w);localStorage.setItem('rt_hist',JSON.stringify(h));localStorage.setItem('rt_lastkg',w.sets[w.sets.length-1].kg||'')}catch(_){}
+    sv.textContent='Salvo ✓';renderHist();
+  });
+}
+function chart(ser,reps,thr){
+  if(ser.length<2)return'';
+  const W=700,H=170,t1=ser[ser.length-1].t||1,x=t=>t/t1*W,y=k=>H-((k-40)/(185-40))*H;
+  const d=ser.map((p,i)=>(i?'L':'M')+x(p.t).toFixed(1)+' '+y(p.k).toFixed(1)).join('');
+  return `<div class="mut">Ângulo do joelho ao longo do vídeo (linha tracejada = profundidade válida)</div><div class="fig"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+  <line x1="0" x2="${W}" y1="${y(thr)}" y2="${y(thr)}" stroke="#ff8a3d" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>
+  ${reps.map(r=>`<rect x="${x(r.start)}" width="${Math.max(1,x(r.end)-x(r.start))}" y="0" height="${H}" fill="#c6f432" opacity=".08"/>`).join('')}
+  <path d="${d}" fill="none" stroke="#c6f432" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`;
+}
+function renderHist(){
+  let h=[];try{h=JSON.parse(localStorage.getItem('rt_hist')||'[]')}catch(_){}
+  if(!h.length)return;
+  $('hist').innerHTML=h.slice(0,20).map(w=>`<div class="card"><b>${esc(w.ex)}</b> <span class="mut">${esc(w.date)}</span><div>${w.sets.map((s,i)=>`S${i+1}: ${+s.reps} reps (${+s.valid} válidas) · ${esc(s.kg||'—')} kg`).join('<br>')}</div></div>`).join('');
+}
+renderHist();
+}
+</script>
+</body>
+</html>
