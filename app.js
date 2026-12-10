@@ -113,20 +113,24 @@ class Engine {
   feed(t, f) { this.pendStep(t, f); this._feed(t, f); return this.q.shift() || null }
   flush(t) { this.pendStep(t, null); return this.q.shift() || null }
   flushAll() { if (this.pend) this.finalize(); return this.q.shift() || null }
-  rise(f) { return f && f.ankP && this.ankBase != null ? (this.ankBase - f.ankP.y) / f.tl : 0 }
+  // salto: tornozelo E quadril acima da posição de pé, em proporção ao comprimento da perna
+  rise(f) {
+    if (!f || !f.ankP || this.ankBase == null || this.hipBase == null || !this.legLen) return 0;
+    return Math.min((this.ankBase - f.ankP.y) / this.legLen, (this.hipBase - f.hipP.y) / this.legLen);
+  }
   // depois de cada agachamento, espera 0,5 s para ver se os pés saíram do chão (salto)
   pendStep(t, f) {
     const p = this.pend; if (!p) return;
     const rs = this.rise(f);
     if (rs > p.rise) p.rise = rs;
-    if (rs > .08) { if (p.airS == null) p.airS = t; p.airE = t }
+    if (rs > .05) { if (p.airS == null) p.airS = t; p.airE = t }
     if (t - p.end >= .5) this.finalize();
   }
   finalize() {
     const p = this.pend; this.pend = null; const rep = p.rep;
-    if (this.k === 'squat' && p.rise > .15) {
+    if (this.k === 'squat' && p.rise > .1) {
       rep.ex = 'jump';
-      rep.jumpH = p.torsoM ? p.rise * p.torsoM * 100 : null;
+      rep.jumpH = p.legM ? p.rise * p.legM * 100 : null;
       rep.air = p.airS != null ? p.airE - p.airS + 1 / 15 : null;
     }
     this.reps.push(rep); this.q.push(rep);
@@ -144,7 +148,7 @@ class Engine {
     this.series.push({ t, a }); if (this.series.length > 6000) this.series.splice(0, 1000);
     const bar = f.bars[c.bar];
     if (this.state === 'idle') {
-      if (a > c.top) { if (this.okT == null) this.okT = t; if (t - this.okT >= .5) { this.state = 'ready'; this.hipReady = f.hip; this.barTop = bar; this.aTop = a; this.ankBase = f.ankP.y } }
+      if (a > c.top) { if (this.okT == null) this.okT = t; if (t - this.okT >= .3) { this.state = 'ready'; this.hipReady = f.hip; this.barTop = bar; this.aTop = a; this.ankBase = f.ankP.y; this.hipBase = f.hipP.y; this.legLen = Math.abs(f.ankP.y - f.hipP.y) } }
       else this.okT = null;
       return null;
     }
@@ -152,13 +156,17 @@ class Engine {
       if (a > c.top) {
         this.hipReady = f.hip; this.barTop = bar; this.aTop = a;
         // linha do chão: onde ficam os tornozelos com você parado de pé
-        if (this.ankBase == null || f.ankP.y > this.ankBase) this.ankBase = f.ankP.y;
-        else if ((this.ankBase - f.ankP.y) / f.tl < .04) this.ankBase = this.ankBase * .95 + f.ankP.y * .05;
+        // só atualiza a linha do chão com os pés apoiados (sem estar no ar)
+        if (this.ankBase == null) { this.ankBase = f.ankP.y; this.hipBase = f.hipP.y; this.legLen = Math.abs(f.ankP.y - f.hipP.y) }
+        else if (this.rise(f) < .03) {
+          this.ankBase = Math.max(this.ankBase * .9 + f.ankP.y * .1, f.ankP.y > this.ankBase ? f.ankP.y : -1);
+          this.hipBase = this.hipBase * .9 + f.hipP.y * .1; this.legLen = this.legLen * .9 + Math.abs(f.ankP.y - f.hipP.y) * .1;
+        }
         return null;
       }
       if (a < c.enter) {
         this.cur = { start: t, min: a, tmin: t, torsoMax: f.torso, torsoMin: f.torso, hipTop: this.hipReady, hipMin: f.hip, sym: null, front: 0, n: 0,
-          h0: f.hipP, a0: f.ankP, hipD: 0, ankD: 0, tl: f.tl, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [], rise: 0, airS: null, airE: null };
+          h0: f.hipP, a0: f.ankP, hipD: 0, ankD: 0, tl: f.tl, hipY0: this.hipBase ?? f.hipP.y, hipYmax: f.hipP.y, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [], rise: 0, airS: null, airE: null };
         this.state = 'rep';
       }
       return null;
@@ -166,18 +174,21 @@ class Engine {
     const r = this.cur;
     if (a < r.min) { r.min = a; r.tmin = t; r.sym = c.joint === 'knee' ? f.symK : f.symE; r.barMin = bar }
     r.torsoMax = Math.max(r.torsoMax, f.torso); r.torsoMin = Math.min(r.torsoMin, f.torso);
-    r.hipMin = Math.min(r.hipMin, f.hip); r.n++; if (f.frontal) r.front++;
+    r.hipMin = Math.min(r.hipMin, f.hip); r.hipYmax = Math.max(r.hipYmax, f.hipP.y); r.n++; if (f.frontal) r.front++;
     r.hipD = Math.max(r.hipD, Math.hypot(f.hipP.x - r.h0.x, f.hipP.y - r.h0.y) / r.tl);
     r.ankD = Math.max(r.ankD, Math.hypot(f.ankP.x - r.a0.x, f.ankP.y - r.a0.y) / r.tl);
     r.path.push(bar); if (f.mpu) r.mpu.push(f.mpu);
-    const rs = this.rise(f); if (rs > r.rise) r.rise = rs; if (rs > .08) { if (r.airS == null) r.airS = t; r.airE = t }
+    const rs = this.rise(f); if (rs > .05 && a > c.top - 15) { if (rs > r.rise) r.rise = rs; if (r.airS == null) r.airS = t; r.airE = t }
     if (t - r.start > 15) { this.state = 'idle'; this.cur = null; this.okT = null; return null }
     if (a > c.top) {
       this.state = 'ready'; this.cur = null; this.hipReady = f.hip; this.barTop = bar;
       const dur = t - r.start;
+      const why = dur < .35 ? 'dur' : (this.aTop || c.top) - r.min < 35 ? 'amp' : this.k === 'squat' && r.hipD < .1 ? 'hipD<.1' : this.k === 'squat' && r.hipD <= r.ankD ? 'hipD<=ankD' : this.k === 'squat' && this.legLen && (r.hipYmax - r.hipY0) / this.legLen < .05 ? 'hipDrop' : this.k === 'legpress' && (r.ankD < .1 || r.ankD <= r.hipD) ? 'lp' : null;
+      if (why && typeof window !== 'undefined' && window.__rt) (window.__rt.rej = window.__rt.rej || []).push({ k: this.k, t: +r.start.toFixed(2), why, min: Math.round(r.min), hipD: +r.hipD.toFixed(3), ankD: +r.ankD.toFixed(3), hipTop: r.hipTop && +r.hipTop.toFixed(3), hipMin: +r.hipMin.toFixed(3) });
       if (dur < .35 || (this.aTop || c.top) - r.min < 35) return null;
       // agachamento: o quadril desce e os pés ficam parados; leg press: os pés se movem e o quadril fica no banco
-      if (this.k === 'squat' && (r.hipD < .1 || r.hipD <= r.ankD || (r.hipTop != null && !(r.hipMin < r.hipTop * .94)))) return null;
+      // o quadril tem que descer de verdade: pelo menos 5% do comprimento da perna em pé
+      if (this.k === 'squat' && (r.hipD < .1 || r.hipD <= r.ankD || (this.legLen && (r.hipYmax - r.hipY0) / this.legLen < .05))) return null;
       if (this.k === 'legpress' && (r.ankD < .1 || r.ankD <= r.hipD)) return null;
       // velocidade média na fase concêntrica (do ponto mais baixo de volta ao topo; na rosca, a ida)
       const m = r.mpu.length ? r.mpu.slice().sort((x, y) => x - y)[r.mpu.length >> 1] : null;
@@ -188,7 +199,7 @@ class Engine {
       const rep = { min: r.min, p1: r.tmin - r.start, p2: t - r.tmin, hipD: r.hipD, ankD: r.ankD, torsoMax: r.torsoMax, torsoMin: r.torsoMin,
         sym: r.sym, frontal: r.front > r.n / 2, start: r.start, end: t, rom, vel, path: r.path.filter((_, i) => i % 2 === 0).concat([bar]), ex: this.k };
       if (this.pend) this.finalize();
-      this.pend = { rep, end: t, rise: r.rise, airS: r.airS, airE: r.airE, torsoM: m ? m * r.tl : null };
+      this.pend = { rep, end: t, rise: r.rise, airS: r.airS, airE: r.airE, legM: m && this.legLen ? m * this.legLen : null };
       if (this.k !== 'squat') this.finalize();
       return null;
     }
@@ -226,10 +237,12 @@ class Session {
     // só vale uma pessoa de verdade, vista de forma estável por 1,5 s, com a câmera parada há 1,5 s
     if (moving) this.stillT = null; else if (this.stillT == null) this.stillT = t;
     const g = f && f.person && !moving ? f : null;
-    if (g) { if (this.presentT == null) this.presentT = t } else this.presentT = null;
-    const ok = g && t - this.presentT >= 1.5 && this.stillT != null && t - this.stillT >= 1.5;
+    // tolera falhas curtas (até 0,4 s) sem reiniciar a confirmação de presença
+    if (g) { if (this.presentT == null) this.presentT = t; this.lastG = t } else if (this.lastG == null || t - this.lastG > .4) this.presentT = null;
+    const ok = g && t - this.presentT >= .8 && this.stillT != null && t - this.stillT >= 1.5;
     this.status = moving ? 'moving' : !g ? 'absent' : ok ? 'ok' : 'locking';
-    if (!ok && !this.open && this.tr.ex == null && !Object.values(this.tr.eng).some(e => e.pend || e.q.length) && Object.values(this.tr.eng).some(e => e.state !== 'idle')) this.tr = new Tracker(this.mode);
+    // só zera o rastreamento se a pessoa sumir por mais de 1 s (uma falha de um quadro no meio da repetição não pode apagar a repetição)
+    if (!ok && !this.open && this.tr.ex == null && (this.lastG == null || t - this.lastG > 1) && !Object.values(this.tr.eng).some(e => e.pend || e.q.length) && Object.values(this.tr.eng).some(e => e.state !== 'idle')) this.tr = new Tracker(this.mode);
     f = ok ? g : null;
     let rep = null;
     if (f) { this.lastSeen = t; const o = this.tr.feed(t, f); this.armed = o.armed; rep = o.rep }
@@ -476,6 +489,7 @@ let vRun = 0;
 function showReview(sets, { title, video, timeOf, meta = {} }) {
   $('home').hidden = true; $('cam').hidden = true; $('vidv').hidden = false; scrollTo(0, 0);
   $('revTitle').textContent = title; $('vbox').hidden = !video;
+  if (window.__rt) window.__rt.last = sets;
   const out = $('vout');
   const merge = i => {
     const p = sets[i - 1], s = sets[i];
@@ -643,7 +657,7 @@ class Locker {
     if (!this.T) {
       if (this.pick && Math.hypot(box.cx - this.pick.x, box.cy - this.pick.y) > Math.max(box.w, box.h) * .9) return false;
       if (this.seen == null) this.seen = t;
-      if (t - this.seen < .8 && !this.pick) return true;
+      if (t - this.seen < .5 && !this.pick) return true;
       this.T = { box, sig: colors(src, lm), prop: props(wl), okT: t }; this.pick = null;
       return true;
     }
@@ -781,6 +795,7 @@ $('file').addEventListener('change', async e => {
   if (!vv.duration) { $('vstat').textContent = 'Não consegui abrir esse vídeo.'; return }
   try { await vv.play(); vv.pause() } catch (_) {}
   const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter(), vLock = new Locker();
+  if (window.__rt) window.__rt.trace = [];
   const vOff = document.createElement('canvas'), vOffCtx = vOff.getContext('2d');
   try { pose.reset && pose.reset() } catch (_) {}
   let res = null, vtrail = [];
@@ -793,6 +808,7 @@ $('file').addEventListener('change', async e => {
     let f = lm ? feats(lm, res.poseWorldLandmarks, ar) : null;
     if (f && !mv && !vLock.check(t, lm, res.poseWorldLandmarks, vv, f.person)) f = { ...f, person: false };
     S.feed(t, f, mv);
+    if (window.__rt) { const e = S.tr.eng.squat; (window.__rt.trace = window.__rt.trace || []).push({ t: +t.toFixed(2), mv, det: !!lm, person: !!(f && f.person), raw: lm ? feats(lm, res.poseWorldLandmarks, ar).person : null, knee: f && f.knee != null ? Math.round(f.knee) : null, torso: f ? Math.round(f.torso) : null, st: S.status, lock: vLock.locked, eng: e ? e.state : '-' }) }
     const ex = S.open ? S.open.ex : S.tr.ex;
     if (f && f.person && ex && S.status === 'ok') { const b = f.bars[EX[ex].bar]; vtrail.push({ x: b.x / ar, y: b.y, t }) }
     vtrail = vtrail.filter(p => t - p.t < 3);
