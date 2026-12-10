@@ -87,7 +87,13 @@ function feats(lm, wl, ar) {
   // metros por unidade de imagem: tronco no mundo 3D (metros) / tronco na imagem
   let mpu = null;
   if (W) { const ws = { x: (W[11].x + W[12].x) / 2, y: (W[11].y + W[12].y) / 2, z: (W[11].z + W[12].z) / 2 }, wh = { x: (W[23].x + W[24].x) / 2, y: (W[23].y + W[24].y) / 2, z: (W[23].z + W[24].z) / 2 }; mpu = Math.hypot(ws.x - wh.x, ws.y - wh.y, ws.z - wh.z) / tl }
-  return { hipP: P(s.hip), ankP: P(s.an), tl, mpu, knee: kn.a, elbow: el.a, symK: kn.d, symE: el.d,
+  // é uma pessoa de verdade? pontos centrais bem visíveis e tamanho razoável na imagem
+  const core = (vis(11) + vis(12) + vis(23) + vis(24)) / 4;
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  for (const i of [0, 11, 12, 15, 16, 23, 24, 25, 26, 27, 28]) if (vis(i) > .5) { x0 = Math.min(x0, lm[i].x); x1 = Math.max(x1, lm[i].x); y0 = Math.min(y0, lm[i].y); y1 = Math.max(y1, lm[i].y) }
+  const span = Math.max(x1 - x0, y1 - y0, 0);
+  const person = core > .7 && Math.max(...legV, ...armV) > .6 && span > .22;
+  return { person, span, hipP: P(s.hip), ankP: P(s.an), tl, mpu, knee: kn.a, elbow: el.a, symK: kn.d, symE: el.d,
     legs: Math.max(...legV), arms: Math.max(...armV), torso, hip, frontal,
     bars: { sh, wr: mid(15, 16), an: mid(27, 28) }, ar,
     body: Math.max(...legV) > .5 && Math.max(vis(11), vis(12)) > .5 };
@@ -109,12 +115,12 @@ class Engine {
     this.series.push({ t, a }); if (this.series.length > 6000) this.series.splice(0, 1000);
     const bar = f.bars[c.bar];
     if (this.state === 'idle') {
-      if (a > c.top) { if (this.okT == null) this.okT = t; if (t - this.okT >= .5) { this.state = 'ready'; this.hipReady = f.hip; this.barTop = bar } }
+      if (a > c.top) { if (this.okT == null) this.okT = t; if (t - this.okT >= .5) { this.state = 'ready'; this.hipReady = f.hip; this.barTop = bar; this.aTop = a } }
       else this.okT = null;
       return null;
     }
     if (this.state === 'ready') {
-      if (a > c.top) { this.hipReady = f.hip; this.barTop = bar; return null }
+      if (a > c.top) { this.hipReady = f.hip; this.barTop = bar; this.aTop = a; return null }
       if (a < c.enter) {
         this.cur = { start: t, min: a, tmin: t, torsoMax: f.torso, torsoMin: f.torso, hipTop: this.hipReady, hipMin: f.hip, sym: null, front: 0, n: 0,
           h0: f.hipP, a0: f.ankP, hipD: 0, ankD: 0, tl: f.tl, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [] };
@@ -133,10 +139,10 @@ class Engine {
     if (a > c.top) {
       this.state = 'ready'; this.cur = null; this.hipReady = f.hip; this.barTop = bar;
       const dur = t - r.start;
-      if (dur < .35) return null;
+      if (dur < .35 || (this.aTop || c.top) - r.min < 35) return null;
       // agachamento: o quadril desce e os pés ficam parados; leg press: os pés se movem e o quadril fica no banco
-      if (this.k === 'squat' && (r.hipD <= r.ankD || (r.hipTop != null && !(r.hipMin < r.hipTop * .94)))) return null;
-      if (this.k === 'legpress' && r.ankD <= r.hipD) return null;
+      if (this.k === 'squat' && (r.hipD < .1 || r.hipD <= r.ankD || (r.hipTop != null && !(r.hipMin < r.hipTop * .94)))) return null;
+      if (this.k === 'legpress' && (r.ankD < .1 || r.ankD <= r.hipD)) return null;
       // velocidade média na fase concêntrica (do ponto mais baixo de volta ao topo; na rosca, a ida)
       const m = r.mpu.length ? r.mpu.slice().sort((x, y) => x - y)[r.mpu.length >> 1] : null;
       const disp = Math.hypot(bar.x - r.barMin.x, bar.y - r.barMin.y);
@@ -169,10 +175,18 @@ class Tracker {
 
 /* ---------- sessão contínua: abre e fecha séries sozinha ---------- */
 class Session {
-  constructor(mode) { this.mode = mode; this.tr = new Tracker(mode); this.sets = []; this.open = null; this.lastSeen = null; this.armed = false }
+  constructor(mode) { this.mode = mode; this.tr = new Tracker(mode); this.sets = []; this.open = null; this.lastSeen = null; this.armed = false; this.presentT = null; this.stillT = null; this.status = 'absent' }
   setMode(m) { this.mode = m; if (!this.open) this.tr = new Tracker(m) }
-  feed(t, f) {
+  feed(t, f, moving = false) {
     let ev = null;
+    // só vale uma pessoa de verdade, vista de forma estável por 1,5 s, com a câmera parada há 1,5 s
+    if (moving) this.stillT = null; else if (this.stillT == null) this.stillT = t;
+    const g = f && f.person && !moving ? f : null;
+    if (g) { if (this.presentT == null) this.presentT = t } else this.presentT = null;
+    const ok = g && t - this.presentT >= 1.5 && this.stillT != null && t - this.stillT >= 1.5;
+    this.status = moving ? 'moving' : !g ? 'absent' : ok ? 'ok' : 'locking';
+    if (!ok && !this.open && this.tr.ex == null && Object.values(this.tr.eng).some(e => e.state !== 'idle')) this.tr = new Tracker(this.mode);
+    f = ok ? g : null;
     if (f) {
       this.lastSeen = t;
       const o = this.tr.feed(t, f); this.armed = o.armed;
@@ -384,6 +398,22 @@ function frameSrc() {
 }
 const unzoom = lm => digital <= 1 ? lm : lm.map(p => ({ x: .5 + (p.x - .5) / digital, y: .5 + (p.y - .5) / digital, z: p.z, visibility: p.visibility }));
 
+/* ---------- detector de câmera se mexendo ---------- */
+// compara miniaturas 32x24 de quadros seguidos: se quase a imagem toda muda, é o celular que está se mexendo, não a pessoa
+function MotionMeter() {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 24;
+  const x = c.getContext('2d', { willReadFrequently: true }); let prev = null, ema = 0;
+  return src => {
+    try {
+      x.drawImage(src, 0, 0, 32, 24); const d = x.getImageData(0, 0, 32, 24).data, L = new Float32Array(768); let ch = 0;
+      for (let i = 0; i < 768; i++) { L[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11; if (prev && Math.abs(L[i] - prev[i]) > 22) ch++ }
+      const fr = prev ? ch / 768 : 0; prev = L; ema = ema * .6 + fr * .4; return ema > .3;
+    } catch (_) { return false }
+  };
+}
+const camMotion = MotionMeter();
+let camMoving = false;
+
 /* ---------- monitoramento ao vivo ---------- */
 let sess = null, trail = [], flashT = 0, sessStart = 0;
 const now = () => Date.now() / 1000;
@@ -391,7 +421,7 @@ function msg(t, cls = '') { const m = $('msg'); m.textContent = t; m.className =
 function hud(big, small) { $('cnt').textContent = big; $('hudlab').textContent = small }
 async function camLoop() {
   while (camOn) {
-    if (ready && video.readyState >= 2 && video.videoWidth) { try { await pose.send({ image: frameSrc() }) } catch (e) { console.error(e); await sleep(200) } }
+    if (ready && video.readyState >= 2 && video.videoWidth) { try { const src = frameSrc(); camMoving = camMotion(src); await pose.send({ image: src }) } catch (e) { console.error(e); await sleep(200) } }
     else { if (sess) liveTick(null); await sleep(100) }
     await raf();
   }
@@ -403,7 +433,7 @@ function liveResults(r) {
   liveTick(f, lm);
 }
 function liveTick(f, lm) {
-  const t = now(), ev = sess.feed(t, f), s = sess.open;
+  const t = now(), ev = sess.feed(t, f, camMoving), s = sess.open;
   if (ev === 'start') { say(EX[s.ex].name + '. 1'); }
   else if (ev === 'rep') say(String(s.reps.length));
   if (ev === 'start' || ev === 'rep') {
@@ -417,19 +447,21 @@ function liveTick(f, lm) {
   }
   // trajetória ao vivo da carga (últimos 3 s)
   const ex = s ? s.ex : sess.tr.ex;
-  if (f && ex) { const b = f.bars[EX[ex].bar]; trail.push({ x: b.x / f.ar, y: b.y, t }) }
+  if (f && f.person && ex && sess.status === 'ok') { const b = f.bars[EX[ex].bar]; trail.push({ x: b.x / f.ar, y: b.y, t }) }
   trail = trail.filter(p => t - p.t < 3);
   // painel
   if (s) hud(s.reps.length, EX[s.ex].name + ' · série ' + (sess.sets.length + 1));
   else { const rest = sess.restNow(t); if (rest != null) hud(mmss(rest), 'descanso · ' + sess.sets.length + (sess.sets.length > 1 ? ' séries feitas' : ' série feita')); else hud('', '') }
   if (t > flashT) {
     if (!ready) msg('Carregando o modelo de pose…');
-    else if (!f) msg(s ? 'Te perdi de vista. Volte para o quadro.' : 'Procurando você… Deixe o corpo inteiro aparecer.', 'warn');
+    else if (sess.status === 'moving') msg('Câmera se mexendo. Começo a contar quando ela ficar parada.', 'warn');
+    else if (sess.status === 'absent') msg(s ? 'Te perdi de vista. Volte para o quadro.' : 'Procurando você… Deixe o corpo inteiro aparecer.', 'warn');
+    else if (sess.status === 'locking') msg('Te achei. Só um instante…');
     else if (s) msg('Contando', 'go');
     else if (sess.armed) msg('Pronto. Pode começar.', 'go');
     else msg(sess.mode !== 'auto' ? EX[sess.mode].start : 'Te vejo. Fique na posição inicial do exercício e comece.');
   }
-  if (lm !== undefined) drawPose(ov, video, lm, s || sess.armed ? '#c6f432' : '#ffffff', trail);
+  if (lm !== undefined) drawPose(ov, video, f && f.person && !camMoving ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', trail);
 }
 $('startBtn').addEventListener('click', async () => {
   say(' ');
@@ -473,20 +505,20 @@ $('file').addEventListener('change', async e => {
   await new Promise(r => { vv.onloadedmetadata = r; vv.onerror = r });
   if (!vv.duration) { $('vstat').textContent = 'Não consegui abrir esse vídeo.'; return }
   try { await vv.play(); vv.pause() } catch (_) {}
-  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto');
+  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter();
   let res = null, vtrail = [];
   handler = r => { res = r };
   for (let t = 0; t < dur; t += step) {
     if (run !== vRun) return;
     vv.currentTime = t; await new Promise(r => { vv.onseeked = r; setTimeout(r, 800) });
-    res = null; await pose.send({ image: vv });
+    const mv = vMotion(vv); res = null; await pose.send({ image: vv });
     const lm = res && res.poseLandmarks;
     const f = lm ? feats(lm, res.poseWorldLandmarks, ar) : null;
-    S.feed(t, f);
+    S.feed(t, f, mv);
     const ex = S.open ? S.open.ex : S.tr.ex;
-    if (f && ex) { const b = f.bars[EX[ex].bar]; vtrail.push({ x: b.x / ar, y: b.y, t }) }
+    if (f && f.person && ex && S.status === 'ok') { const b = f.bars[EX[ex].bar]; vtrail.push({ x: b.x / ar, y: b.y, t }) }
     vtrail = vtrail.filter(p => t - p.t < 3);
-    drawPose(vov, vv, lm, '#c6f432', vtrail);
+    drawPose(vov, vv, f && f.person && !mv ? lm : null, '#c6f432', vtrail);
     $('vprog').style.width = (t / dur * 100) + '%';
     $('vstat').textContent = `Analisando… ${Math.round(t / dur * 100)}% · ${S.all().length} ${S.all().length === 1 ? 'série' : 'séries'} até agora`;
   }
