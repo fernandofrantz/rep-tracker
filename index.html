@@ -102,7 +102,7 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
   <div class="row sp"><h1 style="font-size:26px">Rep Tracker</h1><span class="mut small" id="mstat">carregando modelo…</span></div>
   <div class="hero">
     <h1>Seu treino, contado pela câmera.</h1>
-    <p class="mut" style="margin:0">Apoie o celular, toque em começar e vá treinar. O app acha você na imagem, reconhece agachamento, leg press, supino e rosca direta, separa as séries sozinho, conta as repetições, mede a trajetória e a velocidade da barra e cronometra o descanso. Sem precisar voltar no celular.</p>
+    <p class="mut" style="margin:0">Apoie o celular, toque em começar e vá treinar. O app acha você na imagem, reconhece agachamento (com ou sem salto), leg press, supino e rosca direta, separa as séries sozinho, conta as repetições, mede a trajetória e a velocidade da barra e cronometra o descanso. Sem precisar voltar no celular.</p>
     <div class="stack">
       <button class="btn pri full" id="startBtn" style="min-height:58px;font-size:18px">Começar a monitorar</button>
       <label class="btn full" for="file">Analisar um vídeo gravado</label>
@@ -124,6 +124,7 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
     <h2>Ajustes</h2>
     <div class="card stack">
       <label class="row sp">Agachamento válido: joelho até <span><input type="number" id="t_squat" min="50" max="140" style="width:80px">°</span></label>
+      <label class="row sp">Salto válido: joelho até <span><input type="number" id="t_jump" min="50" max="150" style="width:80px">°</span></label>
       <label class="row sp">Leg press válido: joelho até <span><input type="number" id="t_legpress" min="40" max="140" style="width:80px">°</span></label>
       <label class="row sp">Supino válido: cotovelo até <span><input type="number" id="t_bench" min="40" max="140" style="width:80px">°</span></label>
       <label class="row sp">Rosca válida: cotovelo até <span><input type="number" id="t_curl" min="20" max="100" style="width:80px">°</span></label>
@@ -142,6 +143,7 @@ select.pill{appearance:none;-webkit-appearance:none;padding-right:14px}
       <select class="pill" id="exSel" aria-label="Exercício">
         <option value="auto">Automático</option>
         <option value="squat">Agachamento</option>
+        <option value="jump">Agachamento com salto</option>
         <option value="legpress">Leg press</option>
         <option value="bench">Supino</option>
         <option value="curl">Rosca direta</option>

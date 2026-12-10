@@ -19,9 +19,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (_) {} },
   del(k) { try { localStorage.removeItem(k) } catch (_) {} }
 };
-const cfg = Object.assign({ squat: 100, legpress: 90, bench: 90, curl: 60, voice: true }, store.get('rt_cfg', {}));
+const cfg = Object.assign({ squat: 100, jump: 120, legpress: 90, bench: 90, curl: 60, voice: true }, store.get('rt_cfg', {}));
 const saveCfg = () => store.set('rt_cfg', cfg);
-for (const k of ['squat', 'legpress', 'bench', 'curl']) {
+for (const k of ['squat', 'jump', 'legpress', 'bench', 'curl']) {
   const el = $('t_' + k); el.value = cfg[k];
   el.addEventListener('change', () => { const v = +el.value; if (v > 0) { cfg[k] = v; saveCfg() } });
 }
@@ -56,6 +56,14 @@ const EX = {
     extra: { lab: 'Balanço', val: r => r.torsoMax - r.torsoMin, warn: v => v > 12 }
   }
 };
+// o salto não tem motor próprio: é o motor do agachamento que percebe os pés saindo do chão
+EX.jump = {
+  name: 'Agachamento com salto', joint: 'knee', jl: 'Joelho', top: 155, enter: 140, phases: ['↓', '↑'], bar: 'sh',
+  start: EX.squat.start, ok: EX.squat.ok,
+  extra: { lab: 'Salto', val: r => r.jumpH, warn: () => false, unit: ' cm' }
+};
+const ENGINES = ['squat', 'legpress', 'bench', 'curl'];
+const EX_ORDER = ['squat', 'jump', 'legpress', 'bench', 'curl'];
 const thr = ex => +cfg[ex] || 90;
 
 /* ---------- características de cada quadro ---------- */
@@ -101,8 +109,29 @@ function feats(lm, wl, ar) {
 
 /* ---------- motor de repetições ---------- */
 class Engine {
-  constructor(k, auto) { this.k = k; this.c = EX[k]; this.auto = auto; this.buf = []; this.state = 'idle'; this.okT = null; this.badT = null; this.reps = []; this.cur = null; this.series = []; this.hipReady = null; this.barTop = null }
-  feed(t, f) {
+  constructor(k, auto) { this.k = k; this.c = EX[k]; this.auto = auto; this.buf = []; this.state = 'idle'; this.okT = null; this.badT = null; this.reps = []; this.cur = null; this.series = []; this.hipReady = null; this.barTop = null; this.pend = null; this.q = []; this.ankBase = null }
+  feed(t, f) { this.pendStep(t, f); this._feed(t, f); return this.q.shift() || null }
+  flush(t) { this.pendStep(t, null); return this.q.shift() || null }
+  flushAll() { if (this.pend) this.finalize(); return this.q.shift() || null }
+  rise(f) { return f && f.ankP && this.ankBase != null ? (this.ankBase - f.ankP.y) / f.tl : 0 }
+  // depois de cada agachamento, espera 0,5 s para ver se os pés saíram do chão (salto)
+  pendStep(t, f) {
+    const p = this.pend; if (!p) return;
+    const rs = this.rise(f);
+    if (rs > p.rise) p.rise = rs;
+    if (rs > .08) { if (p.airS == null) p.airS = t; p.airE = t }
+    if (t - p.end >= .5) this.finalize();
+  }
+  finalize() {
+    const p = this.pend; this.pend = null; const rep = p.rep;
+    if (this.k === 'squat' && p.rise > .15) {
+      rep.ex = 'jump';
+      rep.jumpH = p.torsoM ? p.rise * p.torsoM * 100 : null;
+      rep.air = p.airS != null ? p.airE - p.airS + 1 / 15 : null;
+    }
+    this.reps.push(rep); this.q.push(rep);
+  }
+  _feed(t, f) {
     const c = this.c, raw = f[c.joint];
     if (!c.ok(f, this.auto) || raw == null) {
       if (this.badT == null) this.badT = t;
@@ -115,15 +144,21 @@ class Engine {
     this.series.push({ t, a }); if (this.series.length > 6000) this.series.splice(0, 1000);
     const bar = f.bars[c.bar];
     if (this.state === 'idle') {
-      if (a > c.top) { if (this.okT == null) this.okT = t; if (t - this.okT >= .5) { this.state = 'ready'; this.hipReady = f.hip; this.barTop = bar; this.aTop = a } }
+      if (a > c.top) { if (this.okT == null) this.okT = t; if (t - this.okT >= .5) { this.state = 'ready'; this.hipReady = f.hip; this.barTop = bar; this.aTop = a; this.ankBase = f.ankP.y } }
       else this.okT = null;
       return null;
     }
     if (this.state === 'ready') {
-      if (a > c.top) { this.hipReady = f.hip; this.barTop = bar; this.aTop = a; return null }
+      if (a > c.top) {
+        this.hipReady = f.hip; this.barTop = bar; this.aTop = a;
+        // linha do chão: onde ficam os tornozelos com você parado de pé
+        if (this.ankBase == null || f.ankP.y > this.ankBase) this.ankBase = f.ankP.y;
+        else if ((this.ankBase - f.ankP.y) / f.tl < .04) this.ankBase = this.ankBase * .95 + f.ankP.y * .05;
+        return null;
+      }
       if (a < c.enter) {
         this.cur = { start: t, min: a, tmin: t, torsoMax: f.torso, torsoMin: f.torso, hipTop: this.hipReady, hipMin: f.hip, sym: null, front: 0, n: 0,
-          h0: f.hipP, a0: f.ankP, hipD: 0, ankD: 0, tl: f.tl, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [] };
+          h0: f.hipP, a0: f.ankP, hipD: 0, ankD: 0, tl: f.tl, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [], rise: 0, airS: null, airE: null };
         this.state = 'rep';
       }
       return null;
@@ -135,6 +170,7 @@ class Engine {
     r.hipD = Math.max(r.hipD, Math.hypot(f.hipP.x - r.h0.x, f.hipP.y - r.h0.y) / r.tl);
     r.ankD = Math.max(r.ankD, Math.hypot(f.ankP.x - r.a0.x, f.ankP.y - r.a0.y) / r.tl);
     r.path.push(bar); if (f.mpu) r.mpu.push(f.mpu);
+    const rs = this.rise(f); if (rs > r.rise) r.rise = rs; if (rs > .08) { if (r.airS == null) r.airS = t; r.airE = t }
     if (t - r.start > 15) { this.state = 'idle'; this.cur = null; this.okT = null; return null }
     if (a > c.top) {
       this.state = 'ready'; this.cur = null; this.hipReady = f.hip; this.barTop = bar;
@@ -150,15 +186,23 @@ class Engine {
       const rom = m ? disp * m : null;
       const vel = rom != null && conc > .05 ? rom / conc : null;
       const rep = { min: r.min, p1: r.tmin - r.start, p2: t - r.tmin, hipD: r.hipD, ankD: r.ankD, torsoMax: r.torsoMax, torsoMin: r.torsoMin,
-        sym: r.sym, frontal: r.front > r.n / 2, start: r.start, end: t, rom, vel, path: r.path.filter((_, i) => i % 2 === 0).concat([bar]) };
-      this.reps.push(rep);
-      return rep;
+        sym: r.sym, frontal: r.front > r.n / 2, start: r.start, end: t, rom, vel, path: r.path.filter((_, i) => i % 2 === 0).concat([bar]), ex: this.k };
+      if (this.pend) this.finalize();
+      this.pend = { rep, end: t, rise: r.rise, airS: r.airS, airE: r.airE, torsoM: m ? m * r.tl : null };
+      if (this.k !== 'squat') this.finalize();
+      return null;
     }
     return null;
   }
 }
 class Tracker {
-  constructor(mode) { this.mode = mode; this.auto = mode === 'auto'; this.ex = this.auto ? null : mode; this.eng = {}; for (const k of (this.auto ? Object.keys(EX) : [mode])) this.eng[k] = new Engine(k, this.auto) }
+  constructor(mode) {
+    this.mode = mode; this.auto = mode === 'auto'; const fixed = mode === 'jump' ? 'squat' : mode;
+    this.ex = this.auto ? null : fixed; this.eng = {};
+    for (const k of (this.auto ? ENGINES : [fixed])) this.eng[k] = new Engine(k, this.auto);
+  }
+  flush(t) { for (const k in this.eng) { const r = this.eng[k].flush(t); if (r) return r } return null }
+  flushAll() { for (const k in this.eng) { const r = this.eng[k].flushAll(); if (r) return r } return null }
   feed(t, f) {
     let rep = null;
     for (const k in this.eng) {
@@ -185,31 +229,38 @@ class Session {
     if (g) { if (this.presentT == null) this.presentT = t } else this.presentT = null;
     const ok = g && t - this.presentT >= 1.5 && this.stillT != null && t - this.stillT >= 1.5;
     this.status = moving ? 'moving' : !g ? 'absent' : ok ? 'ok' : 'locking';
-    if (!ok && !this.open && this.tr.ex == null && Object.values(this.tr.eng).some(e => e.state !== 'idle')) this.tr = new Tracker(this.mode);
+    if (!ok && !this.open && this.tr.ex == null && !Object.values(this.tr.eng).some(e => e.pend || e.q.length) && Object.values(this.tr.eng).some(e => e.state !== 'idle')) this.tr = new Tracker(this.mode);
     f = ok ? g : null;
-    if (f) {
-      this.lastSeen = t;
-      const o = this.tr.feed(t, f); this.armed = o.armed;
-      if (o.rep) {
-        if (!this.open) {
-          const prev = this.sets[this.sets.length - 1];
-          this.open = { ex: o.ex, start: o.rep.start, end: t, reps: [], series: null, auto: this.tr.auto, rest: prev ? o.rep.start - prev.end : null };
-          ev = 'start';
-        }
-        this.open.reps = this.tr.reps.slice(); this.open.ex = o.ex; this.open.end = t;
-        ev = ev || 'rep';
-      }
-    } else this.armed = false;
+    let rep = null;
+    if (f) { this.lastSeen = t; const o = this.tr.feed(t, f); this.armed = o.armed; rep = o.rep }
+    else { this.armed = false; rep = this.tr.flush(t) }
+    if (rep) ev = this.addRep(rep);
     if (this.open) {
       const lost = this.lastSeen != null && t - this.lastSeen > LOST_GAP && t - this.open.end > LOST_GAP;
       if (t - this.open.end > SET_GAP || lost) { this.close(); ev = 'close' }
     }
     return ev;
   }
+  // troca de exercício no meio (ex.: agachamento → salto) fecha a série e abre outra emendada, sem descanso
+  addRep(rep) {
+    let ev = 'rep';
+    if (this.open && this.open.ex !== rep.ex) { this.finish(); this.open = { ex: rep.ex, start: rep.start, end: rep.end, reps: [], series: null, auto: this.tr.auto, rest: 0, chained: true }; ev = 'start' }
+    if (!this.open) {
+      const prev = this.sets[this.sets.length - 1];
+      this.open = { ex: rep.ex, start: rep.start, end: rep.end, reps: [], series: null, auto: this.tr.auto, rest: prev ? rep.start - prev.end : null };
+      ev = 'start';
+    }
+    this.open.reps.push(rep); this.open.end = rep.end;
+    return ev;
+  }
+  finish() {
+    const s = this.open; if (!s) return;
+    s.series = this.tr.series.filter(p => p.t >= s.start - 1.5 && p.t <= s.end + 1);
+    this.sets.push(s); this.open = null;
+  }
   close() {
-    if (!this.open) return;
-    const s = this.open; s.series = this.tr.series.filter(p => p.t >= s.start - 2 && p.t <= s.end + 1);
-    this.sets.push(s); this.open = null; this.tr = new Tracker(this.mode);
+    let r; while ((r = this.tr.flushAll())) this.addRep(r);
+    this.finish(); this.tr = new Tracker(this.mode);
   }
   restNow(t) { const p = this.sets[this.sets.length - 1]; return !this.open && p ? t - p.end : null }
   all() { return this.open ? [...this.sets, this.open] : this.sets }
@@ -300,30 +351,37 @@ function pathSvg(reps) {
   const cols = ['#c6f432', '#7fd1ff', '#ffd23f', '#ff8a3d', '#e59bff'];
   return `<div class="path"><svg viewBox="0 0 100 150"><line x1="50" x2="50" y1="0" y2="150" stroke="#ffffff22" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>${reps.map((r, i) => r.path && r.path.length > 1 ? `<polyline fill="none" stroke="${cols[i % cols.length]}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".9" points="${r.path.map(p => X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ')}"/>` : '').join('')}</svg></div>`;
 }
-function setCard(el, set, idx, timeLabel) {
+function setCard(el, set, idx, timeLabel, act = {}) {
   if (set.kg == null) set.kg = lastKg(set.ex);
   const draw = () => {
     const c = EX[set.ex], t = thr(set.ex), v = set.reps.filter(r => r.min <= t).length;
     const vels = set.reps.map(r => r.vel).filter(x => x != null), vm = vels.length ? vels.reduce((a, b) => a + b, 0) / vels.length : null;
-    const loss = vels.length > 1 ? (1 - vels[vels.length - 1] / Math.max(...vels)) * 100 : null;
+    // perda de velocidade: média das 2 primeiras repetições contra a média das 2 últimas
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const loss = vels.length >= 4 ? (1 - avg(vels.slice(-2)) / avg(vels.slice(0, 2))) * 100 : null;
+    const jh = set.reps.map(r => r.jumpH).filter(x => x != null), air = set.reps.map(r => r.air).filter(x => x != null);
+    const jtxt = set.ex === 'jump' && jh.length ? ' · salto médio ' + avg(jh).toFixed(0) + ' cm' + (air.length ? ' · ' + avg(air).toFixed(2).replace('.', ',') + ' s no ar' : '') : '';
     el.innerHTML = `
       <div class="row sp"><div><div class="mut small">Série ${idx + 1}${timeLabel ? ' · ' + timeLabel : ''}</div>
         <div class="num big">${set.reps.length}<span style="font-size:24px;color:var(--ink)"> reps</span></div>
-        <div class="mut">${v} ${v === 1 ? 'válida' : 'válidas'} · ${set.reps.length - v} ${set.reps.length - v === 1 ? 'parcial' : 'parciais'}${vm != null ? ' · ' + vm.toFixed(2).replace('.', ',') + ' m/s' : ''}${loss != null && loss > 0 ? ' · perda ' + loss.toFixed(0) + '%' : ''}</div></div>
+        <div class="mut">${v} ${v === 1 ? 'válida' : 'válidas'} · ${set.reps.length - v} ${set.reps.length - v === 1 ? 'parcial' : 'parciais'}${vm != null ? ' · ' + vm.toFixed(2).replace('.', ',') + ' m/s' : ''}${loss != null && loss > 0 ? ' · perda ' + loss.toFixed(0) + '%' : ''}${jtxt}</div></div>
         <div class="kg"><button data-k="-" aria-label="Menos 2,5 kg">−</button><input type="number" inputmode="decimal" step="0.5" value="${set.kg === '' ? '' : +set.kg}" placeholder="kg" aria-label="Carga em kg"><button data-k="+" aria-label="Mais 2,5 kg">+</button></div></div>
-      <div class="chips">${Object.keys(EX).map(k => `<button class="chip ${k === set.ex ? 'on' : ''}" data-ex="${k}">${EX[k].name}</button>`).join('')}</div>
+      <div class="chips">${EX_ORDER.map(k => `<button class="chip ${k === set.ex ? 'on' : ''}" data-ex="${k}">${EX[k].name}</button>`).join('')}</div>
       <div class="duo"><div>${chart(set.series, set.ex)}<div class="mut small">${c.jl} ao longo da série · tracejado = amplitude válida</div></div>
         <div>${pathSvg(set.reps)}<div class="mut small" style="text-align:center">trajetória</div></div></div>
-      <table><thead><tr><th>Rep</th><th>${c.jl}</th><th>${c.phases[0]} / ${c.phases[1]}</th><th>Vel. m/s</th><th>${c.extra.lab}</th></tr></thead><tbody>
-      ${set.reps.map((r, i) => { const ev = c.extra.val(r); return `<tr><td>${i + 1}</td><td class="${r.min <= t ? 'ok' : 'wr'}">${r.min.toFixed(0)}°${r.min <= t ? '' : ' parcial'}</td><td>${r.p1.toFixed(1)} / ${r.p2.toFixed(1)} s</td><td>${r.vel == null ? '—' : r.vel.toFixed(2).replace('.', ',')}</td><td class="${ev != null && c.extra.warn(ev) ? 'wr' : ''}">${ev == null ? '—' : ev.toFixed(0) + (c.extra.unit || '°')}</td></tr>` }).join('')}
+      <table><thead><tr><th>Rep</th><th>${c.jl}</th><th>${c.phases[0]} / ${c.phases[1]}</th><th>Vel. m/s</th><th>${c.extra.lab}</th>${act.onSplit ? '<th></th>' : ''}</tr></thead><tbody>
+      ${set.reps.map((r, i) => { const ev = c.extra.val(r); return `<tr><td>${i + 1}</td><td class="${r.min <= t ? 'ok' : 'wr'}">${r.min.toFixed(0)}°${r.min <= t ? '' : ' parcial'}</td><td>${r.p1.toFixed(1)} / ${r.p2.toFixed(1)} s</td><td>${r.vel == null ? '—' : r.vel.toFixed(2).replace('.', ',')}</td><td class="${ev != null && c.extra.warn(ev) ? 'wr' : ''}">${ev == null ? '—' : ev.toFixed(0) + (c.extra.unit || '°')}</td>${act.onSplit ? `<td>${i ? `<button class="chip" data-split="${i}" aria-label="Dividir a série antes da repetição ${i + 1}" style="min-height:32px;padding:0 10px">✂</button>` : ''}</td>` : ''}</tr>` }).join('')}
       </tbody></table>
-      <button class="btn ghost" data-a="del" style="min-height:40px;justify-self:start">${set.skip ? 'Incluir esta série' : 'Descartar esta série'}</button>`;
+      <div class="row">${act.onMerge ? '<button class="btn" data-a="merge" style="min-height:40px">Juntar com a anterior</button>' : ''}<button class="btn ghost" data-a="del" style="min-height:40px">${set.skip ? 'Incluir esta série' : 'Descartar esta série'}</button></div>
+      ${act.onSplit && set.reps.length > 1 ? '<div class="mut small">✂ divide a série antes daquela repetição.</div>' : ''}`;
     el.style.opacity = set.skip ? .45 : 1;
     const inp = el.querySelector('input');
     inp.addEventListener('input', () => { set.kg = inp.value });
     el.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { inp.value = Math.max(0, (+inp.value || 0) + (b.dataset.k === '+' ? 2.5 : -2.5)); set.kg = inp.value }));
     el.querySelectorAll('[data-ex]').forEach(b => b.addEventListener('click', () => { set.ex = b.dataset.ex; if (set.kg === '' || set.kg == null) set.kg = lastKg(set.ex); draw() }));
     el.querySelector('[data-a=del]').addEventListener('click', () => { set.skip = !set.skip; draw() });
+    const mg = el.querySelector('[data-a=merge]'); if (mg) mg.addEventListener('click', () => act.onMerge());
+    el.querySelectorAll('[data-split]').forEach(b => b.addEventListener('click', () => act.onSplit(+b.dataset.split)));
   };
   draw();
 }
@@ -331,12 +389,27 @@ let vRun = 0;
 function showReview(sets, { title, video, timeOf }) {
   $('home').hidden = true; $('cam').hidden = true; $('vidv').hidden = false; scrollTo(0, 0);
   $('revTitle').textContent = title; $('vbox').hidden = !video;
-  const out = $('vout'); out.innerHTML = '';
-  sets.forEach((s, i) => {
-    if (s.rest != null && i > 0) { const r = document.createElement('div'); r.className = 'rest'; r.textContent = 'Descanso ' + mmss(s.rest); out.appendChild(r) }
-    const card = document.createElement('div'); card.className = 'card stack'; out.appendChild(card);
-    setCard(card, s, i, timeOf ? timeOf(s) : '');
-  });
+  const out = $('vout');
+  const merge = i => {
+    const p = sets[i - 1], s = sets[i];
+    p.reps = p.reps.concat(s.reps); p.series = (p.series || []).concat(s.series || []); p.end = s.end;
+    sets.splice(i, 1); render();
+  };
+  const split = (i, k) => {
+    const s = sets[i], cut = s.reps[k].start;
+    const ns = { ex: s.ex, start: cut, end: s.end, reps: s.reps.slice(k), series: (s.series || []).filter(p => p.t >= cut - .5), auto: s.auto, rest: 0, chained: true, kg: s.kg };
+    s.reps = s.reps.slice(0, k); s.end = s.reps[k - 1].end; s.series = (s.series || []).filter(p => p.t <= s.end + .5);
+    sets.splice(i + 1, 0, ns); render();
+  };
+  const render = () => {
+    out.innerHTML = '';
+    sets.forEach((s, i) => {
+      if (i > 0 && (s.chained || s.rest != null)) { const r = document.createElement('div'); r.className = 'rest'; r.textContent = s.chained ? 'Emendada na anterior, sem descanso' : 'Descanso ' + mmss(s.rest); out.appendChild(r) }
+      const card = document.createElement('div'); card.className = 'card stack'; out.appendChild(card);
+      setCard(card, s, i, timeOf ? timeOf(s) : '', { onMerge: i > 0 ? () => merge(i) : null, onSplit: k => split(i, k) });
+    });
+  };
+  render();
   $('vstat').textContent = sets.length ? `${sets.length} ${sets.length > 1 ? 'séries' : 'série'}. Confira o exercício e coloque a carga de cada uma.` : 'Nenhuma série encontrada. O corpo inteiro precisa aparecer e cada série começa com você parado na posição inicial.';
   const sv = $('saveAll'); sv.hidden = !sets.length; sv.textContent = 'Salvar treino'; sv.disabled = false;
   sv.onclick = () => {
