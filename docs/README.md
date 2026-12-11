@@ -1,0 +1,25 @@
+# Contexto do projeto — leia isto primeiro
+
+Pasta de contexto para quem for trabalhar no projeto (pessoas ou IA). Leia **só o que a tarefa precisar**.
+
+| Arquivo | Quando ler |
+|---|---|
+| `produto/visao.md` | Sempre que for decidir algo de produto. O que é o app, para quem e quais os pilares |
+| `produto/usuarios-e-papeis.md` | Contas, coach ↔ aluno, permissões, modelo de dados |
+| `produto/modalidades.md` | Musculação agora, depois CrossFit (WODs, rodadas) e calistenia (isometrias, progressões) |
+| `produto/features.md` | O que existe, o que é parcial e o que falta (status por feature) |
+| `roadmap.md` | Ordem proposta das próximas fases |
+| `prototipo/estado-atual.md` | Antes de mexer no código: mapa do `app.js`, dados e como testar |
+| `prototipo/bugs-conhecidos.md` | Bugs abertos, com hipóteses e correções propostas |
+| `pesquisa/fitfolio.md` | Referência principal de produto: tudo o que o Fitfolio faz |
+| `pesquisa/concorrentes-coach.md` | Referências para o lado do personal (TrueCoach, Everfit, Trainerize, MFIT) |
+| `pesquisa/nutricao-por-foto.md` | Referências para calorias por foto |
+
+## Resumo em 6 linhas
+
+1. Produto: tracker geral de treino, dieta, corpo e bem-estar, inspirado no Fitfolio (brasileiro).
+2. Dois papéis: **pessoa física** e **coach/personal**; a pessoa pode se vincular a um coach.
+3. Diferenciais: **treino pela câmera** (contar repetições, separar séries) e **calorias por foto**.
+4. O Fitfolio não tem lado coach nem câmera de treino: esse é o nosso espaço.
+5. Modalidades: musculação agora, CrossFit depois e calistenia em seguida.
+6. Hoje existe só o protótipo web da câmera (`/`, publicado na Vercel). O leg press ainda falha.

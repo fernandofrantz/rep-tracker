@@ -1,0 +1,47 @@
+# Protótipo atual (Rep Tracker)
+
+Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https://rep-tracker-mu.vercel.app
+
+## Arquivos
+
+| Arquivo | O que é |
+|---|---|
+| `index.html` | Telas e CSS: início, câmera ao vivo, resumo/vídeo, folhas, entrada (perfil) |
+| `app.js` | Toda a lógica (ver mapa abaixo) |
+| `loader.js` + `models.js` | Modelo MediaPipe Pose embutido em base64 e servido da memória (era necessário no visualizador do Claude; na Vercel daria para carregar direto) |
+| `pose*.js/.wasm` | MediaPipe Pose (versão "legacy" `@mediapipe/pose`, 1 pessoa por vez) |
+| `manifest.webmanifest`, ícones | Instalação na Tela de Início (PWA, modo standalone) |
+
+## Mapa do `app.js`
+
+1. **EX** — definição dos exercícios (articulação medida, limites, ponto da "barra", regra de validade, coluna extra).
+2. **feats()** — transforma os 33 pontos do corpo em medidas: ângulos 3D de joelho e cotovelo, inclinação do tronco, posição de quadril/tornozelo, "é uma pessoa de verdade?", escala em metros.
+3. **Engine** — máquina de estados por exercício: `idle → ready (parado na posição inicial) → rep → ready`. Valida amplitude, descida do quadril, deslocamento dos pés; espera 0,5 s depois de cada agachamento para ver se foi salto.
+4. **Tracker** — roda os motores em paralelo no modo automático; o primeiro que conta define o exercício.
+5. **Session** — monitoramento contínuo: trava presença (0,8 s) e câmera parada (1,5 s), abre/fecha séries (15 s sem rep ou 4 s fora do quadro), descanso, séries emendadas quando o exercício muda.
+6. **MotionMeter** — detecta o celular se mexendo (miniaturas 32×24).
+7. **Locker** — trava na pessoa: assinatura (cor da roupa, proporções 3D, posição), recorte em volta dela, reencontro depois do descanso, toque para escolher.
+8. Câmera (frontal/traseira, lente 0,5×, zoom 1–5×), resumo com juntar/dividir séries, banco JSON local por perfil, exportar/importar.
+
+## Dados
+
+`localStorage['rt_db']` = `{ version, lastUser, users: { id: { name, kg, workouts: [Session] } } }`. Detalhes no `README.md` da raiz.
+
+## Resultados de teste com vídeos reais (10/12/2026)
+
+Vídeos públicos de agachamento sem carga (repositório `twixupmysleeve/posture`), analisados no navegador headless:
+
+| Vídeo | Ângulo | Feitos | Contados |
+|---|---|---|---|
+| correct | diagonal | 3 | 3 |
+| back_bent | diagonal | 6 | 5 |
+| knee | diagonal | 7 | 6 |
+| knee_squat | lado | 4 | 3 |
+| correct-squat | lado | 4 | 3 |
+| série de 64 s | diagonal | ~23 | 22 |
+
+A única perda é a repetição feita no 1º segundo do vídeo, antes de o app armar.
+
+## Como testar sem celular
+
+`python3 -m http.server` na raiz e abrir `index.html?debug` no Playwright/Chromium. Com `?debug`, `window.__rt` expõe `showReview`, `Locker`, o último resultado (`last`), o rastro por quadro (`trace`) e o motivo de cada repetição rejeitada (`rej`). O Chromium do Playwright não lê H.264: converter vídeos para WebM/VP9.
