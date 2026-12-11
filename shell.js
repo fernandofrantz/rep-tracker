@@ -728,7 +728,7 @@ async function analyzePhoto(file, meal, k) {
     if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
   } catch (e) {
     const msg = String(e.message || e);
-    const i2 = sheet(`<h2 style="font-size:24px">Não deu para analisar a foto</h2><p class="mut" style="margin:0">${/chave|key|config/i.test(msg) ? 'A análise por foto ainda não está ligada no servidor (falta configurar a chave DEEPSEEK_API_KEY na Vercel).' : 'Erro: ' + esc(msg)}</p><p class="mut small" style="margin:0">Você pode adicionar os alimentos pela busca.</p><button class="btn pri full" id="phS">Buscar alimento</button><button class="btn ghost full" id="phC">Fechar</button>`);
+    const i2 = sheet(`<h2 style="font-size:24px">Não deu para analisar a foto</h2><p class="mut" style="margin:0">${/chave|key|config|provedor/i.test(msg) ? 'A análise por foto ainda não está ligada no servidor (falta configurar a chave de um provedor de IA na Vercel, ex.: DEEPSEEK_API_KEY).' : 'Erro: ' + esc(msg)}</p><p class="mut small" style="margin:0">Você pode adicionar os alimentos pela busca.</p><button class="btn pri full" id="phS">Buscar alimento</button><button class="btn ghost full" id="phC">Fechar</button>`);
     i2.querySelector('#phS').onclick = () => foodSearch(meal, k); i2.querySelector('#phC').onclick = closeSheet; return;
   }
   const items = (data.itens || []).map(x => ({ name: String(x.nome || 'Alimento').slice(0, 60), g: +x.gramas || 100, kcal: +x.kcal || 0, p: +x.proteina || 0, c: +x.carboidrato || 0, f: +x.gordura || 0, on: true }));
@@ -741,7 +741,7 @@ async function analyzePhoto(file, meal, k) {
       <div class="seg">${MEALS.map(([m, l]) => `<button data-m="${m}" class="${m === meal ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="list">${items.map((x, j) => `<div class="item" style="flex-wrap:wrap"><label class="row" style="flex:1;min-width:60%"><input type="checkbox" data-on="${j}" ${x.on ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--acc)"><span><b>${esc(x.name)}</b><small>${Math.round(x.kcal)} kcal · P ${num(x.p)} · C ${num(x.c)} · G ${num(x.f)}</small></span></label>
         <span class="row"><input data-g="${j}" inputmode="decimal" value="${Math.round(x.g)}" aria-label="Gramas" style="width:70px;min-height:40px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--panel)"> g</span></div>`).join('')}</div>
-      ${data.observacao ? `<p class="mut small" style="margin:0">${esc(data.observacao)}</p>` : ''}
+      ${data.observacao ? `<p class="mut small" style="margin:0">${esc(data.observacao)}</p>` : ''}${data.provedor ? `<p class="mut small" style="margin:0">Analisado por ${esc(data.provedor)} · ${esc(data.modelo || '')}</p>` : ''}
       <p class="mut small" style="margin:0">Estimativa aproximada. Ajuste as gramas se precisar.</p>
       <button class="btn pri full" id="phAdd">Adicionar ${Math.round(tot)} kcal</button><button class="btn ghost full" id="phX">Cancelar</button>`);
     i3.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { meal = b.dataset.m; draw() });
@@ -847,7 +847,13 @@ function renderPerfil() {
     <div class="card stack"><b>Metas diárias</b>
       <div class="setrow" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         ${[['kcal', 'Calorias'], ['p', 'Proteína (g)'], ['c', 'Carbo (g)'], ['f', 'Gordura (g)'], ['water', 'Água (ml)'], ['weight', 'Peso meta (kg)']].map(([k, l]) => `<label class="mut small">${l}<input data-goal="${k}" inputmode="decimal" value="${g[k] ?? ''}"></label>`).join('')}
-      </div><button class="btn ghost" id="pfCalc" style="min-height:40px">Calcular pelo meu peso</button></div>`;
+      </div><button class="btn ghost" id="pfCalc" style="min-height:40px">Calcular pelo meu peso</button></div>
+    <div class="card row sp"><span><b>IA da foto do prato</b><small class="mut" style="display:block" id="pfAi">verificando…</small></span></div>`;
+  fetch('/api/ai-status').then(r => r.ok ? r.json() : null).then(st => {
+    const el = $('pfAi'); if (!el) return;
+    const NM = { deepseek: 'DeepSeek', anthropic: 'Anthropic (Claude)', openai: 'OpenAI', gemini: 'Google Gemini', openrouter: 'OpenRouter', compat: 'API compatível' };
+    el.textContent = !st ? 'indisponível neste endereço' : st.configurado ? `${NM[st.provedor] || st.provedor} · ${st.modelo}${st.reservas.length ? ' · reserva: ' + st.reservas.map(x => NM[x] || x).join(', ') : ''}` : 'não configurada (falta a chave na Vercel)';
+  }).catch(() => { const el = $('pfAi'); if (el) el.textContent = 'indisponível (offline?)' });
   $('perfilExtra').querySelectorAll('[data-goal]').forEach(inp => inp.onchange = () => { const v = inp.value.trim(); g[inp.dataset.goal] = v === '' ? null : +v.replace(',', '.'); save() });
   const rep = $('pfRep'); if (rep) rep.onclick = () => shareLink(reportLink(), 'Meu progresso', 'Meu progresso de treino e dieta');
   $('pfOpen').onclick = () => { const v = $('pfLink').value.trim(), m = v.match(/#(p|r)=[\w-]+/); if (!m) { toast('Esse não parece um link do app.'); return } pendingHash = m[0]; handleHash() };

@@ -11,6 +11,7 @@ Pasta de contexto para quem for trabalhar no projeto (pessoas ou IA). Leia **só
 | `roadmap.md` | Ordem proposta das próximas fases |
 | `prototipo/estado-atual.md` | Antes de mexer no código: mapa do `app.js`, dados e como testar |
 | `prototipo/bugs-conhecidos.md` | Bugs abertos, com hipóteses e correções propostas |
+| `tecnico/conector-ia.md` | Como trocar o provedor de IA (DeepSeek, Anthropic, OpenAI, Gemini, OpenRouter…) e usar o conector no código |
 | `pesquisa/fitfolio.md` | Referência principal de produto: tudo o que o Fitfolio faz |
 | `pesquisa/concorrentes-coach.md` | Referências para o lado do personal (TrueCoach, Everfit, Trainerize, MFIT) |
 | `pesquisa/nutricao-por-foto.md` | Referências para calorias por foto |

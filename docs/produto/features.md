@@ -30,7 +30,7 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 
 | Item | Status | Notas |
 |---|---|---|
-| Foto do prato → alimentos + porções + kcal/macros | 🟡 | `api/food-photo.js` (Vercel) chama modelo de visão: **DeepSeek (`DEEPSEEK_API_KEY`, padrão, mais barato) ou Anthropic (`ANTHROPIC_API_KEY`)** |
+| Foto do prato → alimentos + porções + kcal/macros | 🟡 | `api/food-photo.js` (Vercel) chama modelo de visão: via **conector de IA** (DeepSeek, Anthropic, OpenAI, Gemini, OpenRouter ou compatível; ver `../tecnico/conector-ia.md`) |
 | Corrigir itens/porções manualmente | ✅ | marcar/desmarcar itens e ajustar gramas antes de salvar |
 | Registro manual / busca de alimentos | ✅ | TACO (597 alimentos) + alimentos criados pelo usuário + recentes |
 | Metas de calorias e macros | ✅ | manual ou "calcular pelo meu peso"; água |

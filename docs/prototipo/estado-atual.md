@@ -11,7 +11,9 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 | `shell.js` | App em abas: Hoje, Treino (manual + programas), Nutrição, Evolução, Perfil; coach (Alunos, Treinos); links de compartilhamento; foto do prato |
 | `foods.js` | Tabela TACO compacta (597 alimentos, por 100 g) |
 | `sw.js` | Service worker: cache do app e do modelo para funcionar offline (só em HTTPS) |
-| `api/food-photo.js` | Função serverless da Vercel: foto → alimentos estimados (precisa de `ANTHROPIC_API_KEY`) |
+| `api/_lib/ai.js` | Conector de IA: vários provedores, troca por variável de ambiente, reserva automática (ver `docs/tecnico/conector-ia.md`) |
+| `api/food-photo.js` | Função serverless: foto → alimentos estimados, via conector |
+| `api/ai-status.js` | Mostra o provedor de IA ativo, sem expor chaves |
 | `loader.js` + `models.js` | Modelo MediaPipe Pose embutido em base64 e servido da memória (era necessário no visualizador do Claude; na Vercel daria para carregar direto) |
 | `pose*.js/.wasm` | MediaPipe Pose (versão "legacy" `@mediapipe/pose`, 1 pessoa por vez) |
 | `manifest.webmanifest`, ícones | Instalação na Tela de Início (PWA, modo standalone) |
