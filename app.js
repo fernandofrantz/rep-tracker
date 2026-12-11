@@ -40,7 +40,7 @@ const EX = {
   legpress: {
     name: 'Leg press', joint: 'knee', jl: 'Joelho', top: 150, enter: 135, phases: ['↓', '↑'], bar: 'an',
     start: 'Sentado, pernas estendidas na plataforma',
-    ok: f => f.legs > .5 && f.knee != null,
+    ok: f => f.legsHK > .5 && f.knee != null,
     extra: { lab: 'Quadril', val: r => r.hipD * 100, warn: v => v > 12, unit: '%' }
   },
   bench: {
@@ -78,6 +78,7 @@ function feats(lm, wl, ar) {
   const P = i => ({ x: lm[i].x * ar, y: lm[i].y });
   const mid = (i, j) => ({ x: (lm[i].x + lm[j].x) / 2 * ar, y: (lm[i].y + lm[j].y) / 2 });
   const legV = SIDES.map(s => Math.min(vis(s.hip), vis(s.kn), vis(s.an)));
+  const legHK = SIDES.map(s => Math.min(vis(s.hip), vis(s.kn)));   // quadril + joelho (máquinas escondem o tornozelo)
   const armV = SIDES.map(s => Math.min(vis(s.sh), vis(s.el), vis(s.wr)));
   const W = wl || null;
   const joint = (v, ia, ib, ic) => {
@@ -85,7 +86,7 @@ function feats(lm, wl, ar) {
     const x = SIDES.map(s => a3(W[s[ia]], W[s[ib]], W[s[ic]]));
     return { a: (x[0] * v[0] + x[1] * v[1]) / (v[0] + v[1]), d: v[0] > .5 && v[1] > .5 ? Math.abs(x[0] - x[1]) : null };
   };
-  const kn = joint(legV, 'hip', 'kn', 'an'), el = joint(armV, 'sh', 'el', 'wr');
+  const kn = joint(legV[0] + legV[1] >= .6 ? legV : legHK.map((v, i) => vis(SIDES[i].an) > .15 ? v : 0), 'hip', 'kn', 'an'), el = joint(armV, 'sh', 'el', 'wr');
   const sh = mid(11, 12), hp = mid(23, 24);
   const tl = Math.hypot(sh.x - hp.x, sh.y - hp.y) || .01;
   const torso = deg(Math.acos(clamp(-(sh.y - hp.y) / tl, -1, 1)));
@@ -101,7 +102,8 @@ function feats(lm, wl, ar) {
   for (const i of [0, 11, 12, 15, 16, 23, 24, 25, 26, 27, 28]) if (vis(i) > .5) { x0 = Math.min(x0, lm[i].x); x1 = Math.max(x1, lm[i].x); y0 = Math.min(y0, lm[i].y); y1 = Math.max(y1, lm[i].y) }
   const span = Math.max(x1 - x0, y1 - y0, 0);
   const person = core > .7 && Math.max(...legV, ...armV) > .6 && span > .22;
-  return { person, span, hipP: P(s.hip), ankP: P(s.an), tl, mpu, knee: kn.a, elbow: el.a, symK: kn.d, symE: el.d,
+  const sk = legHK[0] >= legHK[1] ? SIDES[0] : SIDES[1];
+  return { person, span, legsHK: Math.max(...legHK), knP: P(sk.kn), hipP: P(s.hip), ankP: P(s.an), tl, mpu, knee: kn.a, elbow: el.a, symK: kn.d, symE: el.d,
     legs: Math.max(...legV), arms: Math.max(...armV), torso, hip, frontal,
     bars: { sh, wr: mid(15, 16), an: mid(27, 28) }, ar,
     body: Math.max(...legV) > .5 && Math.max(vis(11), vis(12)) > .5 };
@@ -166,7 +168,7 @@ class Engine {
       }
       if (a < c.enter) {
         this.cur = { start: t, min: a, tmin: t, torsoMax: f.torso, torsoMin: f.torso, hipTop: this.hipReady, hipMin: f.hip, sym: null, front: 0, n: 0,
-          h0: f.hipP, a0: f.ankP, hipD: 0, ankD: 0, tl: f.tl, hipY0: this.hipBase ?? f.hipP.y, hipYmax: f.hipP.y, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [], rise: 0, airS: null, airE: null };
+          h0: f.hipP, a0: f.ankP, k0: f.knP, knD: 0, kMin: f.knee ?? 180, kMax: f.knee ?? 0, hipD: 0, ankD: 0, tl: f.tl, hipY0: this.hipBase ?? f.hipP.y, hipYmax: f.hipP.y, path: this.barTop ? [this.barTop, bar] : [bar], barMin: bar, mpu: f.mpu ? [f.mpu] : [], rise: 0, airS: null, airE: null };
         this.state = 'rep';
       }
       return null;
@@ -177,19 +179,29 @@ class Engine {
     r.hipMin = Math.min(r.hipMin, f.hip); r.hipYmax = Math.max(r.hipYmax, f.hipP.y); r.n++; if (f.frontal) r.front++;
     r.hipD = Math.max(r.hipD, Math.hypot(f.hipP.x - r.h0.x, f.hipP.y - r.h0.y) / r.tl);
     r.ankD = Math.max(r.ankD, Math.hypot(f.ankP.x - r.a0.x, f.ankP.y - r.a0.y) / r.tl);
+    r.knD = Math.max(r.knD, Math.hypot(f.knP.x - r.k0.x, f.knP.y - r.k0.y) / r.tl);
+    if (f.knee != null) { r.kMin = Math.min(r.kMin, f.knee); r.kMax = Math.max(r.kMax, f.knee) }
     r.path.push(bar); if (f.mpu) r.mpu.push(f.mpu);
     const rs = this.rise(f); if (rs > .05 && a > c.top - 15) { if (rs > r.rise) r.rise = rs; if (r.airS == null) r.airS = t; r.airE = t }
     if (t - r.start > 15) { this.state = 'idle'; this.cur = null; this.okT = null; return null }
     if (a > c.top) {
       this.state = 'ready'; this.cur = null; this.hipReady = f.hip; this.barTop = bar;
       const dur = t - r.start;
-      const why = dur < .35 ? 'dur' : (this.aTop || c.top) - r.min < 35 ? 'amp' : this.k === 'squat' && r.hipD < .1 ? 'hipD<.1' : this.k === 'squat' && r.hipD <= r.ankD ? 'hipD<=ankD' : this.k === 'squat' && this.legLen && (r.hipYmax - r.hipY0) / this.legLen < .05 ? 'hipDrop' : this.k === 'legpress' && (r.ankD < .1 || r.ankD <= r.hipD) ? 'lp' : null;
+      const why = dur < .35 ? 'dur' : (this.aTop || c.top) - r.min < 35 ? 'amp' : this.k === 'squat' && r.hipD < .1 ? 'hipD<.1' : this.k === 'squat' && r.hipD <= r.ankD ? 'hipD<=ankD' : this.k === 'squat' && this.legLen && (r.hipYmax - r.hipY0) / this.legLen < .05 ? 'hipDrop' : this.k === 'legpress' && (Math.max(r.ankD, r.knD) < .1 || Math.max(r.ankD, r.knD) <= r.hipD) ? 'lp' : null;
       if (why && typeof window !== 'undefined' && window.__rt) (window.__rt.rej = window.__rt.rej || []).push({ k: this.k, t: +r.start.toFixed(2), why, min: Math.round(r.min), hipD: +r.hipD.toFixed(3), ankD: +r.ankD.toFixed(3), hipTop: r.hipTop && +r.hipTop.toFixed(3), hipMin: +r.hipMin.toFixed(3) });
       if (dur < .35 || (this.aTop || c.top) - r.min < 35) return null;
       // agachamento: o quadril desce e os pés ficam parados; leg press: os pés se movem e o quadril fica no banco
       // o quadril tem que descer de verdade: pelo menos 5% do comprimento da perna em pé
       if (this.k === 'squat' && (r.hipD < .1 || r.hipD <= r.ankD || (this.legLen && (r.hipYmax - r.hipY0) / this.legLen < .05))) return null;
-      if (this.k === 'legpress' && (r.ankD < .1 || r.ankD <= r.hipD)) return null;
+      // leg press: pés ou joelhos se movem mais que o quadril (o tornozelo pode estar escondido pela máquina)
+      const legMove = Math.max(r.ankD, r.knD);
+      if (this.k === 'legpress' && (legMove < .1 || legMove <= r.hipD)) return null;
+      // supino: a barra (punhos) precisa percorrer um trajeto de verdade, e as pernas ficam paradas
+      if (this.k === 'bench') {
+        const ys = r.path.map(p => p.y), travel = (Math.max(...ys) - Math.min(...ys)) / r.tl;
+        if (travel < .25 || r.kMax - r.kMin > 25) return null;
+      }
+      if (this.k === 'curl' && r.kMax - r.kMin > 25) return null;
       // velocidade média na fase concêntrica (do ponto mais baixo de volta ao topo; na rosca, a ida)
       const m = r.mpu.length ? r.mpu.slice().sort((x, y) => x - y)[r.mpu.length >> 1] : null;
       const disp = Math.hypot(bar.x - r.barMin.x, bar.y - r.barMin.y);
@@ -345,11 +357,11 @@ function migrateOld(u) {
   for (const w of old) u.workouts.push({ id: uid(), date: w.date, start: w.sets[0].t || null, end: null, duration: null, source: 'antigo', sets: w.sets.map(x => ({ ex: x.ex, kg: x.kg, reps: x.reps, valid: x.valid, rest: x.rest ?? null })) });
   store.del('rt_today'); store.del('rt_hist2');
 }
-function createUser(name) {
+function createUser(name, role = 'pessoa') {
   name = name.trim().slice(0, 40); if (!name) return null;
   const ex = Object.values(db.users).find(u => u.name.toLowerCase() === name.toLowerCase());
   if (ex) return ex;
-  const u = { id: uid(), name, created: Date.now(), kg: {}, workouts: [] };
+  const u = { id: uid(), name, role, created: Date.now(), kg: {}, workouts: [] };
   if (!Object.keys(db.users).length) migrateOld(u);
   db.users[u.id] = u; saveDb(); return u;
 }
@@ -367,7 +379,10 @@ function showLogin() {
 $('loginForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('loginSel').value;
-  if ($('loginPick').hidden || v === '__new') { const u = createUser($('loginName').value); if (!u) { $('loginName').focus(); return } $('loginName').value = ''; login(u) }
+  if ($('loginPick').hidden || v === '__new') {
+    const role = (document.querySelector('input[name=role]:checked') || {}).value || 'pessoa';
+    const u = createUser($('loginName').value, role); if (!u) { $('loginName').focus(); return } $('loginName').value = ''; login(u);
+  }
   else login(db.users[v]);
 });
 $('switchUser').addEventListener('click', showLogin);
@@ -395,7 +410,9 @@ function saveWorkout(sets, meta) {
   saveDb();
 }
 const fmtDur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : Math.max(1, Math.round(s / 60)) + ' min';
+const exNm = k => (window.LIB && window.LIB[k] && window.LIB[k].name) || (EX[k] ? EX[k].name : String(k));
 function renderHome() {
+  if (window.onRtChange) try { window.onRtChange() } catch (e) { console.error(e) }
   if (!me) { $('who').textContent = ''; return }
   $('who').textContent = me.name;
   const W = me.workouts;
@@ -405,11 +422,11 @@ function renderHome() {
     const p = prog[x.ex] = prog[x.ex] || { sets: 0, reps: 0, best: 0, last: null, vol: 0, days: new Set() };
     p.sets++; p.reps += +x.reps || 0; p.best = Math.max(p.best, +x.kg || 0); if (p.last == null && x.kg != null) p.last = x.kg; p.vol += (+x.kg || 0) * (+x.valid || 0); p.days.add(w.date);
   }
-  $('prog').innerHTML = Object.keys(prog).length ? EX_ORDER.filter(k => prog[k]).map(k => { const p = prog[k]; return `<div class="set-line"><span><b>${EX[k].name}</b> · ${p.days.size} ${p.days.size > 1 ? 'treinos' : 'treino'}</span><span>${p.reps} reps · recorde ${fmtKg(p.best)} kg</span></div>` }).join('') : '<p class="mut" style="margin:0">Seu progresso aparece aqui depois do primeiro treino salvo.</p>';
+  $('prog').innerHTML = Object.keys(prog).length ? Object.keys(prog).map(k => { const p = prog[k]; return `<div class="set-line"><span><b>${esc(exNm(k))}</b> · ${p.days.size} ${p.days.size > 1 ? 'treinos' : 'treino'}</span><span>${p.reps} reps · recorde ${fmtKg(p.best)} kg</span></div>` }).join('') : '<p class="mut" style="margin:0">Seu progresso aparece aqui depois do primeiro treino salvo.</p>';
   $('hist').innerHTML = W.length ? W.slice(0, 40).map(w => {
     const by = {};
     for (const x of w.sets) { const b = by[x.ex] = by[x.ex] || { n: 0, reps: 0, kg: 0 }; b.n++; b.reps += +x.reps || 0; b.kg = Math.max(b.kg, +x.kg || 0) }
-    return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''}${w.source === 'vídeo' ? ' · vídeo' : ''}</span></div>${Object.entries(by).map(([k, v]) => `<div class="set-line"><span>${EX[k] ? EX[k].name : 'Exercício'}</span><span>${v.n} ${v.n > 1 ? 'séries' : 'série'} · ${v.reps} reps · até ${fmtKg(v.kg)} kg</span></div>`).join('')}</div>`;
+    return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''}${w.source === 'vídeo' ? ' · vídeo' : w.source === 'manual' ? ' · manual' : w.source === 'ao vivo' ? ' · câmera' : ''}</span></div>${Object.entries(by).map(([k, v]) => `<div class="set-line"><span>${esc(exNm(k))}</span><span>${v.n} ${v.n > 1 ? 'séries' : 'série'} · ${v.reps} reps · até ${fmtKg(v.kg)} kg</span></div>`).join('')}</div>`;
   }).join('') : '<p class="mut">Nenhum treino salvo ainda.</p>';
 }
 // exportar / importar o banco como arquivo JSON
@@ -822,4 +839,10 @@ $('file').addEventListener('change', async e => {
     meta: { startMs: file.lastModified ? file.lastModified - dur * 1000 : Date.now(), endMs: file.lastModified || Date.now(), duration: vs.length ? vs[vs.length - 1].end - vs[0].start : 0, source: 'vídeo' } });
 });
 if (/[?&]debug/.test(location.search)) window.__rt = { showReview, Locker };
+// interface para o resto do app (shell.js)
+window.RT = {
+  get db() { return db }, get me() { return me }, saveDb, EX, thr, uid, esc, fmtKg, fmtDur, clock, showLogin, renderHome,
+  startCamera(mode = 'auto') { if (!me) { showLogin(); return } const sel = $('exSel'); sel.value = [...sel.options].some(o => o.value === mode) ? mode : 'auto'; $('startBtn').click() },
+  get modelReady() { return ready }
+};
 }

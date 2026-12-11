@@ -1,6 +1,8 @@
 # Bugs conhecidos
 
-## 1. Leg press contado como supino (teste na academia, 10/12/2026) — ALTA
+## 1. Leg press contado como supino (teste na academia, 10/12/2026) — CORRIGIDO EM SIMULAÇÃO, falta validar na academia
+
+**Correção aplicada:** supino só conta se os punhos percorrem ≥ 25% do tronco e o joelho fica parado (variação < 25°); leg press aceita tornozelo escondido (usa quadril + joelho) e o movimento do joelho. Na simulação (sentado reclinado, cotovelos dobrando a cada repetição, tornozelo coberto) conta 12/12 de leg press e zero de supino.
 
 **O que aconteceu:** um parceiro fez 12 repetições de leg press. O app não reconheceu o leg press e contou **3 repetições de supino**. Gravado ao vivo pelo app, então não há vídeo para reproduzir.
 

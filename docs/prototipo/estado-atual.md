@@ -7,7 +7,10 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 | Arquivo | O que é |
 |---|---|
 | `index.html` | Telas e CSS: início, câmera ao vivo, resumo/vídeo, folhas, entrada (perfil) |
-| `app.js` | Toda a lógica (ver mapa abaixo) |
+| `app.js` | Câmera, motor de detecção, revisão de séries, banco local e perfis (ver mapa abaixo). Expõe `window.RT` |
+| `shell.js` | App em abas: Hoje, Treino (manual + programas), Nutrição, Evolução, Perfil; coach (Alunos, Treinos); links de compartilhamento; foto do prato |
+| `foods.js` | Tabela TACO compacta (597 alimentos, por 100 g) |
+| `api/food-photo.js` | Função serverless da Vercel: foto → alimentos estimados (precisa de `ANTHROPIC_API_KEY`) |
 | `loader.js` + `models.js` | Modelo MediaPipe Pose embutido em base64 e servido da memória (era necessário no visualizador do Claude; na Vercel daria para carregar direto) |
 | `pose*.js/.wasm` | MediaPipe Pose (versão "legacy" `@mediapipe/pose`, 1 pessoa por vez) |
 | `manifest.webmanifest`, ícones | Instalação na Tela de Início (PWA, modo standalone) |
@@ -22,6 +25,11 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 6. **MotionMeter** — detecta o celular se mexendo (miniaturas 32×24).
 7. **Locker** — trava na pessoa: assinatura (cor da roupa, proporções 3D, posição), recorte em volta dela, reencontro depois do descanso, toque para escolher.
 8. Câmera (frontal/traseira, lente 0,5×, zoom 1–5×), resumo com juntar/dividir séries, banco JSON local por perfil, exportar/importar.
+
+## Links coach ↔ aluno (sem servidor)
+
+- `#p=<base64>`: programa de treino enviado pelo coach. Ao abrir, o aluno aceita e o programa fica ativo; `coach` é gravado no perfil.
+- `#r=<base64>`: resumo do aluno (30 treinos, peso, nutrição de 14 dias, metas). O coach abre e o painel do aluno é atualizado.
 
 ## Dados
 
