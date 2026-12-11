@@ -728,7 +728,7 @@ async function analyzePhoto(file, meal, k) {
     if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
   } catch (e) {
     const msg = String(e.message || e);
-    const i2 = sheet(`<h2 style="font-size:24px">Não deu para analisar a foto</h2><p class="mut" style="margin:0">${/chave|key|config/i.test(msg) ? 'A análise por foto ainda não está ligada no servidor (falta configurar a chave da API na Vercel).' : 'Erro: ' + esc(msg)}</p><p class="mut small" style="margin:0">Você pode adicionar os alimentos pela busca.</p><button class="btn pri full" id="phS">Buscar alimento</button><button class="btn ghost full" id="phC">Fechar</button>`);
+    const i2 = sheet(`<h2 style="font-size:24px">Não deu para analisar a foto</h2><p class="mut" style="margin:0">${/chave|key|config/i.test(msg) ? 'A análise por foto ainda não está ligada no servidor (falta configurar a chave DEEPSEEK_API_KEY na Vercel).' : 'Erro: ' + esc(msg)}</p><p class="mut small" style="margin:0">Você pode adicionar os alimentos pela busca.</p><button class="btn pri full" id="phS">Buscar alimento</button><button class="btn ghost full" id="phC">Fechar</button>`);
     i2.querySelector('#phS').onclick = () => foodSearch(meal, k); i2.querySelector('#phC').onclick = closeSheet; return;
   }
   const items = (data.itens || []).map(x => ({ name: String(x.nome || 'Alimento').slice(0, 60), g: +x.gramas || 100, kcal: +x.kcal || 0, p: +x.proteina || 0, c: +x.carboidrato || 0, f: +x.gordura || 0, on: true }));
