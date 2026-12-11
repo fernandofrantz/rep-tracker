@@ -294,7 +294,7 @@ class Session {
 let pose = null, ready = false, handler = null;
 try {
   pose = new Pose({ locateFile: f => f });
-  pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
+  pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: true, smoothSegmentation: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   pose.onResults(r => handler && handler(r));
   pose.initialize().then(() => { ready = true; $('mstat').textContent = 'câmera pronta' })
     .catch(e => { $('mstat').textContent = 'erro no modelo'; console.error(e) });
@@ -302,7 +302,7 @@ try {
 
 /* ---------- desenho: esqueleto e trajetória ---------- */
 const EDGES = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [11, 13], [13, 15], [12, 14], [14, 16], [27, 31], [28, 32]];
-function drawPose(cv, video, lm, color, trail, tag) {
+function drawPose(cv, video, lm, color, trail, tag, deco, flip = false) {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H }
   const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, W, H);
@@ -326,6 +326,10 @@ function drawPose(cv, video, lm, color, trail, tag) {
   }
   if (!lm) return;
   const p = i => [ox + lm[i].x * w, oy + lm[i].y * h];
+  if (deco) { ctx.lineCap = 'round'; ctx.lineWidth = 5 * dpr; ctx.strokeStyle = '#c6f432cc'; for (const [a, b] of EDGES) { if (lm[a].visibility < .45 || lm[b].visibility < .45) continue; ctx.beginPath(); ctx.moveTo(...p(a)); ctx.lineTo(...p(b)); ctx.stroke() }
+    ctx.fillStyle = '#fff'; for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { if (lm[i].visibility < .45) continue; ctx.beginPath(); ctx.arc(...p(i), 4.5 * dpr, 0, 7); ctx.fill() }
+    try { deco(ctx, (x, y) => [ox + x * w, oy + y * h], dpr, flip) } catch (e) { console.error(e) }
+    return }
   ctx.lineCap = 'round'; ctx.lineWidth = 5 * dpr; ctx.strokeStyle = color;
   for (const [a, b] of EDGES) { if (lm[a].visibility < .45 || lm[b].visibility < .45) continue; ctx.beginPath(); ctx.moveTo(...p(a)); ctx.lineTo(...p(b)); ctx.stroke() }
   ctx.fillStyle = '#fff';
@@ -401,7 +405,8 @@ function saveWorkout(sets, meta) {
       rest: x.rest == null ? null : Math.round(x.rest), chained: !!x.chained,
       vel: r2(avg(x.reps.map(r => r.vel).filter(v => v != null))),
       jumpH: r2(avg(x.reps.map(r => r.jumpH).filter(v => v != null))),
-      detail: x.reps.map(r => ({ angle: Math.round(r.min), down: r2(r.p1), up: r2(r.p2), vel: r2(r.vel), extra: (() => { const v = EX[x.ex].extra.val(r); return v == null ? null : Math.round(v) })() }))
+      score: (() => { const q = x.reps.map(r => r.qa && r.qa.score).filter(v => v != null); return q.length ? Math.round(avg(q)) : null })(),
+      detail: x.reps.map(r => ({ angle: Math.round(r.min), down: r2(r.p1), up: r2(r.p2), vel: r2(r.vel), score: r.qa ? r.qa.score : null, cue: r.qa && r.qa.cueSt !== 'ok' ? r.qa.cue : null, extra: (() => { const v = EX[x.ex].extra.val(r); return v == null ? null : Math.round(v) })() }))
     }))
   };
   me.workouts.unshift(w);
@@ -488,6 +493,7 @@ function setCard(el, set, idx, timeLabel, act = {}) {
         <div class="mut">${v} ${v === 1 ? 'válida' : 'válidas'} · ${set.reps.length - v} ${set.reps.length - v === 1 ? 'parcial' : 'parciais'}${vm != null ? ' · ' + vm.toFixed(2).replace('.', ',') + ' m/s' : ''}${loss != null && loss > 0 ? ' · perda ' + loss.toFixed(0) + '%' : ''}${jtxt}</div></div>
         <div class="kg"><button data-k="-" aria-label="Menos 2,5 kg">−</button><input type="number" inputmode="decimal" step="0.5" value="${set.kg === '' ? '' : +set.kg}" placeholder="kg" aria-label="Carga em kg"><button data-k="+" aria-label="Mais 2,5 kg">+</button></div></div>
       <div class="chips">${EX_ORDER.map(k => `<button class="chip ${k === set.ex ? 'on' : ''}" data-ex="${k}">${EX[k].name}</button>`).join('')}</div>
+      <div class="coachrev"></div>
       <div class="duo"><div>${chart(set.series, set.ex)}<div class="mut small">${c.jl} ao longo da série · tracejado = amplitude válida</div></div>
         <div>${pathSvg(set.reps)}<div class="mut small" style="text-align:center">trajetória</div></div></div>
       <table><thead><tr><th>Rep</th><th>${c.jl}</th><th>${c.phases[0]} / ${c.phases[1]}</th><th>Vel. m/s</th><th>${c.extra.lab}</th>${act.onSplit ? '<th></th>' : ''}</tr></thead><tbody>
@@ -496,6 +502,7 @@ function setCard(el, set, idx, timeLabel, act = {}) {
       <div class="row">${act.onMerge ? '<button class="btn" data-a="merge" style="min-height:40px">Juntar com a anterior</button>' : ''}<button class="btn ghost" data-a="del" style="min-height:40px">${set.skip ? 'Incluir esta série' : 'Descartar esta série'}</button></div>
       ${act.onSplit && set.reps.length > 1 ? '<div class="mut small">✂ divide a série antes daquela repetição.</div>' : ''}`;
     el.style.opacity = set.skip ? .45 : 1;
+    const cr = el.querySelector('.coachrev'); if (cr && window.Coach) { if (set.reps.some(r => r.qa && r.qa.ex !== set.ex)) cr.innerHTML = '<p class="mut small" style="margin:0">Você trocou o exercício: a análise do coach vale para o exercício detectado.</p>'; else Coach.review(cr, set) }
     const inp = el.querySelector('input');
     inp.addEventListener('input', () => { set.kg = inp.value });
     el.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { inp.value = Math.max(0, (+inp.value || 0) + (b.dataset.k === '+' ? 2.5 : -2.5)); set.kg = inp.value }));
@@ -722,7 +729,19 @@ const camMotion = MotionMeter();
 let camMoving = false;
 
 /* ---------- monitoramento ao vivo ---------- */
-let sess = null, trail = [], flashT = 0, sessStart = 0;
+let sess = null, trail = [], flashT = 0, sessStart = 0, coach = null, coachOpen = cfg.coachPanel !== false, lastSaid = { cue: null, n: 0 };
+// costas: contorno pela máscara de silhueta, nos pontos do recorte que foi para o modelo, depois levado ao quadro inteiro
+function backOf(r, rect) { try { const b = window.Coach && Coach.back(r.poseLandmarks, r.segmentationMask); if (b) b.pts = unmap(b.pts, rect); return b } catch (_) { return null } }
+// avalia repetições que entraram sem passar pelo coach (as que fecham junto com a série) e guarda o traçado de cada série
+function coachFill(C, sets) {
+  if (!C) return;
+  for (const s of sets) { C.setStart = s.start; for (const r of s.reps) if (!r.qa) C.rep(r, thr(r.ex)); if (!s.trace) s.trace = C.trace(s.start - 1, s.end + 1) }
+}
+function coachRep(C, s, ev) {
+  if (!C || !s) return null;
+  if (ev === 'start') C.newSet(s.start);
+  const r = s.reps[s.reps.length - 1]; return r.qa || C.rep(r, thr(r.ex));
+}
 const now = () => Date.now() / 1000;
 function msg(t, cls = '') { const m = $('msg'); m.textContent = t; m.className = cls }
 function hud(big, small) { $('cnt').textContent = big; $('hudlab').textContent = small }
@@ -738,12 +757,17 @@ function liveResults(r) {
   const lm = r.poseLandmarks ? unmap(r.poseLandmarks, lastRect) : null;
   let f = lm ? feats(lm, r.poseWorldLandmarks, video.videoWidth / video.videoHeight) : null;
   if (f && !camMoving && !locker.check(now(), lm, r.poseWorldLandmarks, video, f.person)) f = { ...f, person: false, other: f.person };
+  if (coach) { const mine = f && f.person && !camMoving, ex = sess.open ? sess.open.ex : sess.tr.ex; coach.frame(now(), mine ? f : null, lm, r.poseWorldLandmarks, ex, mine ? backOf(r, lastRect) : null, thr(ex || 'squat')) }
   liveTick(f, lm);
 }
 function liveTick(f, lm) {
   const t = now(), ev = sess.feed(t, f, camMoving), s = sess.open;
-  if (ev === 'start') { say(EX[s.ex].name + '. 1'); }
-  else if (ev === 'rep') say(String(s.reps.length));
+  const qa = ev === 'start' || ev === 'rep' ? coachRep(coach, s, ev) : null;
+  // dica falada só quando a repetição teve um erro sério, e sem repetir a mesma dica toda hora
+  const tip = qa && qa.say && (qa.say !== lastSaid.cue || s.reps.length - lastSaid.n >= 3) ? qa.say : null;
+  if (tip) lastSaid = { cue: tip, n: s.reps.length };
+  if (ev === 'start') { say(EX[s.ex].name + '. 1' + (tip ? '. ' + tip : '')); }
+  else if (ev === 'rep') say(String(s.reps.length) + (tip ? '. ' + tip : ''));
   if (ev === 'start' || ev === 'rep') {
     const n = s.reps.length, ok = s.reps[n - 1].min <= thr(s.ex);
     msg(ok ? 'Repetição ' + n : 'Repetição ' + n + ' parcial: faltou amplitude', ok ? 'go' : 'warn'); flashT = t + 1.4;
@@ -751,7 +775,8 @@ function liveTick(f, lm) {
   if (ev === 'close') {
     const c = sess.sets[sess.sets.length - 1];
     say('Série encerrada. ' + c.reps.length + ' repetições');
-    store.set('rt_session', { start: sessStart, sets: sess.sets }); $('wkCount').textContent = sess.sets.length; trail = [];
+    coachFill(coach, [c]);
+    store.set('rt_session', { start: sessStart, sets: sess.sets.map(x => ({ ...x, trace: undefined })) }); $('wkCount').textContent = sess.sets.length; trail = [];
   }
   // trajetória ao vivo da carga (últimos 3 s)
   const ex = s ? s.ex : sess.tr.ex;
@@ -771,27 +796,31 @@ function liveTick(f, lm) {
     else msg(sess.mode !== 'auto' ? EX[sess.mode].start : 'Te vejo. Fique na posição inicial do exercício e comece.');
   }
   if (lm !== undefined) {
-    const mine = f && f.person && !camMoving;
-    drawPose(ov, video, mine ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', trail, mine && locker.locked ? bbox(lm) : null);
+    const mine = f && f.person && !camMoving, cs = coach && mine && coach.snap && t - coach.snap.t < .4 ? coach.snap : null;
+    drawPose(ov, video, mine ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', cs ? null : trail, mine && locker.locked ? bbox(lm) : null, cs ? (ctx, P, dpr, fl) => Coach.draw(ctx, P, dpr, cs, fl) : null, mirror);
   }
+  if (coach) Coach.panel($('coachPanel'), coach.snap && t - coach.snap.t < 1 ? coach.snap : null, s || (sess.restNow(t) != null && sess.restNow(t) < 60 ? sess.sets[sess.sets.length - 1] : null), coachOpen, sess.mode === 'auto');
   $('lockPill').hidden = !locker.locked;
 }
 $('startBtn').addEventListener('click', async () => {
   if (!me) { showLogin(); return }
   say(' ');
   $('home').hidden = true; $('cam').hidden = false; camOn = true; handler = liveResults;
-  locker.reset(); sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; $('wkCount').textContent = '0'; hud('', '');
+  locker.reset(); sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; coach = window.Coach ? new Coach.Live() : null; lastSaid = { cue: null, n: 0 }; if (window.__rt) window.__rt.coach = coach;
+  $('coachPanel').innerHTML = ''; $('stage').classList.toggle('coach-open', coachOpen); $('wkCount').textContent = '0'; hud('', '');
   msg('Abrindo a câmera…');
   if (await openCam()) camLoop();
 });
 $('exSel').addEventListener('change', () => { if (sess) sess.setMode($('exSel').value) });
+$('coachBtn').addEventListener('click', () => { coachOpen = !coachOpen; cfg.coachPanel = coachOpen; saveCfg(); $('stage').classList.toggle('coach-open', coachOpen); $('coachBtn').classList.toggle('on', coachOpen) });
+$('coachBtn').classList.toggle('on', coachOpen);
 function endLive() {
   camOn = false; stopStream(); try { wake && wake.release() } catch (_) {} wake = null; closeSheet();
   if (!sess) { $('cam').hidden = true; $('home').hidden = false; return }
   sess.close();
-  const sets = sess.sets.slice(); sess = null;
+  const sets = sess.sets.slice(); sess = null; coachFill(coach, sets);
   if (!sets.length) { $('cam').hidden = true; $('home').hidden = false; renderHome(); return }
-  store.set('rt_session', { start: sessStart, sets });
+  store.set('rt_session', { start: sessStart, sets: sets.map(x => ({ ...x, trace: undefined })) });
   const endMs = Date.now();
   showReview(sets, { title: 'Resumo do treino', timeOf: s => 'às ' + clock(s.start * 1000), meta: { startMs: sessStart, endMs, duration: (endMs - sessStart) / 1000, source: 'ao vivo' } });
 }
@@ -814,13 +843,14 @@ const vv = $('vvideo'), vov = $('vov');
 $('file').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   const run = ++vRun;
-  $('home').hidden = true; $('vidv').hidden = false; $('vbox').hidden = false; $('revTitle').textContent = 'Analisando o vídeo'; $('vout').innerHTML = ''; $('saveAll').hidden = true; $('vprog').style.width = '0';
+  $('home').hidden = true; $('vidv').hidden = false; $('vbox').hidden = false; $('revTitle').textContent = 'Analisando o vídeo'; $('vCoachPanel').innerHTML = ''; $('vout').innerHTML = ''; $('saveAll').hidden = true; $('vprog').style.width = '0';
   if (!ready) { $('vstat').textContent = 'Carregando o modelo…'; while (!ready) { await sleep(300); if (run !== vRun) return } }
   vv.src = URL.createObjectURL(file);
   await new Promise(r => { vv.onloadedmetadata = r; vv.onerror = r });
   if (!vv.duration) { $('vstat').textContent = 'Não consegui abrir esse vídeo.'; return }
   try { await vv.play(); vv.pause() } catch (_) {}
-  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter(), vLock = new Locker();
+  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter(), vLock = new Locker(), vC = window.Coach ? new Coach.Live() : null;
+  if (window.__rt) window.__rt.coach = vC;
   if (window.__rt) window.__rt.trace = [];
   const vOff = document.createElement('canvas'), vOffCtx = vOff.getContext('2d');
   try { pose.reset && pose.reset() } catch (_) {}
@@ -833,17 +863,22 @@ $('file').addEventListener('change', async e => {
     const lm = res && res.poseLandmarks ? unmap(res.poseLandmarks, vr) : null;
     let f = lm ? feats(lm, res.poseWorldLandmarks, ar) : null;
     if (f && !mv && !vLock.check(t, lm, res.poseWorldLandmarks, vv, f.person)) f = { ...f, person: false };
-    S.feed(t, f, mv);
+    const vex = S.open ? S.open.ex : S.tr.ex, vmine = f && f.person && !mv;
+    if (vC) vC.frame(t, vmine ? f : null, lm, res && res.poseWorldLandmarks, vex, vmine ? backOf(res, vr) : null, thr(vex || 'squat'));
+    const vev = S.feed(t, f, mv);
+    if (vev === 'start' || vev === 'rep') coachRep(vC, S.open, vev); else if (vev === 'close') coachFill(vC, [S.sets[S.sets.length - 1]]);
     if (window.__rt) { const e = S.tr.eng.squat; (window.__rt.trace = window.__rt.trace || []).push({ t: +t.toFixed(2), mv, det: !!lm, person: !!(f && f.person), raw: lm ? feats(lm, res.poseWorldLandmarks, ar).person : null, knee: f && f.knee != null ? Math.round(f.knee) : null, torso: f ? Math.round(f.torso) : null, st: S.status, lock: vLock.locked, eng: e ? e.state : '-' }) }
     const ex = S.open ? S.open.ex : S.tr.ex;
     if (f && f.person && ex && S.status === 'ok') { const b = f.bars[EX[ex].bar]; vtrail.push({ x: b.x / ar, y: b.y, t }) }
     vtrail = vtrail.filter(p => t - p.t < 3);
-    drawPose(vov, vv, f && f.person && !mv ? lm : null, '#c6f432', vtrail, f && f.person && vLock.locked ? bbox(lm) : null);
+    const vcs = vC && vmine && vC.snap && vC.snap.t === t ? vC.snap : null;
+    if (vC) Coach.panel($('vCoachPanel'), vC.snap && t - vC.snap.t < 1 ? vC.snap : null, S.open || S.sets[S.sets.length - 1] || null, true, true, true);
+    drawPose(vov, vv, vmine ? lm : null, '#c6f432', vcs ? null : vtrail, f && f.person && vLock.locked ? bbox(lm) : null, vcs ? (ctx, P, dpr, fl) => Coach.draw(ctx, P, dpr, vcs, fl) : null);
     $('vprog').style.width = (t / dur * 100) + '%';
     $('vstat').textContent = `Analisando… ${Math.round(t / dur * 100)}% · ${S.all().length} ${S.all().length === 1 ? 'série' : 'séries'} até agora`;
   }
-  S.close(); $('vprog').style.width = '100%';
-  const vs = S.sets;
+  S.close(); $('vprog').style.width = '100%'; $('vCoachPanel').innerHTML = '';
+  const vs = S.sets; coachFill(vC, vs);
   showReview(vs, { title: 'Resumo do vídeo', video: true, timeOf: s => 'aos ' + mmss(s.start) + ' do vídeo',
     meta: { startMs: file.lastModified ? file.lastModified - dur * 1000 : Date.now(), endMs: file.lastModified || Date.now(), duration: vs.length ? vs[vs.length - 1].end - vs[0].start : 0, source: 'vídeo' } });
 });

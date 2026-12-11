@@ -251,6 +251,43 @@ th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child
 .vstage{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin:14px 0}
 .vstage video,.vstage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+
+/* coach ao vivo */
+.coach-panel{position:absolute;right:8px;top:calc(var(--st) + 62px);width:min(50vw,236px);max-height:calc(100% - var(--st) - 140px);overflow:hidden;z-index:2;pointer-events:none;color:#fff;font-size:12px;display:flex;flex-direction:column;gap:7px}
+.coach-panel:empty{display:none}
+.coach-panel.static{position:static;width:auto;max-height:none;margin-top:12px;color-scheme:dark}
+.coach-panel.static .cp-m,.coach-panel.static .cp-n{grid-template-columns:1fr 1fr;column-gap:12px}
+#stage.coach-open .coach-panel,.coach-panel.static{background:#0d0f0ed9;border:1px solid #ffffff1f;border-radius:16px;padding:11px 11px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#stage.coach-open .hud{left:14px;transform:none;text-align:left}
+#stage.coach-open .hud .num{font-size:84px}
+.cp-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.cp-h b{font:700 19px/1.05 'Barlow Condensed',Inter,sans-serif;text-transform:uppercase;letter-spacing:.01em}
+.cp-score{font:700 34px/1 'Barlow Condensed',Inter,sans-serif}.cp-score small{font-size:13px;opacity:.6;margin-left:1px}
+.cp-score.ok,.cp-reps b.ok,.cr-reps b.ok,.cr-avg.ok{color:#c6f432}.cp-score.warn,.cp-reps b.warn,.cr-reps b.warn,.cr-avg.warn{color:#ffb020}.cp-score.bad,.cp-reps b.bad,.cr-reps b.bad,.cr-avg.bad{color:#ff4d6d}
+.cp-sub{opacity:.65;margin-top:-5px}
+.cp-ph{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}.cp-ph i{font-style:normal;text-align:center;padding:4px 1px;border-radius:6px;background:#ffffff14;font-size:10.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cp-ph i.on{background:#38d6ff;color:#06222b}
+.cp-reps{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+.cp-reps span,.cr-reps button{display:flex;flex-direction:column;gap:1px;padding:4px 5px;border-radius:8px;border:1px solid #ffffff26;background:#ffffff0d;min-width:0}
+.cp-reps span.on{border-color:#38d6ff}.cp-reps small,.cr-reps small{opacity:.6;font-size:9.5px}.cp-reps b{font:700 20px/1 'Barlow Condensed',Inter,sans-serif;text-align:right}
+.cp-reps em,.cr-reps em{display:flex;gap:1.5px;font-style:normal}.cp-reps u,.cr-reps u,.cr-c u{flex:1;height:3px;border-radius:2px;background:#ffffff30;text-decoration:none}
+u.ok{background:#c6f432!important}u.warn{background:#ffb020!important}u.bad{background:#ff4d6d!important}
+.cp-v{display:flex;align-items:flex-end;gap:6px}.cp-v .num{font-size:40px;line-height:.9}.cp-v span:last-child{display:flex;flex-direction:column;font-weight:650}.cp-v small{opacity:.65;font-weight:500}
+.cp-m{display:grid;gap:3px}.cp-m div{display:grid;grid-template-columns:17px minmax(0,1fr) auto;gap:5px;align-items:center}
+.cp-m i{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font:800 10.5px Inter,sans-serif;font-style:normal;color:#111;background:#7fd1ff}
+.cp-m i.ok{background:#c6f432}.cp-m i.warn{background:#ffb020}.cp-m i.bad{background:#ff4d6d}
+.cp-m span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cp-m b{font-variant-numeric:tabular-nums}.cp-m b.warn{color:#ffb020}.cp-m b.bad{color:#ff4d6d}.cp-m b.ok{color:#c6f432}
+.cp-n{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px}.cp-n span{display:flex;flex-direction:column;font:700 16px/1.1 'Barlow Condensed',Inter,sans-serif}.cp-n small{font:500 10px Inter,sans-serif;opacity:.6}
+.cp-cue{border-radius:9px;padding:7px 9px;font-weight:650;font-size:12.5px;line-height:1.3;background:#c6f432;color:#121410}.cp-cue.warn{background:#ffb020;color:#1d1300}.cp-cue.bad{background:#ff4d6d;color:#fff}
+.cp-mini{display:flex;flex-direction:column;align-items:flex-end;gap:5px}.cp-mini .cp-score{font-size:44px;text-shadow:0 2px 12px #000}
+/* coach no resumo */
+.cr{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.cr-avg{font:700 30px/1 'Barlow Condensed',Inter,sans-serif}.cr-avg small{font:500 12px Inter,sans-serif;color:var(--mut);margin-left:4px}
+.cr-reps{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.cr-reps button{min-width:62px;color:inherit;border-color:var(--line);background:var(--panel2)}.cr-reps button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.cr-reps b{font:700 24px/1 'Barlow Condensed',Inter,sans-serif;text-align:right}
+.cr-chart svg{width:100%;height:150px;display:block;border-radius:12px;background:var(--panel2)}
+.cr-n{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.cr-n span{display:flex;flex-direction:column;font:700 22px/1.1 'Barlow Condensed',Inter,sans-serif}.cr-n small{font:500 11.5px Inter,sans-serif;color:var(--mut)}
+.cr-c{display:grid;gap:5px}.cr-c div{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}.cr-c div.na{color:var(--mut)}.cr-c u{width:12px;height:12px;border-radius:3px}.cr-c b{font-variant-numeric:tabular-nums}
+.cr .cp-cue{font-size:14px;padding:9px 12px}
 </style>
 </head>
 <body>
@@ -312,8 +349,10 @@ th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child
         <option value="bench">Supino</option>
         <option value="curl">Rosca direta</option>
       </select>
-      <button class="pill on" id="lockPill" hidden aria-label="Liberar travamento">Travado em você ✕</button>
+      <button class="pill on" id="lockPill" hidden aria-label="Liberar travamento">Travado ✕</button>
+      <button class="pill" id="coachBtn" aria-label="Mostrar ou esconder o painel do coach">Coach</button>
     </div>
+    <div class="coach-panel" id="coachPanel" aria-live="polite"></div>
     <div class="hud" id="hud"><div class="num" id="cnt"></div><div class="lab" id="hudlab"></div></div>
     <div class="msg"><span id="msg">Abrindo a câmera…</span></div>
   </div>
@@ -332,6 +371,7 @@ th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child
   <div class="row sp"><h1 style="font-size:28px" id="revTitle">Resumo do treino</h1><button class="btn ghost" id="closeVid" style="min-height:40px">Voltar</button></div>
   <div id="vbox"><div class="vstage"><video id="vvideo" playsinline muted></video><canvas id="vov"></canvas></div>
   <div class="bar"><i id="vprog"></i></div></div>
+  <div class="coach-panel static" id="vCoachPanel"></div>
   <p class="mut" id="vstat"></p>
   <div class="stack" id="vout"></div>
   <button class="btn pri full" id="saveAll" hidden style="margin-top:16px;min-height:56px">Salvar treino</button>
@@ -356,6 +396,7 @@ th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child
 <script src="loader.js"></script>
 <script src="pose.js"></script>
 <script src="foods.js"></script>
+<script src="coach.js"></script>
 <script src="app.js"></script>
 <script src="shell.js"></script>
 </body>

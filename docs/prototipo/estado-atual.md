@@ -7,6 +7,7 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 | Arquivo | O que é |
 |---|---|
 | `index.html` | Telas e CSS: início, câmera ao vivo, resumo/vídeo, folhas, entrada (perfil) |
+| `coach.js` | Análise da execução: métricas por quadro, costas pela silhueta, nota e dica por repetição, desenho e painéis (ver seção Coach) |
 | `app.js` | Câmera, motor de detecção, revisão de séries, banco local e perfis (ver mapa abaixo). Expõe `window.RT` |
 | `shell.js` | App em abas: Hoje, Treino (treino com câmera opcional + programas), Nutrição, Evolução (Treinos e Corpo), Perfil; módulos (`MODS`, `mod()`); coach (Alunos, Treinos); links; foto do prato |
 | `foods.js` | Tabela TACO compacta (597 alimentos, por 100 g) |
@@ -63,3 +64,26 @@ A única perda é a repetição feita no 1º segundo do vídeo, antes de o app a
 ## Como testar sem celular
 
 `python3 -m http.server` na raiz e abrir `index.html?debug` no Playwright/Chromium. Com `?debug`, `window.__rt` expõe `showReview`, `Locker`, o último resultado (`last`), o rastro por quadro (`trace`) e o motivo de cada repetição rejeitada (`rej`). O Chromium do Playwright não lê H.264: converter vídeos para WebM/VP9.
+
+## Coach (análise da execução) — `coach.js`
+
+Fica entre o motor e a tela. O `app.js` passa cada quadro (`Coach.Live.frame`) e cada repetição detectada (`rep`). O coach não decide se a repetição conta, só avalia.
+
+- **Por quadro:** ângulo principal (joelho ou cotovelo), tronco em 3D (pontos do mundo, pega a inclinação em direção à câmera), braço × vertical, ombro subindo, linha do centro, inclinação da barra, velocidade da carga (m/s) e fase (ex.: em pé → descida → fundo → subida).
+- **Costas:** contorno tirado da máscara de silhueta (`enableSegmentation`), na linha ombro → quadril, do lado oposto à barriga. Só com a câmera de lado. A "dobra" é comparada com a postura em pé e medida no fundo da repetição (mediana dos quadros).
+- **Escala (metros):** tronco 3D ÷ tronco na imagem, só com a pessoa em pé e ereta (inclinar para a câmera encurta o tronco na imagem e inflava a velocidade).
+- **Por repetição** (`rep.qa`): tempo de subida e descida, pausa, velocidade de pico, percurso, comparação com a 1ª repetição, checagens por exercício (ok / atenção / erro, com peso), nota 0–100 e uma dica. A dica é falada só em erro sério, sem repetir a mesma a cada repetição.
+- **Tela:** marcadores numerados no corpo iguais aos do painel, arco do ângulo, linha de referência pontilhada, trajetória colorida (azul subindo, rosa descendo), painel ao vivo (botão "Coach" esconde) e, no resumo, cards por repetição, gráfico de altura + velocidade, números e checagens. Na análise de vídeo o painel aparece abaixo do vídeo.
+
+Calibração com os vídeos de teste (agachamento sem carga):
+
+| Vídeo | Vista | Notas | Por quê |
+|---|---|---|---|
+| correct-squat | lateral | 95, 95, 95 | só "descida rápida" (0,6 s) |
+| correct | diagonal | 75–80 | tronco 46–47°, descida rápida |
+| knee | frente/diagonal | 75–95 | descida rápida; última com joelhos fechando |
+| back_bent | frente/diagonal | 45–70 | tronco 62–78° em 3D |
+
+Limites conhecidos: simetria só de frente ou na diagonal (de lado uma perna esconde a outra); "joelhos alinhados" depende da perspectiva; costas só de lado; números são estimativas da câmera. Supino, leg press e rosca têm checagens, mas ainda não foram calibrados com vídeo real.
+
+Testes: `tests/videos.py` (bateria com notas) e `tests/live.py` (câmera falsa a partir de um vídeo).
