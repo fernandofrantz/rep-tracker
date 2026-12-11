@@ -71,6 +71,10 @@ async def main():
         check(await pg.is_visible('#wkCam'), 'câmera dentro do treino')
         await pg.click('#wkCam'); await asyncio.sleep(.3); await shot('treino-camera-menu', False); await close(); await asyncio.sleep(.2)
         await pg.click('#wkMin'); await asyncio.sleep(.3)
+        # Calistenia
+        await pg.click('#tCal'); await asyncio.sleep(.3)
+        check(await pg.is_visible('[data-cam=backlever]') and await pg.is_visible('[data-cam="parada-mao"]'), 'Calistenia: back lever e parada de mão')
+        await shot('calistenia', False); await close(); await asyncio.sleep(.3)
         # Programa ditado
         await pg.click('#tNew'); await pg.click('[data-k=voice]')
         await pg.fill('#pvT', 'Treino A: supino 4x10 60kg, crucifixo 3x12\nTreino B: agachamento 4 por 8, leg press 3x12')

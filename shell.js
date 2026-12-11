@@ -62,6 +62,8 @@ const L = [
   ['desenvolvimento', 'Desenvolvimento', 'Ombros'], ['elev-lateral', 'Elevação lateral', 'Ombros'], ['elev-frontal', 'Elevação frontal', 'Ombros'], ['face-pull', 'Face pull', 'Ombros'],
   ['curl', 'Rosca direta', 'Bíceps'], ['rosca-alt', 'Rosca alternada', 'Bíceps'], ['rosca-martelo', 'Rosca martelo', 'Bíceps'], ['rosca-scott', 'Rosca Scott', 'Bíceps'],
   ['triceps-pulley', 'Tríceps pulley', 'Tríceps'], ['triceps-testa', 'Tríceps testa', 'Tríceps'], ['triceps-frances', 'Tríceps francês', 'Tríceps'], ['paralelas', 'Paralelas (dips)', 'Tríceps', 'peso'],
+  ['backlever', 'Back lever', 'Calistenia', 'tempo'],
+  ['parada-mao', 'Parada de mão', 'Calistenia', 'tempo'],
   ['prancha', 'Prancha', 'Abdômen', 'tempo'], ['abdominal', 'Abdominal', 'Abdômen', 'peso'], ['elev-pernas', 'Elevação de pernas', 'Abdômen', 'peso'],
   ['esteira', 'Esteira', 'Cardio', 'cardio'], ['bike', 'Bicicleta', 'Cardio', 'cardio'], ['eliptico', 'Elíptico', 'Cardio', 'cardio'], ['remo-erg', 'Remo ergômetro', 'Cardio', 'cardio']
 ];
@@ -81,7 +83,7 @@ const MUS = {
   desenvolvimento: { ombros: 1, triceps: .5 }, 'elev-lateral': { ombros: 1 }, 'elev-frontal': { ombros: 1 }, 'face-pull': { ombros: 1, costas: .5 },
   curl: { biceps: 1 }, 'rosca-alt': { biceps: 1 }, 'rosca-martelo': { biceps: 1 }, 'rosca-scott': { biceps: 1 },
   'triceps-pulley': { triceps: 1 }, 'triceps-testa': { triceps: 1 }, 'triceps-frances': { triceps: 1 }, paralelas: { triceps: 1, peito: .5 },
-  prancha: { abdomen: 1 }, abdominal: { abdomen: 1 }, 'elev-pernas': { abdomen: 1 }
+  prancha: { abdomen: 1 }, backlever: { costas: 1, ombros: 1, biceps: .5, abdomen: .5 }, 'parada-mao': { ombros: 1, triceps: .5, abdomen: .5 }, abdominal: { abdomen: 1 }, 'elev-pernas': { abdomen: 1 }
 };
 // séries por músculo num período (séries auxiliares contam meia)
 function muscleSets(u, days) {
@@ -359,7 +361,7 @@ function renderTreino() {
   else if (ap && ap.days.length) { const d = ap.days[nextDay(ap)]; cta = `<button class="hero-cta" id="tGo"><span><b>Treinar ${esc(d.name)}</b><small>Próximo do programa ${esc(ap.name)}</small></span><span class="go">${svg(IC.play)}</span></button>` }
   else cta = `<button class="hero-cta" id="tGo"><span><b>Treinar</b><small>${mod('camera') ? 'Adicione exercícios enquanto treina. Ligue a câmera quando quiser.' : 'Adicione exercícios e séries enquanto treina.'}</small></span><span class="go">${svg(IC.play)}</span></button>`;
   $('treinoTop').innerHTML = `${cta}
-    <div class="row nowrap">${ap && !draft ? `<button class="btn sm grow" id="tFree">Treino livre</button>` : ''}<button class="btn sm grow" id="tWod">${svg(IC.timer)} WOD / cronômetro</button></div>
+    <div class="row nowrap">${ap && !draft ? `<button class="btn sm grow" id="tFree">Treino livre</button>` : ''}<button class="btn sm grow" id="tWod">${svg(IC.timer)} WOD</button><button class="btn sm grow" id="tCal">${svg(IC.target)} Calistenia</button></div>
     <section class="sec" style="margin-top:18px"><div class="sec-h"><h2>Programas</h2><button class="btn sm ghost" id="tNew">${svg(IC.plus)} Novo</button></div>
       ${progs.length ? `<div class="stack">${progs.map(p => programCard(p, true)).join('')}</div>` : `<button class="empty-state" id="tNew2" style="width:100%;background:none;color:var(--mut)">Monte seu programa (Treino A, B, C…) ditando, escrevendo ou a partir de um modelo. Seu coach também pode te mandar um.</button>`}</section>`;
   bindProgramCards($('treinoTop'));
@@ -367,6 +369,42 @@ function renderTreino() {
   const tf = $('tFree'); if (tf) tf.onclick = () => openWorkout(newWorkout('Treino livre'));
   $('tNew').onclick = programStart; const t2 = $('tNew2'); if (t2) t2.onclick = programStart;
   $('tWod').onclick = wodSetup;
+  $('tCal').onclick = calistenia;
+}
+
+/* ---------- CALISTENIA: habilidades com a câmera ---------- */
+// melhor tempo de cada variação de uma habilidade (back lever, parada de mão) no histórico
+function holdBest(u, ex) {
+  const b = {};
+  for (const w of u.workouts) for (const s of w.sets || []) if (s.ex === ex && s.secs) { const v = s.variant || 'tuck'; if (!b[v] || s.secs > b[v].secs) b[v] = { secs: s.secs, score: s.score, day: wDay(w) } }
+  return b;
+}
+function camExercise(mode, name) {
+  if (!mod('camera')) { toast('Ligue o módulo Câmera em Perfil › Personalizar app.'); return }
+  closeSheet();
+  if (!loadDraft()) openWorkout(newWorkout(name)); else openWorkout(loadDraft());
+  camT = { ex: null }; closeFull('wkSheet'); RT.startCamera(mode);
+}
+function calistenia() {
+  const u = me();
+  const skill = (ex, title, desc, extra) => {
+    const LV = Coach.HOLDS[ex].ladder, best = holdBest(u, ex), nextI = LV.findIndex(([k]) => !best[k] || best[k].secs < 10), goal = nextI < 0 ? null : LV[nextI];
+    return `<div class="card stack" style="box-shadow:none">
+      <div class="row sp nowrap"><b style="font-size:18px">${title}</b><span class="pill-tag">habilidade</span></div>
+      <p class="mut small" style="margin:0">${desc}</p>
+      <div class="list">${LV.map(([k, l], j) => `<div class="item" style="padding:9px 12px"><span><b style="font-weight:${j === nextI ? 750 : 600}">${j + 1}. ${l}</b><small>${best[k] ? 'melhor: ' + best[k].secs + ' s' + (best[k].score != null ? ' · nota ' + best[k].score : '') : j === nextI ? 'próximo passo' : '—'}</small></span><span class="v">${best[k] && best[k].secs >= 10 ? '✓' : ''}</span></div>`).join('')}</div>
+      ${goal ? `<p class="mut small" style="margin:0">Meta: segurar <b style="color:var(--ink)">10 s na variação ${goal[1].toLowerCase()}</b> com boa forma antes de passar para a próxima.${extra || ''}</p>` : '<p class="mut small" style="margin:0">Você já domina a variação final. Próximo: aumentar o tempo.</p>'}
+      <button class="btn pri full" data-cam="${ex}">${svg(IC.cam)} Treinar ${title.toLowerCase()} com a câmera</button></div>`;
+  };
+  const i = sheet(`<h2>Calistenia</h2>
+    ${skill('backlever', 'Back lever', 'A câmera reconhece a variação, cronometra quanto tempo você segura e avalia corpo na horizontal, quadril, braços, pernas e cabeça.')}
+    ${skill('parada-mao', 'Parada de mão', 'Avalia corpo na vertical, ombros abertos, linha do corpo (banana), braços, pernas e posição da cabeça.', ' Comece na parede se ainda não equilibra.')}
+    <div class="group">
+      <button class="gi" data-cam="barra-fixa"><span class="ico">${svg(IC.cam)}</span><span><b>Barra fixa</b><span class="sub">Repetições, queixo acima da barra, impulso e cabeça</span></span><span class="chev">${svg(IC.chev)}</span></button>
+      <button class="gi" data-cam="flexao"><span class="ico">${svg(IC.cam)}</span><span><b>Flexão de braço</b><span class="sub">Amplitude, corpo alinhado (quadril caindo ou alto) e cabeça</span></span><span class="chev">${svg(IC.chev)}</span></button>
+    </div>
+    <p class="mut small" style="margin:0">Apoie o celular de lado para você, com o corpo inteiro (e a barra) no quadro.</p>`);
+  i.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => camExercise(b.dataset.cam, 'Calistenia'));
 }
 
 /* ---------- WOD (CrossFit): For Time, AMRAP, EMOM, Tabata ---------- */
@@ -493,8 +531,10 @@ window.onCameraSets = (sets, meta) => {
   for (const s of sets) {
     let it = d.items.find(x => x.ex === s.ex);
     if (!it) { it = { ex: s.ex, target: {}, sets: [] }; d.items.push(it) }
+    if (s.hold) { const hs = { kg: '', reps: '', secs: Math.round(s.hold.dur), done: true, cam: { variant: s.hold.variant, score: s.hold.score } }; const k = it.sets.findIndex(x => !x.done); if (k >= 0 && it.sets.slice(k).every(x => !x.done)) it.sets.splice(k, 1, hs); else it.sets.push(hs); continue }
+    const scs = s.reps.map(r => r.qa && r.qa.score).filter(v => v != null);
     const vels = s.reps.map(r => r.vel).filter(v => v != null);
-    const cs = { kg: s.kg ?? '', reps: s.reps.length, secs: '', done: true, cam: { valid: s.reps.filter(r => r.min <= RT.thr(s.ex)).length, vel: vels.length ? round(vels.reduce((a, b) => a + b, 0) / vels.length, 2) : null } };
+    const cs = { kg: s.kg ?? '', reps: s.reps.length, secs: '', done: true, cam: { valid: s.reps.filter(r => r.min <= RT.thr(s.ex)).length, vel: vels.length ? round(vels.reduce((a, b) => a + b, 0) / vels.length, 2) : null, score: scs.length ? Math.round(scs.reduce((a, b) => a + b, 0) / scs.length) : null } };
     const k = it.sets.findIndex(x => !x.done);
     if (k >= 0 && it.sets.slice(k).every(x => !x.done)) it.sets.splice(k, 1, cs); else it.sets.push(cs);
   }
@@ -583,7 +623,7 @@ function finishWorkout() {
       if (!s.done && !filled) continue;
       if (!s.done) continue;
       const secs = type === 'cardio' ? Math.round((+s.secs || 0) * 60) : type === 'tempo' ? +s.secs || 0 : null;
-      sets.push({ ex: it.ex, kg: s.kg === '' || s.kg == null ? null : +String(s.kg).replace(',', '.'), reps: secs ? 0 : +s.reps || 0, valid: secs ? 0 : s.cam ? s.cam.valid : +s.reps || 0, secs, rest: null, chained: false, vel: s.cam ? s.cam.vel : null, cam: !!s.cam, detail: [] });
+      sets.push({ ex: it.ex, kg: s.kg === '' || s.kg == null ? null : +String(s.kg).replace(',', '.'), reps: secs ? 0 : +s.reps || 0, valid: secs ? 0 : s.cam ? s.cam.valid : +s.reps || 0, secs, rest: null, chained: false, vel: s.cam ? s.cam.vel : null, cam: !!s.cam, score: s.cam && s.cam.score != null ? s.cam.score : null, variant: s.cam && s.cam.variant || null, detail: [] });
     }
   }
   if (!sets.length) {
@@ -1212,12 +1252,12 @@ function coachSheet() {
   i.querySelector('#cOpen').onclick = () => { const v = i.querySelector('#cLink').value.trim(), m = v.match(/#(p|r)=[\w-]+/); if (!m) { toast('Esse não parece um link do app.'); return } closeSheet(); pendingHash = m[0]; handleHash() };
 }
 function camSheet() {
-  const c = RT.cfg, ex = ['squat', 'jump', 'legpress', 'bench', 'curl'].filter(k => RT.EX[k]);
+  const c = RT.cfg, ex = ['squat', 'jump', 'legpress', 'bench', 'curl', 'flexao', 'barra-fixa'].filter(k => RT.EX[k]);
   const i = sheet(`<h2>Câmera</h2><p class="mut small" style="margin:0">Uma repetição só conta como válida se a articulação dobrar até este ângulo. Menor = mais exigente.</p>
-    <div class="group">${ex.map(k => `<label class="gi" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(RT.EX[k].name)}</b><span class="sub">${{ squat: 'joelho', jump: 'joelho', legpress: 'joelho', bench: 'cotovelo', curl: 'cotovelo' }[k]}, até</span></span><span class="row nowrap" style="gap:4px"><input class="inp" data-t="${k}" inputmode="numeric" value="${c[k]}" style="width:72px;text-align:center;min-height:40px"> °</span></label>`).join('')}
+    <div class="group">${ex.map(k => `<label class="gi" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(RT.EX[k].name)}</b><span class="sub">${{ squat: 'joelho', jump: 'joelho', legpress: 'joelho' }[k] || 'cotovelo'}, até</span></span><span class="row nowrap" style="gap:4px"><input class="inp" data-t="${k}" inputmode="numeric" value="${c[k]}" style="width:72px;text-align:center;min-height:40px"> °</span></label>`).join('')}
       <label class="gi" style="grid-template-columns:minmax(0,1fr) auto"><span><b>Contar em voz alta</b><span class="sub">Fala o número de cada repetição</span></span><input type="checkbox" class="tgl" id="cVoice" ${c.voice ? 'checked' : ''}></label></div>
     <button class="btn ghost full" id="cReset">Voltar ao padrão</button><button class="btn pri full" id="cOk">Salvar</button>`);
-  i.querySelector('#cReset').onclick = () => { const d = { squat: 100, jump: 120, legpress: 90, bench: 90, curl: 60 }; i.querySelectorAll('[data-t]').forEach(x => x.value = d[x.dataset.t]); i.querySelector('#cVoice').checked = true };
+  i.querySelector('#cReset').onclick = () => { const d = { squat: 100, jump: 120, legpress: 90, bench: 90, curl: 60, flexao: 90, 'barra-fixa': 90 }; i.querySelectorAll('[data-t]').forEach(x => x.value = d[x.dataset.t]); i.querySelector('#cVoice').checked = true };
   i.querySelector('#cOk').onclick = () => {
     i.querySelectorAll('[data-t]').forEach(x => { const v = +x.value; if (v >= 30 && v <= 170) c[x.dataset.t] = v });
     c.voice = i.querySelector('#cVoice').checked; RT.saveCfg(); closeSheet(); toast('Ajustes da câmera salvos.');

@@ -3,7 +3,7 @@ Uso: python3 -m http.server 8766 (na raiz) e python3 tests/videos.py video1.webm
 O Chromium do Playwright não lê H.264: converta para WebM (VP9)."""
 import asyncio, json, sys, time
 from playwright.async_api import async_playwright
-GET='''() => (window.__rt.last||[]).map(s=>({ex:s.ex,n:s.reps.length,trace:!!s.trace,
+GET='''() => (window.__rt.last||[]).map(s=>({ex:s.ex,n:s.reps.length,trace:!!s.trace,hold:s.hold?{variant:s.hold.variant,dur:+s.hold.dur.toFixed(1),score:s.hold.score,by:s.hold.by,checks:s.hold.checks.map(c=>c.label+'='+c.value+':'+(c.st||'-')).join(' | '),cue:s.hold.cue}:null,
   reps:s.reps.map(r=>({t:+r.start.toFixed(1),min:Math.round(r.min),score:r.qa&&r.qa.score,view:r.qa&&r.qa.view,cue:r.qa&&r.qa.cue,
    checks:r.qa&&r.qa.checks.map(c=>c.label.slice(0,10)+'='+c.value+':'+(c.st||'-')).join(' | '),nums:r.qa&&Object.fromEntries(Object.entries(r.qa.nums).map(([k,v])=>[k,v==null?null:+(+v).toFixed(2)]))}))}))'''
 async def one(b,f,shot):
@@ -24,7 +24,7 @@ async def one(b,f,shot):
     r=await pg.evaluate(GET); name=f.split('/')[-1]
     print('##', name, round(time.time()-t0),'s errors', errs[:2], flush=True)
     for s in r:
-        print(' set', s['ex'], s['n'], 'trace', s['trace'])
+        print(' set', s['ex'], s['n'], 'trace', s['trace'], json.dumps(s['hold'], ensure_ascii=False) if s.get('hold') else '')
         for x in s['reps']: print('  ', json.dumps(x, ensure_ascii=False))
     if shot: await pg.screenshot(path=f'/tmp/cr_{name}.png', full_page=True)
     await pg.context.close()

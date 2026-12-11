@@ -19,7 +19,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (_) {} },
   del(k) { try { localStorage.removeItem(k) } catch (_) {} }
 };
-const cfg = Object.assign({ squat: 100, jump: 120, legpress: 90, bench: 90, curl: 60, voice: true }, store.get('rt_cfg', {}));
+const cfg = Object.assign({ squat: 100, jump: 120, legpress: 90, bench: 90, curl: 60, flexao: 90, 'barra-fixa': 90, voice: true }, store.get('rt_cfg', {}));
 const saveCfg = () => store.set('rt_cfg', cfg);
 for (const k of ['squat', 'jump', 'legpress', 'bench', 'curl']) {
   const el = $('t_' + k); if (!el) continue; el.value = cfg[k];
@@ -45,13 +45,27 @@ const EX = {
   bench: {
     name: 'Supino', joint: 'elbow', jl: 'Cotovelo', top: 150, enter: 130, phases: ['↓', '↑'], bar: 'wr',
     start: 'Deitado, braços estendidos segurando a barra',
-    ok: (f, auto) => f.arms > .5 && f.elbow != null && (!auto || f.torso > 50),
+    ok: (f, auto) => f.arms > .5 && f.elbow != null && (!auto || (f.torso > 50 && !f.wrBelow && !f.handsHigh)),
     extra: { lab: 'Dif. E/D', val: r => r.sym, warn: v => v > 15 }
+  },
+  // flexão: corpo deitado de bruços, mãos no chão ABAIXO dos ombros e pernas estendidas (no supino as mãos ficam acima)
+  flexao: {
+    name: 'Flexão de braço', joint: 'elbow', jl: 'Cotovelo', top: 145, enter: 125, phases: ['↓', '↑'], bar: 'sh',
+    start: 'Em prancha, braços estendidos, de lado para a câmera',
+    ok: (f, auto) => f.arms > .5 && f.elbow != null && f.torso > 55 && f.torso < 125 && f.wrBelow && (!auto || f.knee == null || f.knee > 140),
+    extra: { lab: 'Dif. E/D', val: r => r.sym, warn: v => v > 15 }
+  },
+  // barra fixa: pendurado, mãos acima da cabeça; o trabalho é fechar o cotovelo subindo o corpo
+  'barra-fixa': {
+    name: 'Barra fixa', joint: 'elbow', jl: 'Cotovelo', top: 145, enter: 125, phases: ['↑', '↓'], bar: 'sh',
+    start: 'Pendurado na barra, braços estendidos, corpo inteiro no quadro',
+    ok: f => f.arms > .5 && f.elbow != null && f.handsHigh && f.torso < 45,
+    extra: { lab: 'Subida', val: r => r.rom != null ? r.rom * 100 : null, warn: () => false, unit: ' cm' }
   },
   curl: {
     name: 'Rosca direta', joint: 'elbow', jl: 'Cotovelo', top: 145, enter: 120, phases: ['↑', '↓'], bar: 'wr',
     start: 'De pé, braços estendidos ao lado do corpo',
-    ok: (f, auto) => f.arms > .5 && f.elbow != null && (!auto || (f.torso < 40 && (f.knee == null || f.knee > 145))),
+    ok: (f, auto) => f.arms > .5 && f.elbow != null && !f.handsHigh && (!auto || (f.torso < 40 && (f.knee == null || f.knee > 145))),
     extra: { lab: 'Balanço', val: r => r.torsoMax - r.torsoMin, warn: v => v > 12 }
   }
 };
@@ -61,8 +75,8 @@ EX.jump = {
   start: EX.squat.start, ok: EX.squat.ok,
   extra: { lab: 'Salto', val: r => r.jumpH, warn: () => false, unit: ' cm' }
 };
-const ENGINES = ['squat', 'legpress', 'bench', 'curl'];
-const EX_ORDER = ['squat', 'jump', 'legpress', 'bench', 'curl'];
+const ENGINES = ['squat', 'legpress', 'bench', 'curl', 'flexao', 'barra-fixa'];
+const EX_ORDER = ['squat', 'jump', 'legpress', 'bench', 'curl', 'flexao', 'barra-fixa'];
 const thr = ex => +cfg[ex] || 90;
 
 /* ---------- características de cada quadro ---------- */
@@ -105,6 +119,9 @@ function feats(lm, wl, ar) {
   return { person, span, legsHK: Math.max(...legHK), knP: P(sk.kn), hipP: P(s.hip), ankP: P(s.an), tl, mpu, knee: kn.a, elbow: el.a, symK: kn.d, symE: el.d,
     legs: Math.max(...legV), arms: Math.max(...armV), torso, hip, frontal,
     bars: { sh, wr: mid(15, 16), an: mid(27, 28) }, ar,
+    // mãos acima da cabeça (barra fixa, back lever) ou abaixo dos ombros (flexão)
+    handsHigh: vis(15) > .4 && vis(16) > .4 && (lm[15].y + lm[16].y) / 2 < Math.min(lm[0].y, sh.y - .35 * tl),
+    wrBelow: Math.max(vis(15), vis(16)) > .4 && (vis(15) >= vis(16) ? lm[15].y : lm[16].y) > sh.y + .25 * tl,
     body: Math.max(...legV) > .5 && Math.max(vis(11), vis(12)) > .5 };
 }
 
@@ -201,10 +218,12 @@ class Engine {
         if (travel < .25 || r.kMax - r.kMin > 25) return null;
       }
       if (this.k === 'curl' && r.kMax - r.kMin > 25) return null;
+      // flexão e barra: o corpo precisa se mover de verdade (ombros sobem e descem), não só o braço
+      if (this.k === 'flexao' || this.k === 'barra-fixa') { const ys = r.path.map(p => p.y), tr = (Math.max(...ys) - Math.min(...ys)) / r.tl; if (window.__rt) (window.__rt.rej = window.__rt.rej || []).push({ k: this.k, t: +r.start.toFixed(2), why: 'travel', tr: +tr.toFixed(3), min: Math.round(r.min) }); if (tr < (this.k === 'flexao' ? .15 : .3)) return null }
       // velocidade média na fase concêntrica (do ponto mais baixo de volta ao topo; na rosca, a ida)
       const m = r.mpu.length ? r.mpu.slice().sort((x, y) => x - y)[r.mpu.length >> 1] : null;
       const disp = Math.hypot(bar.x - r.barMin.x, bar.y - r.barMin.y);
-      const conc = this.k === 'curl' ? r.tmin - r.start : t - r.tmin;
+      const conc = this.k === 'curl' || this.k === 'barra-fixa' ? r.tmin - r.start : t - r.tmin;
       const rom = m ? disp * m : null;
       const vel = rom != null && conc > .05 ? rom / conc : null;
       const rep = { min: r.min, p1: r.tmin - r.start, p2: t - r.tmin, hipD: r.hipD, ankD: r.ankD, torsoMax: r.torsoMax, torsoMin: r.torsoMin,
@@ -219,7 +238,7 @@ class Engine {
 }
 class Tracker {
   constructor(mode) {
-    this.mode = mode; this.auto = mode === 'auto'; const fixed = mode === 'jump' ? 'squat' : mode;
+    this.mode = mode; this.auto = mode === 'auto' || !EX[mode === 'jump' ? 'squat' : mode]; const fixed = this.auto ? null : mode === 'jump' ? 'squat' : mode;
     this.ex = this.auto ? null : fixed; this.eng = {};
     for (const k of (this.auto ? ENGINES : [fixed])) this.eng[k] = new Engine(k, this.auto);
   }
@@ -400,7 +419,7 @@ function saveWorkout(sets, meta) {
   const w = {
     id: uid(), date: new Date(meta.startMs || Date.now()).toLocaleDateString('pt-BR'), start: meta.startMs || null, end: meta.endMs || null,
     duration: meta.duration != null ? Math.round(meta.duration) : null, source: meta.source,
-    sets: keep.map(x => ({
+    sets: keep.map(x => x.hold ? ({ ex: x.ex, kg: null, reps: 0, valid: 0, secs: Math.round(x.hold.dur), variant: x.hold.variant, score: x.hold.score, rest: x.rest == null ? null : Math.round(x.rest), chained: false, cam: true, detail: [] }) : ({
       ex: x.ex, kg: x.kg === '' || x.kg == null ? null : +x.kg, reps: x.reps.length, valid: x.reps.filter(r => r.min <= thr(x.ex)).length,
       rest: x.rest == null ? null : Math.round(x.rest), chained: !!x.chained,
       vel: r2(avg(x.reps.map(r => r.vel).filter(v => v != null))),
@@ -410,7 +429,7 @@ function saveWorkout(sets, meta) {
     }))
   };
   me.workouts.unshift(w);
-  for (const x of w.sets) if (x.kg != null) me.kg[x.ex] = x.kg;
+  for (const x of w.sets) if (x.kg != null && !x.secs) me.kg[x.ex] = x.kg;
   saveDb();
 }
 const fmtDur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : Math.max(1, Math.round(s / 60)) + ' min';
@@ -477,7 +496,19 @@ function pathSvg(reps) {
   const cols = ['#c6f432', '#7fd1ff', '#ffd23f', '#ff8a3d', '#e59bff'];
   return `<div class="path"><svg viewBox="0 0 100 150"><line x1="50" x2="50" y1="0" y2="150" style="stroke:var(--line)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>${reps.map((r, i) => r.path && r.path.length > 1 ? `<polyline fill="none" stroke="${cols[i % cols.length]}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".9" points="${r.path.map(p => X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ')}"/>` : '').join('')}</svg></div>`;
 }
+function holdCard(el, set, idx, timeLabel) {
+  const h = set.hold;
+  el.innerHTML = `<div class="row sp"><div><div class="mut small">Série ${idx + 1}${timeLabel ? ' · ' + timeLabel : ''}</div>
+      <div class="num big">${h.dur.toFixed(1).replace('.', ',')}<span style="font-size:24px;color:var(--ink)"> s</span></div>
+      <div class="mut">${Coach.holdName(set.ex)} · ${Coach.holdName(set.ex, h.variant)}</div></div></div>
+    <div class="coachrev"></div>
+    <div class="row"><button class="btn ghost" data-a="del" style="min-height:40px">${set.skip ? 'Incluir esta série' : 'Descartar esta série'}</button></div>`;
+  el.style.opacity = set.skip ? .45 : 1;
+  Coach.holdReview(el.querySelector('.coachrev'), set);
+  el.querySelector('[data-a=del]').addEventListener('click', () => { set.skip = !set.skip; holdCard(el, set, idx, timeLabel) });
+}
 function setCard(el, set, idx, timeLabel, act = {}) {
+  if (set.hold) return holdCard(el, set, idx, timeLabel);
   if (set.kg == null) set.kg = lastKg(set.ex);
   const draw = () => {
     const c = EX[set.ex], t = thr(set.ex), v = set.reps.filter(r => r.min <= t).length;
@@ -535,7 +566,7 @@ function showReview(sets, { title, video, timeOf, meta = {} }) {
     sets.forEach((s, i) => {
       if (i > 0 && (s.chained || s.rest != null)) { const r = document.createElement('div'); r.className = 'rest'; r.textContent = s.chained ? 'Emendada na anterior, sem descanso' : 'Descanso ' + mmss(s.rest); out.appendChild(r) }
       const card = document.createElement('div'); card.className = 'card stack'; out.appendChild(card);
-      setCard(card, s, i, timeOf ? timeOf(s) : '', { onMerge: i > 0 ? () => merge(i) : null, onSplit: k => split(i, k) });
+      setCard(card, s, i, timeOf ? timeOf(s) : '', { onMerge: i > 0 && !s.hold && !sets[i - 1].hold ? () => merge(i) : null, onSplit: k => split(i, k) });
     });
   };
   render();
@@ -652,7 +683,9 @@ function props(W) {
   if (!W) return null;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), mid = (a, b) => ({ x: (W[a].x + W[b].x) / 2, y: (W[a].y + W[b].y) / 2, z: (W[a].z + W[b].z) / 2 });
   const tor = dist(mid(11, 12), mid(23, 24)) || .01;
-  return [dist(W[11], W[12]) / tor, (dist(W[23], W[25]) + dist(W[24], W[26])) / 2 / tor, (dist(W[25], W[27]) + dist(W[26], W[28])) / 2 / tor];
+  const r = [dist(W[11], W[12]) / tor, (dist(W[23], W[25]) + dist(W[24], W[26])) / 2 / tor, (dist(W[25], W[27]) + dist(W[26], W[28])) / 2 / tor];
+  // estimativa 3D degenerada (fora da faixa de um corpo humano) não serve de referência
+  return r[0] > .3 && r[0] < 2 && r[1] > .4 && r[1] < 2.5 && r[2] > .4 && r[2] < 2.5 ? r : null;
 }
 const propDist = (a, b) => a && b ? Math.max(...a.map((v, i) => Math.abs(v - b[i]) / Math.max(b[i], .05))) : 0;
 function bbox(lm) {
@@ -698,7 +731,9 @@ class Locker {
     const dc = Math.hypot(box.cx - T.box.cx, box.cy - T.box.cy) / Math.max(T.box.w, T.box.h, .1);
     const col = (++this.cnt % 3 === 0 || lost) ? colors(src, lm) : null;
     const cd = col ? colDist(col, T.sig) : (T.cd ?? 0), pd = propDist(props(wl), T.prop);
-    const ok = lost ? (cd < .2 && pd < .35) : (dc < .7 && cd < .3 && pd < .5);
+    // mesma posição e mesma roupa = mesma pessoa, mesmo que a proporção 3D oscile (acontece em posições como a barra fixa)
+    const ok = lost ? (cd < .2 && (pd < .35 || (cd < .1 && dc < .3))) : (dc < .7 && cd < .3 && (pd < .5 || (dc < .3 && cd < .15)));
+    this.dbg = { dc: +dc.toFixed(2), cd: +cd.toFixed(2), pd: +pd.toFixed(2), lost };
     if (ok) {
       T.okT = t; T.cd = cd; this.other = 0;
       T.box = { cx: T.box.cx * .5 + box.cx * .5, cy: T.box.cy * .5 + box.cy * .5, w: T.box.w * .7 + box.w * .3, h: T.box.h * .7 + box.h * .3 };
@@ -729,6 +764,25 @@ const camMotion = MotionMeter();
 let camMoving = false;
 
 /* ---------- monitoramento ao vivo ---------- */
+let holds = null, holdSay = 0;
+// posições seguradas (back lever, parada de mão): viram uma "série" de tempo, sem repetições
+function holdSet(S, h) {
+  const prev = S.sets[S.sets.length - 1], start = h.end - h.dur;
+  const set = { ex: h.kind, start, end: h.end, reps: [], series: [], auto: true, hold: h, rest: prev ? start - prev.end : null };
+  S.sets.push(set); return set;
+}
+const HOLD_KINDS = ['backlever', 'parada-mao'];
+const holdOn = (m, k) => m === 'auto' || m === k;
+const newHolds = () => window.Coach ? Object.fromEntries(HOLD_KINDS.map(k => [k, new Coach.Hold(k)])) : null;
+const activeHold = H => H ? Object.values(H).find(h => h.active) || null : null;
+// alimenta os detectores de posição; devolve o evento de fim, se houver
+function feedHolds(H, mode, t, snap) {
+  if (!H) return [];
+  const out = [];
+  for (const k of HOLD_KINDS) { if (!holdOn(mode, k)) continue; const h = H[k], e = h.feed(t, snap ? snap[Coach.HOLDS[k].key] : null, snap ? snap.head : null); if (e) out.push({ ...e, h, kind: k }) }
+  return out;
+}
+const holdLabel = h => Coach.holdName(h.kind) + ' · ' + Coach.holdName(h.kind, h.variant);
 let sess = null, trail = [], flashT = 0, sessStart = 0, coach = null, coachOpen = cfg.coachPanel !== false, lastSaid = { cue: null, n: 0 };
 // costas: contorno pela máscara de silhueta, nos pontos do recorte que foi para o modelo, depois levado ao quadro inteiro
 function backOf(r, rect) { try { const b = window.Coach && Coach.back(r.poseLandmarks, r.segmentationMask); if (b) b.pts = unmap(b.pts, rect); return b } catch (_) { return null } }
@@ -757,7 +811,15 @@ function liveResults(r) {
   const lm = r.poseLandmarks ? unmap(r.poseLandmarks, lastRect) : null;
   let f = lm ? feats(lm, r.poseWorldLandmarks, video.videoWidth / video.videoHeight) : null;
   if (f && !camMoving && !locker.check(now(), lm, r.poseWorldLandmarks, video, f.person)) f = { ...f, person: false, other: f.person };
-  if (coach) { const mine = f && f.person && !camMoving, ex = sess.open ? sess.open.ex : sess.tr.ex; coach.frame(now(), mine ? f : null, lm, r.poseWorldLandmarks, ex, mine ? backOf(r, lastRect) : null, thr(ex || 'squat')) }
+  if (coach) {
+    const mine = f && f.person && !camMoving, ah = activeHold(holds), ex = ah ? ah.kind : sess.open ? sess.open.ex : sess.tr.ex;
+    coach.frame(now(), mine ? f : null, lm, r.poseWorldLandmarks, ex, mine ? backOf(r, lastRect) : null, thr(ex || 'squat'));
+    for (const he of feedHolds(holds, sess.mode, now(), mine ? coach.snap : null)) {
+      if (he.ev === 'start') { holdSay = 0; say(Coach.holdName(he.kind) + '. ' + Coach.holdName(he.kind, he.h.variant)) }
+      if (he.ev === 'tick') { const k = Math.floor(he.h.secs / 5); if (k > holdSay) { holdSay = k; say(String(k * 5)) } }
+      if (he.ev === 'end') { const st = holdSet(sess, he.hold); say(Coach.holdName(he.kind, st.hold.variant) + ', ' + Math.round(st.hold.dur) + ' segundos'); msg(Coach.holdName(he.kind, st.hold.variant) + ': ' + st.hold.dur.toFixed(1).replace('.', ',') + ' s · nota ' + (st.hold.score ?? '—'), 'go'); flashT = now() + 2.5; $('wkCount').textContent = sess.sets.length; store.set('rt_session', { start: sessStart, sets: sess.sets.map(x => ({ ...x, trace: undefined })) }) }
+    }
+  }
   liveTick(f, lm);
 }
 function liveTick(f, lm) {
@@ -783,7 +845,9 @@ function liveTick(f, lm) {
   if (f && f.person && ex && sess.status === 'ok') { const b = f.bars[EX[ex].bar]; trail.push({ x: b.x / f.ar, y: b.y, t }) }
   trail = trail.filter(p => t - p.t < 3);
   // painel
-  if (s) hud(s.reps.length, EX[s.ex].name + ' · série ' + (sess.sets.length + 1));
+  const ahold = activeHold(holds);
+  if (ahold) { hud(Math.floor(ahold.secs) + 's', holdLabel(ahold)); if (t > flashT) { msg('Segurando', 'go'); flashT = t + .3 } }
+  else if (s) hud(s.reps.length, EX[s.ex].name + ' · série ' + (sess.sets.length + 1));
   else { const rest = sess.restNow(t); if (rest != null) hud(mmss(rest), 'descanso · ' + sess.sets.length + (sess.sets.length > 1 ? ' séries feitas' : ' série feita')); else hud('', '') }
   if (t > flashT) {
     if (!ready) msg('Carregando o modelo de pose…');
@@ -793,20 +857,20 @@ function liveTick(f, lm) {
     else if (sess.status === 'locking') msg('Te achei. Só um instante…');
     else if (s) msg('Contando', 'go');
     else if (sess.armed) msg('Pronto. Pode começar.', 'go');
-    else msg(sess.mode !== 'auto' ? EX[sess.mode].start : 'Te vejo. Fique na posição inicial do exercício e comece.');
+    else msg(sess.mode === 'backlever' ? 'Câmera de lado, com você e a barra no quadro. Entre no back lever.' : sess.mode === 'parada-mao' ? 'Câmera de lado, corpo inteiro no quadro (com espaço acima). Suba na parada de mão.' : EX[sess.mode] ? EX[sess.mode].start : 'Te vejo. Fique na posição inicial do exercício e comece.');
   }
   if (lm !== undefined) {
     const mine = f && f.person && !camMoving, cs = coach && mine && coach.snap && t - coach.snap.t < .4 ? coach.snap : null;
     drawPose(ov, video, mine ? lm : null, s || sess.armed ? '#c6f432' : '#ffffff', cs ? null : trail, mine && locker.locked ? bbox(lm) : null, cs ? (ctx, P, dpr, fl) => Coach.draw(ctx, P, dpr, cs, fl) : null, mirror);
   }
-  if (coach) Coach.panel($('coachPanel'), coach.snap && t - coach.snap.t < 1 ? coach.snap : null, s || (sess.restNow(t) != null && sess.restNow(t) < 60 ? sess.sets[sess.sets.length - 1] : null), coachOpen, sess.mode === 'auto');
+  if (coach) Coach.panel($('coachPanel'), coach.snap && t - coach.snap.t < 1 ? coach.snap : null, s || (sess.restNow(t) != null && sess.restNow(t) < 60 ? sess.sets[sess.sets.length - 1] : null), coachOpen, sess.mode === 'auto', false, (() => { const a = activeHold(holds); if (a) return a; const L = sess.sets[sess.sets.length - 1]; return L && L.hold && holds && sess.restNow(t) < 60 ? holds[L.ex] : null })());
   $('lockPill').hidden = !locker.locked;
 }
 $('startBtn').addEventListener('click', async () => {
   if (!me) { showLogin(); return }
   say(' ');
   $('home').hidden = true; $('cam').hidden = false; camOn = true; handler = liveResults;
-  locker.reset(); sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; coach = window.Coach ? new Coach.Live() : null; lastSaid = { cue: null, n: 0 }; if (window.__rt) window.__rt.coach = coach;
+  locker.reset(); sess = new Session($('exSel').value); sessStart = Date.now(); trail = []; coach = window.Coach ? new Coach.Live() : null; holds = newHolds(); lastSaid = { cue: null, n: 0 }; if (window.__rt) window.__rt.coach = coach;
   $('coachPanel').innerHTML = ''; $('stage').classList.toggle('coach-open', coachOpen); $('wkCount').textContent = '0'; hud('', '');
   msg('Abrindo a câmera…');
   if (await openCam()) camLoop();
@@ -817,7 +881,8 @@ $('coachBtn').classList.toggle('on', coachOpen);
 function endLive() {
   camOn = false; stopStream(); try { wake && wake.release() } catch (_) {} wake = null; closeSheet();
   if (!sess) { $('cam').hidden = true; $('home').hidden = false; return }
-  sess.close();
+  for (const h of Object.values(holds || {})) if (h.active) { const r = h.result(); if (r && r.dur >= 1) holdSet(sess, r) }
+  sess.close(); sess.sets.sort((a, b) => a.start - b.start);
   const sets = sess.sets.slice(); sess = null; coachFill(coach, sets);
   if (!sets.length) { $('cam').hidden = true; $('home').hidden = false; renderHome(); return }
   store.set('rt_session', { start: sessStart, sets: sets.map(x => ({ ...x, trace: undefined })) });
@@ -829,7 +894,7 @@ $('closeCam').addEventListener('click', endLive);
 $('wkBtn').addEventListener('click', () => {
   const sets = sess ? sess.all() : [];
   const el = openSheet(`<div class="row sp"><h2 style="font-size:26px">Até agora</h2><span class="mut">${sets.length} ${sets.length === 1 ? 'série' : 'séries'}</span></div>
-    <div class="wk">${sets.length ? sets.map((s, i) => `${s.rest != null && i ? `<div class="rest">Descanso ${mmss(s.rest)}</div>` : ''}<div class="set-line"><span><b>${EX[s.ex].name}</b> · série ${i + 1}</span><span>${s.reps.length} reps <span class="mut">(${s.reps.filter(r => r.min <= thr(s.ex)).length} válidas)</span></span></div>`).join('') : '<p class="mut">Nenhuma série ainda. Comece o exercício que o app detecta sozinho.</p>'}</div>
+    <div class="wk">${sets.length ? sets.map((s, i) => `${s.rest != null && i ? `<div class="rest">Descanso ${mmss(s.rest)}</div>` : ''}<div class="set-line"><span><b>${s.hold ? Coach.holdName(s.ex) : EX[s.ex].name}</b> · série ${i + 1}</span><span>${s.hold ? Coach.holdName(s.ex, s.hold.variant) + ' · ' + s.hold.dur.toFixed(1).replace('.', ',') + ' s' : `${s.reps.length} reps <span class="mut">(${s.reps.filter(r => r.min <= thr(s.ex)).length} válidas)</span>`}</span></div>`).join('') : '<p class="mut">Nenhuma série ainda. Comece o exercício que o app detecta sozinho.</p>'}</div>
     <p class="mut small" style="margin:0">A série fecha sozinha depois de ${SET_GAP} s sem repetição ou quando você sai do quadro. A carga você coloca no resumo, no fim.</p>
     <button class="btn pri full" id="shClose">Voltar</button>`);
   el.querySelector('#shClose').addEventListener('click', closeSheet);
@@ -849,7 +914,7 @@ $('file').addEventListener('change', async e => {
   await new Promise(r => { vv.onloadedmetadata = r; vv.onerror = r });
   if (!vv.duration) { $('vstat').textContent = 'Não consegui abrir esse vídeo.'; return }
   try { await vv.play(); vv.pause() } catch (_) {}
-  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter(), vLock = new Locker(), vC = window.Coach ? new Coach.Live() : null;
+  const ar = vv.videoWidth / vv.videoHeight, dur = vv.duration, step = 1 / 12, S = new Session('auto'), vMotion = MotionMeter(), vLock = new Locker(), vC = window.Coach ? new Coach.Live() : null, vH = newHolds();
   if (window.__rt) window.__rt.coach = vC;
   if (window.__rt) window.__rt.trace = [];
   const vOff = document.createElement('canvas'), vOffCtx = vOff.getContext('2d');
@@ -864,20 +929,25 @@ $('file').addEventListener('change', async e => {
     let f = lm ? feats(lm, res.poseWorldLandmarks, ar) : null;
     if (f && !mv && !vLock.check(t, lm, res.poseWorldLandmarks, vv, f.person)) f = { ...f, person: false };
     const vex = S.open ? S.open.ex : S.tr.ex, vmine = f && f.person && !mv;
-    if (vC) vC.frame(t, vmine ? f : null, lm, res && res.poseWorldLandmarks, vex, vmine ? backOf(res, vr) : null, thr(vex || 'squat'));
+    if (vC) {
+      const vah = activeHold(vH);
+      vC.frame(t, vmine ? f : null, lm, res && res.poseWorldLandmarks, vah ? vah.kind : vex, vmine ? backOf(res, vr) : null, thr(vex || 'squat'));
+      for (const he of feedHolds(vH, 'auto', t, vmine ? vC.snap : null)) if (he.ev === 'end') holdSet(S, he.hold);
+    }
     const vev = S.feed(t, f, mv);
     if (vev === 'start' || vev === 'rep') coachRep(vC, S.open, vev); else if (vev === 'close') coachFill(vC, [S.sets[S.sets.length - 1]]);
-    if (window.__rt) { const e = S.tr.eng.squat; (window.__rt.trace = window.__rt.trace || []).push({ t: +t.toFixed(2), mv, det: !!lm, person: !!(f && f.person), raw: lm ? feats(lm, res.poseWorldLandmarks, ar).person : null, knee: f && f.knee != null ? Math.round(f.knee) : null, torso: f ? Math.round(f.torso) : null, st: S.status, lock: vLock.locked, eng: e ? e.state : '-' }) }
+    if (window.__rt) { const e = S.tr.eng.squat; (window.__rt.trace = window.__rt.trace || []).push({ t: +t.toFixed(2), mv, det: !!lm, person: !!(f && f.person), raw: lm ? feats(lm, res.poseWorldLandmarks, ar).person : null, knee: f && f.knee != null ? Math.round(f.knee) : null, torso: f ? Math.round(f.torso) : null, st: S.status, lock: vLock.locked, eng: e ? e.state : '-', el: f && f.elbow != null ? Math.round(f.elbow) : null, hh: f ? f.handsHigh : null, wb: f ? f.wrBelow : null, arms: f ? +f.arms.toFixed(2) : null, st2: Object.fromEntries(Object.entries(S.tr.eng).map(([k, x]) => [k, x.state])), lk: vLock.dbg }) }
     const ex = S.open ? S.open.ex : S.tr.ex;
     if (f && f.person && ex && S.status === 'ok') { const b = f.bars[EX[ex].bar]; vtrail.push({ x: b.x / ar, y: b.y, t }) }
     vtrail = vtrail.filter(p => t - p.t < 3);
     const vcs = vC && vmine && vC.snap && vC.snap.t === t ? vC.snap : null;
-    if (vC) Coach.panel($('vCoachPanel'), vC.snap && t - vC.snap.t < 1 ? vC.snap : null, S.open || S.sets[S.sets.length - 1] || null, true, true, true);
+    if (vC) Coach.panel($('vCoachPanel'), vC.snap && t - vC.snap.t < 1 ? vC.snap : null, S.open || S.sets[S.sets.length - 1] || null, true, true, true, vH ? activeHold(vH) || Object.values(vH).filter(h => h.last).sort((a, b) => b.last.end - a.last.end)[0] || null : null);
     drawPose(vov, vv, vmine ? lm : null, '#c6f432', vcs ? null : vtrail, f && f.person && vLock.locked ? bbox(lm) : null, vcs ? (ctx, P, dpr, fl) => Coach.draw(ctx, P, dpr, vcs, fl) : null);
     $('vprog').style.width = (t / dur * 100) + '%';
     $('vstat').textContent = `Analisando… ${Math.round(t / dur * 100)}% · ${S.all().length} ${S.all().length === 1 ? 'série' : 'séries'} até agora`;
   }
-  S.close(); $('vprog').style.width = '100%'; $('vCoachPanel').innerHTML = '';
+  for (const h of Object.values(vH || {})) if (h.active) { const r = h.result(); if (r && r.dur >= 1) holdSet(S, r) }
+  S.close(); S.sets.sort((a, b) => a.start - b.start); $('vprog').style.width = '100%'; $('vCoachPanel').innerHTML = '';
   const vs = S.sets; coachFill(vC, vs);
   showReview(vs, { title: 'Resumo do vídeo', video: true, timeOf: s => 'aos ' + mmss(s.start) + ' do vídeo',
     meta: { startMs: file.lastModified ? file.lastModified - dur * 1000 : Date.now(), endMs: file.lastModified || Date.now(), duration: vs.length ? vs[vs.length - 1].end - vs[0].start : 0, source: 'vídeo' } });

@@ -87,3 +87,19 @@ Calibração com os vídeos de teste (agachamento sem carga):
 Limites conhecidos: simetria só de frente ou na diagonal (de lado uma perna esconde a outra); "joelhos alinhados" depende da perspectiva; costas só de lado; números são estimativas da câmera. Supino, leg press e rosca têm checagens, mas ainda não foram calibrados com vídeo real.
 
 Testes: `tests/videos.py` (bateria com notas) e `tests/live.py` (câmera falsa a partir de um vídeo).
+
+### Cabeça (cervical)
+
+Em 3D, quanto a orelha está à frente da linha do tronco, na direção para onde o rosto aponta (`Coach.head`). Positivo = cabeça projetada para a frente; negativo = pescoço estendido. É relativo ao próprio tronco, então vale em pé, deitado (flexão), na horizontal (back lever) e de cabeça para baixo (parada de mão). Poses sintéticas: neutra 0°, orelha 8 cm à frente 24°, 14 cm 38°. Limites: ok até 22°, atenção até 35°, erro acima (estendido: atenção abaixo de −18°, erro abaixo de −30°). Entra como checagem "Cabeça neutra" (peso 2) em todo exercício, como métrica ao vivo e como linha ombro → orelha colorida no desenho. Na parada de mão a tolerância é maior (olhar para o chão é normal).
+
+### Calistenia
+
+- **Flexão de braço** (`flexao`): mãos abaixo dos ombros e pernas estendidas (no supino as mãos ficam acima). Checagens: amplitude, braços estendidos em cima, corpo alinhado (quadril caindo ou alto, medido na imagem), descida, simetria, cabeça.
+- **Barra fixa** (`barra-fixa`): mãos acima da cabeça (a rosca passou a exigir o contrário). O corpo precisa subir (ombros ≥ 30% do tronco). Checagens: braço estendido embaixo, queixo acima da barra (de costas vira amplitude do cotovelo), sem impulso, descida, simetria (não de costas), cabeça.
+- **Back lever** e **parada de mão** são posições seguradas (`Coach.Hold`): começam depois de 0,4 s na posição, terminam após 0,6 s fora, valem a partir de 1 s. Viram uma série de tempo (`set.hold`) com variação principal, tempo em cada variação, nota e dica.
+  - Back lever: corpo horizontal, de bruços (nariz abaixo das orelhas), mãos acima do corpo. Variações: tuck, tuck avançado, uma perna, straddle, full (joelho e dobra do quadril de cada perna; abertura das pernas em 3D). Checagens: horizontal, quadril alinhado, braços, pernas, cabeça, estabilidade.
+  - Parada de mão: de cabeça para baixo, mãos abaixo dos ombros, pés acima dos ombros. Variações: tuck, uma perna (stag), straddle, reta. Checagens: vertical, ombros abertos (braço × tronco), linha do corpo (banana), braços, pernas, cabeça, estabilidade.
+- A dobra do quadril e a linha do corpo são medidas na imagem (de lado): a abertura das pernas vai para a profundidade e a profundidade 3D é a parte mais ruidosa do modelo.
+- Treino › Calistenia mostra a progressão de cada habilidade com o melhor tempo por variação (meta: 10 s com boa forma para passar à próxima).
+
+A trava de pessoa passou a aceitar a mesma posição + mesma roupa mesmo quando a proporção 3D oscila (na barra fixa a estimativa 3D variava 10×), e descarta proporções fora da faixa humana como referência.

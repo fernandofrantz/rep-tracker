@@ -18,6 +18,8 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 | Alerta de postura (lombar etc.) | ⬜ | |
 | Exercícios: agachamento, salto, leg press, supino, rosca | 🟡 | só agachamento validado em vídeo |
 
+Calistenia pela câmera: ✅ flexão de braço e barra fixa (repetições com análise), back lever e parada de mão (tempo, variação e análise da posição), progressão com melhores tempos em Treino › Calistenia. Cabeça/cervical avaliada em todos os exercícios.
+
 Coach pela câmera (inspirado em apps que mostram nota por repetição): ✅ nota 0–100 por repetição, fases, tempos de subida/descida, velocidade de pico e queda, checagens por exercício com dica (falada em erro sério), contorno das costas com a câmera de lado, painel ao vivo e análise no resumo. Detalhes técnicos em `../prototipo/estado-atual.md`.
 
 ## A2. Outras modalidades
