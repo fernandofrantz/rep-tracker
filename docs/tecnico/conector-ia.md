@@ -46,3 +46,7 @@ Em `PROVIDERS`, crie uma entrada com `key()`, `model()`, `vision` e `call({ key,
 ## Testes
 
 `/tmp/ai_test.js` (feito na criação) simula todos os provedores com `fetch` falso: formato de cada chamada, envio da imagem, leitura do JSON, reserva quando um cai, erros de configuração e status sem chaves. Os 14 casos passaram.
+
+## Respostas em JSON (ex.: foto do prato)
+
+`ai.ask({ prompt, image, json: true })` devolve `data` já lido. No DeepSeek o conector desliga o modo de raciocínio (`thinking: {type: 'disabled'}`, ele vem ligado por padrão e gastava o limite de tokens antes do JSON) e pede `response_format: json_object`; na OpenAI também pede `json_object`. Se a resposta vier vazia ou quebrada, tenta mais uma vez e depois passa para o próximo provedor. O erro mostra o motivo (vazia, cortada, não veio JSON) e o log da Vercel mostra o começo da resposta.

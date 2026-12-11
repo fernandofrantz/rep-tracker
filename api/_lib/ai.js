@@ -19,23 +19,24 @@ const env = k => (process.env[k] || '').trim();
 const keyOf = n => env(n + '_API_KEY') || env(n + '_API') || env(n + '_KEY');
 
 // formato OpenAI (chat completions) — usado por DeepSeek, OpenAI, OpenRouter e compatíveis
-async function openaiStyle({ url, key, model, prompt, image, maxTokens, extraHeaders = {} }) {
+async function openaiStyle({ url, key, model, prompt, image, maxTokens, extraHeaders = {}, extraBody = {} }) {
   const content = [{ type: 'text', text: prompt }];
   if (image) content.push({ type: 'image_url', image_url: { url: image.dataUrl } });
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key, ...extraHeaders },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: 'user', content }] })
+    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: 'user', content }], ...extraBody })
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((d.error && (d.error.message || d.error)) || 'HTTP ' + r.status);
-  return d.choices?.[0]?.message?.content || '';
+  const c = d.choices?.[0];
+  return { text: c?.message?.content || '', finish: c?.finish_reason || null };
 }
 
 const PROVIDERS = {
   deepseek: {
     key: () => keyOf('DEEPSEEK'), model: () => env('DEEPSEEK_MODEL') || 'deepseek-flash', vision: true,
-    call: (o) => openaiStyle({ ...o, url: 'https://api.deepseek.com/chat/completions' })
+    call: (o) => openaiStyle({ ...o, url: 'https://api.deepseek.com/chat/completions', extraBody: { thinking: { type: 'disabled' }, ...(o.json ? { response_format: { type: 'json_object' } } : {}) } })
   },
   anthropic: {
     key: () => keyOf('ANTHROPIC'), model: () => env('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', vision: true,
@@ -50,12 +51,12 @@ const PROVIDERS = {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error((d.error && d.error.message) || 'HTTP ' + r.status);
-      return (d.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+      return { text: (d.content || []).filter(c => c.type === 'text').map(c => c.text).join(''), finish: d.stop_reason || null };
     }
   },
   openai: {
     key: () => keyOf('OPENAI'), model: () => env('OPENAI_MODEL'), vision: true,
-    call: (o) => openaiStyle({ ...o, url: 'https://api.openai.com/v1/chat/completions' })
+    call: (o) => openaiStyle({ ...o, url: 'https://api.openai.com/v1/chat/completions', extraBody: o.json ? { response_format: { type: 'json_object' } } : {} })
   },
   gemini: {
     key: () => keyOf('GEMINI'), model: () => env('GEMINI_MODEL'), vision: true,
@@ -68,7 +69,7 @@ const PROVIDERS = {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error((d.error && d.error.message) || 'HTTP ' + r.status);
-      return (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+      return { text: (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''), finish: d.candidates?.[0]?.finishReason || null };
     }
   },
   openrouter: {
@@ -96,7 +97,7 @@ function status() {
 }
 
 // pergunta com texto e, opcionalmente, uma imagem (data URL). Tenta cada provedor do plano até um responder.
-async function ask({ prompt, image = null, maxTokens = 1200 }) {
+async function ask({ prompt, image = null, maxTokens = 1200, json: wantJson = false }) {
   const p = plan();
   if (!p.length) { const e = new Error('Nenhum provedor de IA configurado (defina a chave de um provedor na Vercel, ex.: DEEPSEEK_API_KEY).'); e.code = 'NO_PROVIDER'; throw e }
   let img = null;
@@ -110,10 +111,18 @@ async function ask({ prompt, image = null, maxTokens = 1200 }) {
     const prov = PROVIDERS[name];
     if (!model) { errors.push(`${name}: defina o modelo (${name.toUpperCase()}_MODEL)`); continue }
     if (img && !prov.vision) { errors.push(`${name}: não aceita imagens`); continue }
-    try {
-      const text = await prov.call({ key: prov.key(), model, prompt, image: img, maxTokens });
-      return { text, provider: name, model };
-    } catch (e) { errors.push(`${name}: ${e.message || e}`) }
+    for (let tent = 1; tent <= (wantJson ? 2 : 1); tent++) {
+      try {
+        const { text, finish } = await prov.call({ key: prov.key(), model, prompt, image: img, maxTokens, json: wantJson });
+        if (!wantJson) return { text, provider: name, model };
+        try { return { text, data: json(text), provider: name, model } }
+        catch (_) {
+          const why = !String(text).trim() ? 'resposta vazia' : finish === 'length' ? 'resposta cortada (limite de tokens)' : 'não veio JSON';
+          errors.push(`${name}: ${why}${finish ? ' [' + finish + ']' : ''}${String(text).trim() ? ' · início: ' + String(text).trim().slice(0, 80) : ''}`);
+          console.error('[ai] JSON inválido', name, model, finish, String(text).slice(0, 300));
+        }
+      } catch (e) { errors.push(`${name}: ${e.message || e}`); break }
+    }
   }
   throw new Error('Todos os provedores falharam: ' + errors.join(' | '));
 }

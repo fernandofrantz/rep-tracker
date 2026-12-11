@@ -14,8 +14,8 @@ module.exports = async (req, res) => {
   if (!/^data:image\/(jpeg|png|webp|gif);base64,/.test(image)) { res.status(400).json({ error: 'Envie a foto como data URL (JPEG, PNG ou WebP).' }); return }
   if (image.length > 6_000_000) { res.status(413).json({ error: 'Foto grande demais.' }); return }
   try {
-    const r = await ai.ask({ prompt: PROMPT, image });
-    let out; try { out = ai.json(r.text) } catch (_) { res.status(502).json({ error: 'Resposta da IA veio em formato inesperado.' }); return }
+    const r = await ai.ask({ prompt: PROMPT, image, json: true, maxTokens: 2500 });
+    const out = r.data || {};
     res.status(200).json({ itens: Array.isArray(out.itens) ? out.itens.slice(0, 15) : [], observacao: String(out.observacao || '').slice(0, 300), provedor: r.provider, modelo: r.model });
   } catch (e) {
     res.status(e.code === 'NO_PROVIDER' ? 503 : 502).json({ error: String(e.message || e) });
