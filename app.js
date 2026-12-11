@@ -426,6 +426,7 @@ function renderHome() {
   $('hist').innerHTML = W.length ? W.slice(0, 40).map(w => {
     const by = {};
     for (const x of w.sets) { const b = by[x.ex] = by[x.ex] || { n: 0, reps: 0, kg: 0 }; b.n++; b.reps += +x.reps || 0; b.kg = Math.max(b.kg, +x.kg || 0) }
+    if (w.wod) return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''} · WOD</span></div><div class="set-line"><span>${esc(w.name || 'WOD')}</span><span>${esc(w.wod.score || '')}</span></div></div>`;
     return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''}${w.source === 'vídeo' ? ' · vídeo' : w.source === 'manual' ? ' · manual' : w.source === 'ao vivo' ? ' · câmera' : ''}</span></div>${Object.entries(by).map(([k, v]) => `<div class="set-line"><span>${esc(exNm(k))}</span><span>${v.n} ${v.n > 1 ? 'séries' : 'série'} · ${v.reps} reps · até ${fmtKg(v.kg)} kg</span></div>`).join('')}</div>`;
   }).join('') : '<p class="mut">Nenhum treino salvo ainda.</p>';
 }
@@ -529,10 +530,15 @@ function showReview(sets, { title, video, timeOf, meta = {} }) {
   };
   render();
   $('vstat').textContent = sets.length ? `${sets.length} ${sets.length > 1 ? 'séries' : 'série'}. Confira o exercício e coloque a carga de cada uma.` : 'Nenhuma série encontrada. O corpo inteiro precisa aparecer e cada série começa com você parado na posição inicial.';
-  const sv = $('saveAll'); sv.hidden = !sets.length; sv.textContent = 'Salvar treino'; sv.disabled = false;
+  const sv = $('saveAll'); sv.hidden = !sets.length; sv.disabled = false;
+  const toDraft = !video && window.camTarget && window.camTarget();
+  sv.textContent = toDraft ? 'Adicionar ao treino em andamento' : 'Salvar treino';
   sv.onclick = () => {
+    const keep = sets.filter(x => !x.skip);
+    if (toDraft && window.onCameraSets && window.onCameraSets(keep, meta)) { sv.textContent = 'Séries adicionadas ✓'; sv.disabled = true; store.del('rt_session'); return }
     saveWorkout(sets, meta);
     store.del('rt_session'); sv.textContent = 'Treino salvo ✓'; sv.disabled = true; renderHome();
+    if (window.onWorkoutSaved) try { window.onWorkoutSaved(me.workouts[0]) } catch (_) {}
   };
 }
 $('closeVid').addEventListener('click', () => { vRun++; $('vidv').hidden = true; $('home').hidden = false; renderHome() });

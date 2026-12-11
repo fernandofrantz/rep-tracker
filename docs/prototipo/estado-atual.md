@@ -10,6 +10,7 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 | `app.js` | Câmera, motor de detecção, revisão de séries, banco local e perfis (ver mapa abaixo). Expõe `window.RT` |
 | `shell.js` | App em abas: Hoje, Treino (manual + programas), Nutrição, Evolução, Perfil; coach (Alunos, Treinos); links de compartilhamento; foto do prato |
 | `foods.js` | Tabela TACO compacta (597 alimentos, por 100 g) |
+| `sw.js` | Service worker: cache do app e do modelo para funcionar offline (só em HTTPS) |
 | `api/food-photo.js` | Função serverless da Vercel: foto → alimentos estimados (precisa de `ANTHROPIC_API_KEY`) |
 | `loader.js` + `models.js` | Modelo MediaPipe Pose embutido em base64 e servido da memória (era necessário no visualizador do Claude; na Vercel daria para carregar direto) |
 | `pose*.js/.wasm` | MediaPipe Pose (versão "legacy" `@mediapipe/pose`, 1 pessoa por vez) |
@@ -32,6 +33,9 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 - `#r=<base64>`: resumo do aluno (30 treinos, peso, nutrição de 14 dias, metas). O coach abre e o painel do aluno é atualizado.
 
 ## Dados
+
+Fotos de progresso ficam no IndexedDB (`rt_fotos`), fora do JSON, porque o localStorage não aguenta imagens. O treino em andamento fica em `localStorage['rt_wk_draft']`.
+
 
 `localStorage['rt_db']` = `{ version, lastUser, users: { id: { name, kg, workouts: [Session] } } }`. Detalhes no `README.md` da raiz.
 

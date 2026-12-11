@@ -11,6 +11,7 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 | Identificar o exercício automaticamente | 🟡 | agachamento ok nos testes; leg press × supino corrigido em simulação (falta validar na academia) |
 | Contar repetições, válidas × parciais | 🟡 | ver resultados em `../prototipo/estado-atual.md` |
 | Separar séries e medir descanso | ✅ | 15 s sem repetição fecha a série |
+| Câmera dentro do treino | ✅ | botão Câmera no exercício; as séries contadas entram no treino em andamento |
 | Trajetória e velocidade por repetição | 🟡 | estimativas; o ponto rastreado é o corpo, não a barra |
 | Agachamento com salto separado | ✅ | séries emendadas |
 | Ler a carga (anilhas) pela imagem | ⬜ | difícil; hoje a carga é digitada |
@@ -21,7 +22,8 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 
 | Item | Status |
 |---|---|
-| CrossFit (WOD, rodadas, movimentos) | ⬜ — ver `modalidades.md` |
+| CrossFit: cronômetro de WOD (For Time, AMRAP, EMOM, Tabata), rodadas, bipes e placar | ✅ registro manual |
+| CrossFit: detecção dos movimentos pela câmera | ⬜ — ver `modalidades.md` |
 | Calistenia (isometrias, progressões) | ⬜ — ver `modalidades.md` |
 
 ## B. Nutrição por foto (feature de vitrine)
@@ -41,7 +43,10 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 | Programas de treino (vários dias) | ✅ criados pela pessoa ou recebidos do coach |
 | Frequência na academia (dias treinados, sequência) | ✅ semana, sequência de dias, mapa de 12 semanas |
 | Peso | ✅ registro e gráfico com meta |
-| Medidas, fotos de progresso | ⬜ |
+| Medidas corporais | ✅ cintura, quadril, peito, braço, coxa, % gordura, com variação desde a primeira |
+| Fotos de progresso | ✅ galeria no aparelho (IndexedDB), comparação com a primeira foto |
+| Recordes pessoais | ✅ carga máxima e 1RM estimado (Epley); aviso "Novo recorde!" ao salvar |
+| Funcionar offline | ✅ service worker (`sw.js`) guarda o app e o modelo de pose |
 | Gráficos de evolução por exercício | ✅ carga máxima por treino |
 | Água | ✅ |
 | Sono, passos, humor | ⬜ |
