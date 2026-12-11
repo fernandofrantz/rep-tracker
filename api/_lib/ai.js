@@ -15,6 +15,8 @@
 //   compat      AI_BASE_URL + AI_API_KEY (+ AI_COMPAT_MODEL): qualquer API compatível com a da OpenAI (Groq, Together, servidor próprio…)
 
 const env = k => (process.env[k] || '').trim();
+// aceita também nomes parecidos para a chave (ex.: DEEPSEEK_API ou DEEPSEEK_KEY no lugar de DEEPSEEK_API_KEY)
+const keyOf = n => env(n + '_API_KEY') || env(n + '_API') || env(n + '_KEY');
 
 // formato OpenAI (chat completions) — usado por DeepSeek, OpenAI, OpenRouter e compatíveis
 async function openaiStyle({ url, key, model, prompt, image, maxTokens, extraHeaders = {} }) {
@@ -32,11 +34,11 @@ async function openaiStyle({ url, key, model, prompt, image, maxTokens, extraHea
 
 const PROVIDERS = {
   deepseek: {
-    key: () => env('DEEPSEEK_API_KEY'), model: () => env('DEEPSEEK_MODEL') || 'deepseek-flash', vision: true,
+    key: () => keyOf('DEEPSEEK'), model: () => env('DEEPSEEK_MODEL') || 'deepseek-flash', vision: true,
     call: (o) => openaiStyle({ ...o, url: 'https://api.deepseek.com/chat/completions' })
   },
   anthropic: {
-    key: () => env('ANTHROPIC_API_KEY'), model: () => env('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', vision: true,
+    key: () => keyOf('ANTHROPIC'), model: () => env('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', vision: true,
     async call({ key, model, prompt, image, maxTokens }) {
       const content = [];
       if (image) content.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.b64 } });
@@ -52,11 +54,11 @@ const PROVIDERS = {
     }
   },
   openai: {
-    key: () => env('OPENAI_API_KEY'), model: () => env('OPENAI_MODEL'), vision: true,
+    key: () => keyOf('OPENAI'), model: () => env('OPENAI_MODEL'), vision: true,
     call: (o) => openaiStyle({ ...o, url: 'https://api.openai.com/v1/chat/completions' })
   },
   gemini: {
-    key: () => env('GEMINI_API_KEY'), model: () => env('GEMINI_MODEL'), vision: true,
+    key: () => keyOf('GEMINI'), model: () => env('GEMINI_MODEL'), vision: true,
     async call({ key, model, prompt, image, maxTokens }) {
       const parts = [{ text: prompt }];
       if (image) parts.push({ inline_data: { mime_type: image.mediaType, data: image.b64 } });
@@ -70,7 +72,7 @@ const PROVIDERS = {
     }
   },
   openrouter: {
-    key: () => env('OPENROUTER_API_KEY'), model: () => env('OPENROUTER_MODEL') || 'deepseek/deepseek-v4.1-flash', vision: true,
+    key: () => keyOf('OPENROUTER'), model: () => env('OPENROUTER_MODEL') || 'deepseek/deepseek-v4.1-flash', vision: true,
     call: (o) => openaiStyle({ ...o, url: 'https://openrouter.ai/api/v1/chat/completions', extraHeaders: { 'X-Title': 'Rep Tracker' } })
   },
   compat: {

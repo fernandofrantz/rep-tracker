@@ -20,6 +20,8 @@ Ponto único do servidor para falar com modelos de IA. Para **trocar o provedor*
 | `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` · `deepseek/deepseek-v4.1-flash` |
 | `compat` | `AI_BASE_URL` + `AI_API_KEY` | `AI_COMPAT_MODEL` — qualquer API no formato da OpenAI (Groq, Together, servidor próprio…) |
 
+O nome da chave também pode terminar em `_API` ou `_KEY` (ex.: `DEEPSEEK_API`), além de `_API_KEY`. Na Vercel deste projeto a chave está como `DEEPSEEK_API`.
+
 Os nomes de modelo mudam com o tempo: confira o atual na documentação de cada provedor.
 
 ## Uso no código
