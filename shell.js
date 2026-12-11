@@ -26,6 +26,29 @@ function toast(t, ms = 2400) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), ms);
 }
 
+/* ---------- ícones ---------- */
+const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const IC = {
+  play: '<path d="M7 5l11 7-11 7z"/>', cam: '<path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>', plan: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>', drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>'
+};
+
+/* ---------- tema claro / escuro ---------- */
+const themePref = () => { try { return localStorage.getItem('rt_theme') || 'auto' } catch (_) { return 'auto' } };
+function applyTheme() {
+  const p = themePref(), d = p === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : p;
+  document.documentElement.dataset.theme = d;
+  const m = document.getElementById('themeColor'); if (m) m.content = d === 'light' ? '#f3f4ef' : '#0f1110';
+  document.querySelectorAll('#themeSeg [data-th]').forEach(b => b.classList.toggle('on', b.dataset.th === p));
+}
+function setTheme(p) { try { localStorage.setItem('rt_theme', p) } catch (_) {} applyTheme(); render() }
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (themePref() === 'auto') applyTheme() });
+document.querySelectorAll('#themeSeg [data-th]').forEach(b => b.onclick = () => setTheme(b.dataset.th));
+applyTheme();
+
 /* ---------- biblioteca de exercícios ---------- */
 // tipo: carga (kg + reps), peso (peso do corpo: reps, carga extra opcional), tempo (segundos), cardio (minutos)
 const L = [
@@ -46,6 +69,37 @@ const LIB = {};
 for (const [id, name, group, type = 'carga'] of L) LIB[id] = { id, name, group, type, cam: !!RT.EX[id] };
 window.LIB = LIB;
 const GROUPS = [...new Set(L.map(x => x[2]))];
+
+/* músculos trabalhados por exercício (1 = principal, .5 = auxiliar) */
+const MUSCLES = [['peito', 'Peito'], ['costas', 'Costas'], ['ombros', 'Ombros'], ['biceps', 'Bíceps'], ['triceps', 'Tríceps'], ['abdomen', 'Abdômen'], ['quadriceps', 'Quadríceps'], ['posteriores', 'Posteriores'], ['gluteos', 'Glúteos'], ['panturrilhas', 'Panturrilhas']];
+const MUS = {
+  squat: { quadriceps: 1, gluteos: 1, posteriores: .5 }, jump: { quadriceps: 1, gluteos: 1, panturrilhas: .5 }, legpress: { quadriceps: 1, gluteos: .5 }, hack: { quadriceps: 1, gluteos: .5 },
+  extensora: { quadriceps: 1 }, flexora: { posteriores: 1 }, stiff: { posteriores: 1, gluteos: .5, costas: .5 }, afundo: { quadriceps: 1, gluteos: 1 }, bulgaro: { quadriceps: 1, gluteos: 1 },
+  panturrilha: { panturrilhas: 1 }, pelvica: { gluteos: 1, posteriores: .5 }, abdutora: { gluteos: 1 },
+  bench: { peito: 1, triceps: .5, ombros: .5 }, 'supino-incl': { peito: 1, ombros: .5, triceps: .5 }, 'supino-halter': { peito: 1, triceps: .5, ombros: .5 }, crucifixo: { peito: 1 }, crossover: { peito: 1 }, flexao: { peito: 1, triceps: .5, ombros: .5 },
+  puxada: { costas: 1, biceps: .5 }, 'remada-curvada': { costas: 1, biceps: .5 }, 'remada-baixa': { costas: 1, biceps: .5 }, serrote: { costas: 1, biceps: .5 }, 'barra-fixa': { costas: 1, biceps: .5 }, terra: { costas: 1, posteriores: 1, gluteos: 1 },
+  desenvolvimento: { ombros: 1, triceps: .5 }, 'elev-lateral': { ombros: 1 }, 'elev-frontal': { ombros: 1 }, 'face-pull': { ombros: 1, costas: .5 },
+  curl: { biceps: 1 }, 'rosca-alt': { biceps: 1 }, 'rosca-martelo': { biceps: 1 }, 'rosca-scott': { biceps: 1 },
+  'triceps-pulley': { triceps: 1 }, 'triceps-testa': { triceps: 1 }, 'triceps-frances': { triceps: 1 }, paralelas: { triceps: 1, peito: .5 },
+  prancha: { abdomen: 1 }, abdominal: { abdomen: 1 }, 'elev-pernas': { abdomen: 1 }
+};
+// séries por músculo num período (séries auxiliares contam meia)
+function muscleSets(u, days) {
+  const since = dayKey(addDays(new Date(), -(days - 1))), out = {};
+  for (const w of u.workouts) { const d = wDay(w); if (!d || d < since) continue; for (const st of w.sets || []) for (const [m, f] of Object.entries(MUS[st.ex] || {})) out[m] = (out[m] || 0) + f }
+  return out;
+}
+// silhueta própria, de frente e de costas; cada região é um músculo
+function bodyMap(ms, max) {
+  const op = m => ms[m] ? (.25 + .75 * Math.min(1, ms[m] / max)).toFixed(2) : 0;
+  const R = (m, x, y, w, h, r = 8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" class="${m ? 'mu' : 'nb'}"${m && ms[m] ? ` style="fill:var(--acc);fill-opacity:${op(m)}"` : ''}><title>${m ? (MUSCLES.find(x => x[0] === m) || [0, m])[1] : ''}</title></rect>`;
+  const C = (m, cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" class="mu"${ms[m] ? ` style="fill:var(--acc);fill-opacity:${op(m)}"` : ''}/>`;
+  const base = (ox) => `<g transform="translate(${ox} 0)"><circle cx="60" cy="20" r="12" class="nb"/><rect x="54" y="31" width="12" height="9" rx="3" class="nb"/>${R('', 19, 94, 10, 32, 5)}${R('', 91, 94, 10, 32, 5)}`;
+  const front = base(0) + C('ombros', 34, 51, 10) + C('ombros', 86, 51, 10) + R('peito', 40, 44, 19, 24) + R('peito', 61, 44, 19, 24) + R('abdomen', 45, 70, 30, 42) + R('biceps', 22, 61, 11, 31, 6) + R('biceps', 87, 61, 11, 31, 6) + R('quadriceps', 40, 116, 18, 58, 9) + R('quadriceps', 62, 116, 18, 58, 9) + R('', 42, 178, 14, 46, 7) + R('', 64, 178, 14, 46, 7) + '</g>';
+  const back = base(130) + C('ombros', 34, 51, 10) + C('ombros', 86, 51, 10) + R('costas', 40, 44, 40, 56, 10) + R('triceps', 22, 61, 11, 31, 6) + R('triceps', 87, 61, 11, 31, 6) + R('gluteos', 41, 102, 18, 24, 9) + R('gluteos', 61, 102, 18, 24, 9) + R('posteriores', 40, 128, 18, 48, 9) + R('posteriores', 62, 128, 18, 48, 9) + R('panturrilhas', 42, 180, 14, 42, 7) + R('panturrilhas', 64, 180, 14, 42, 7) + '</g>';
+  return `<svg viewBox="0 0 250 232" class="bodymap" role="img" aria-label="Músculos treinados"><style>.bodymap .nb{fill:var(--line);stroke:none}.bodymap .mu{fill:var(--panel2);stroke:var(--faint);stroke-width:.8}</style>${front}${back}
+    <text x="60" y="231" text-anchor="middle" style="fill:var(--mut);font-size:9px;font-weight:600">FRENTE</text><text x="190" y="231" text-anchor="middle" style="fill:var(--mut);font-size:9px;font-weight:600">COSTAS</text></svg>`;
+}
 const exName = id => (LIB[id] && LIB[id].name) || (RT.EX[id] && RT.EX[id].name) || String(id);
 
 /* ---------- utilidades de treino ---------- */
@@ -78,10 +132,10 @@ function lineChart(pts, { goal = null, unit = '' } = {}) {
   const X = x => (x - x0) / ((x1 - x0) || 1) * 600, Y = y => 160 - (y - (y0 - pd)) / ((y1 + pd) - (y0 - pd)) * 160;
   const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join('');
   return `<div class="chart"><svg viewBox="0 0 600 160" preserveAspectRatio="none">
-    ${goal != null ? `<line x1="0" x2="600" y1="${Y(goal)}" y2="${Y(goal)}" stroke="#ff8a3d" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>` : ''}
-    <path d="${d}" fill="none" stroke="#c6f432" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
-    ${pts.map(p => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="3" fill="#c6f432" vector-effect="non-scaling-stroke"/>`).join('')}</svg></div>
-    <div class="row sp mut small"><span>mín. ${num(Math.min(...pts.map(p => p.y)), 1)}${unit}</span>${goal != null ? `<span style="color:var(--warn)">meta ${num(goal, 1)}${unit}</span>` : ''}<span>máx. ${num(Math.max(...pts.map(p => p.y)), 1)}${unit}</span></div>`;
+    ${goal != null ? `<line x1="0" x2="600" y1="${Y(goal)}" y2="${Y(goal)}" style="stroke:var(--warn)" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>` : ''}
+    <path d="${d} L600 160 L0 160 Z" style="fill:var(--acc-soft)" stroke="none"/>
+    <path d="${d}" fill="none" style="stroke:var(--chart)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div>
+    <div class="row sp mut small" style="margin-top:6px"><span>mín. ${num(Math.min(...pts.map(p => p.y)), 1)}${unit}</span>${goal != null ? `<span style="color:var(--warn)">meta ${num(goal, 1)}${unit}</span>` : ''}<span>máx. ${num(Math.max(...pts.map(p => p.y)), 1)}${unit}</span></div>`;
 }
 
 /* ---------- folhas (bottom sheet e tela cheia) ---------- */
@@ -101,7 +155,7 @@ const baseUrl = () => location.origin + location.pathname;
 async function shareLink(url, title, text) {
   try { if (navigator.share) { await navigator.share({ title, text, url }); return } } catch (e) { if (e && e.name === 'AbortError') return }
   try { await navigator.clipboard.writeText(url); toast('Link copiado. Cole no WhatsApp.'); return } catch (_) {}
-  const i = sheet(`<h2 style="font-size:24px">Copie o link</h2><textarea class="inp" readonly>${esc(url)}</textarea><button class="btn pri full" id="shOk">Fechar</button>`);
+  const i = sheet(`<h2>Copie o link</h2><textarea class="inp" readonly>${esc(url)}</textarea><button class="btn pri full" id="shOk">Fechar</button>`);
   i.querySelector('textarea').select(); i.querySelector('#shOk').onclick = closeSheet;
 }
 function programLink(p) { return baseUrl() + '#p=' + enc({ v: 1, from: me().name, prog: { name: p.name, notes: p.notes || '', days: p.days } }) }
@@ -127,7 +181,7 @@ function handleHash() {
   const u = ensure(me());
   if (h[1] === 'p') {
     const p = data.prog; if (!p || !Array.isArray(p.days)) { toast('Link de treino inválido.'); return }
-    const i = sheet(`<h2 style="font-size:26px">Treino recebido</h2>
+    const i = sheet(`<h2>Treino recebido</h2>
       <p style="margin:0"><b>${esc(p.name)}</b>${data.from ? ' · de ' + esc(data.from) : ''}</p>
       <div class="list">${p.days.map(d => `<div class="item"><span><b>${esc(d.name)}</b><small>${d.items.map(x => esc(exName(x.ex))).join(', ')}</small></span></div>`).join('')}</div>
       <button class="btn pri full" id="acc">Adicionar aos meus treinos</button><button class="btn ghost full" id="rej">Agora não</button>`);
@@ -203,35 +257,39 @@ function renderHoje() {
   const t = mealTotals(u.meals[k]), g = u.goals, water = (u.meals[k] && u.meals[k].water) || 0;
   const bw = u.body.filter(b => b.kg).slice(-1)[0] || null;
   const ap = activeProgram(), draft = loadDraft();
-  const hi = new Date().getHours(), greet = hi < 12 ? 'Bom dia' : hi < 18 ? 'Boa tarde' : 'Boa noite';
-  let trainCard;
-  if (draft) trainCard = `<div class="row sp"><span><b>Treino em andamento</b><small class="mut" style="display:block">${esc(draft.name)} · ${draft.items.length} exercícios</small></span><button class="btn pri" data-a="resume">Continuar</button></div>`;
-  else if (ap && ap.days.length) { const di = nextDay(ap), d = ap.days[di]; trainCard = `<div class="row sp"><span><b>${esc(d.name)}</b><small class="mut" style="display:block">${esc(ap.name)}${ap.from ? ' · de ' + esc(ap.from) : ''} · ${d.items.length} exercícios</small></span><button class="btn pri" data-a="prog" data-d="${di}">Começar</button></div>` }
-  else trainCard = `<p class="mut" style="margin:0">Sem treino programado. Comece um treino livre ou use a câmera.</p>`;
+  const hi = new Date().getHours(), greet = hi < 5 ? 'Boa noite' : hi < 12 ? 'Bom dia' : hi < 18 ? 'Boa tarde' : 'Boa noite';
+  const dark = document.documentElement.dataset.theme !== 'light';
+  let train;
+  if (draft) train = `<div><b style="font-size:17px">${esc(draft.name)}</b><span class="sub">Treino em andamento · ${draft.items.length} exercícios</span></div><button class="btn pri full" data-a="resume">${svg(IC.play)} Continuar treino</button>`;
+  else if (ap && ap.days.length) { const di = nextDay(ap), d = ap.days[di]; train = `<div><b style="font-size:17px">${esc(d.name)}</b><span class="sub">${esc(ap.name)}${ap.from ? ' · de ' + esc(ap.from) : ''} · ${d.items.length} exercícios</span></div><div class="mut small">${d.items.slice(0, 4).map(x => esc(exName(x.ex))).join(' · ')}${d.items.length > 4 ? '…' : ''}</div><button class="btn pri full" data-a="prog" data-d="${di}">${svg(IC.play)} Começar ${esc(d.name)}</button>` }
+  else train = `<div><b style="font-size:17px">Sem treino programado</b><span class="sub">Comece um treino livre, use a câmera ou crie um programa na aba Treino.</span></div>`;
   $('v-hoje').innerHTML = `
-    <div class="vh"><h1>${greet}, ${esc(u.name.split(' ')[0])}</h1><span class="mut small">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
+    <div class="vh"><div><span class="eyebrow cap">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>${greet}, ${esc(u.name.split(' ')[0])}</h1></div>
+      <button class="icon-btn" data-a="theme" aria-label="${dark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}">${svg(dark ? IC.sun : IC.moon)}</button></div>
     <div class="kpis">
-      <div class="kpi"><div class="num" style="color:var(--acc)">${streak(u)}</div><div class="mut">dias seguidos</div></div>
-      <div class="kpi"><div class="num">${nWeek}</div><div class="mut">treinos na semana</div></div>
-      <div class="kpi"><div class="num">${bw ? num(bw.kg, 1) : '—'}</div><div class="mut">peso (kg)</div></div>
+      <div class="kpi hi"><span class="num">${streak(u)}</span><span class="lab">dias seguidos</span></div>
+      <div class="kpi"><span class="num">${nWeek}</span><span class="lab">treinos na semana</span></div>
+      <div class="kpi"><span class="num">${bw ? num(bw.kg, 1) : '—'}</span><span class="lab">peso (kg)</span></div>
     </div>
-    <div class="week" style="margin-top:12px">${wk.map(d => `<div class="${days.has(dayKey(d)) ? 'done' : ''} ${dayKey(d) === k ? 'today' : ''}">${'DSTQQSS'[d.getDay()]}<b>${d.getDate()}</b></div>`).join('')}</div>
-    <section class="sec"><h2>Treino de hoje</h2><div class="card stack">${trainCard}
-      <div class="row" style="flex-wrap:nowrap"><button class="btn" style="flex:1" data-a="free">Treino livre</button><button class="btn" style="flex:1" data-a="cam">Câmera</button></div></div></section>
-    <section class="sec"><h2>Alimentação</h2><div class="card stack">
-      <div class="row sp"><span><span class="num" style="font-size:34px">${Math.round(t.kcal)}</span> <span class="mut">/ ${g.kcal} kcal</span></span><span class="mut small">${Math.max(0, Math.round(g.kcal - t.kcal))} restantes</span></div>
+    <div class="week" style="margin-top:10px">${wk.map(d => `<div class="${days.has(dayKey(d)) ? 'done' : ''} ${dayKey(d) === k ? 'today' : ''}">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]}<b>${d.getDate()}</b></div>`).join('')}</div>
+    <section class="sec"><div class="sec-h"><h2>Treino de hoje</h2></div><div class="card stack">${train}
+      <div class="row nowrap"><button class="btn sm grow" data-a="free">Treino livre</button><button class="btn sm grow" data-a="cam">${svg(IC.cam)} Câmera</button></div></div></section>
+    <section class="sec"><div class="sec-h"><h2>Alimentação</h2><button class="btn sm ghost" data-a="nutri">Ver tudo</button></div><div class="card stack">
+      <div class="row sp nowrap"><span><span class="num big-n">${Math.round(t.kcal)}</span> <span class="mut">/ ${g.kcal} kcal</span></span><span class="pill-tag">${Math.max(0, Math.round(g.kcal - t.kcal))} restantes</span></div>
       <div class="bar2"><i style="width:${Math.min(100, t.kcal / g.kcal * 100)}%"></i></div>
       ${macroRows(t, g)}
-      <div class="row" style="flex-wrap:nowrap"><button class="btn pri" style="flex:1" data-a="photo">Foto do prato</button><button class="btn" style="flex:1" data-a="food">Adicionar alimento</button></div>
+      <div class="row nowrap"><button class="btn sm grow" data-a="photo">${svg(IC.photo)} Foto do prato</button><button class="btn sm grow" data-a="food">${svg(IC.plus)} Alimento</button></div>
     </div></section>
-    <section class="sec"><h2>Água</h2><div class="card row sp"><span><span class="num" style="font-size:30px">${(water / 1000).toFixed(2).replace('.', ',')}</span> <span class="mut">/ ${(g.water / 1000).toFixed(1).replace('.', ',')} L</span></span>
-      <span class="row"><button class="btn" data-a="w-">−</button><button class="btn pri" data-a="w+">+ 250 ml</button></span></div></section>
-    ${u.coach ? `<section class="sec"><div class="card row sp"><span><b>Coach: ${esc(u.coach)}</b><small class="mut" style="display:block">Mande seu progresso para ele acompanhar</small></span><button class="btn" data-a="report">Enviar</button></div></section>` : ''}`;
+    <section class="sec"><div class="card row sp nowrap"><span class="row nowrap"><span class="icon-btn" style="color:var(--prot)">${svg(IC.drop)}</span><span><b>Água</b><span class="sub">${(water / 1000).toFixed(2).replace('.', ',')} de ${(g.water / 1000).toFixed(1).replace('.', ',')} L</span></span></span>
+      <span class="row nowrap"><button class="btn sm" data-a="w-" aria-label="Menos 250 ml">−</button><button class="btn sm pri" data-a="w+">+ 250 ml</button></span></div></section>
+    ${u.coach ? `<section class="sec"><div class="card row sp nowrap"><span><b>Coach: ${esc(u.coach)}</b><span class="sub">Mande seu progresso para ele acompanhar</span></span><button class="btn sm" data-a="report">${svg(IC.send)} Enviar</button></div></section>` : ''}`;
   const on = (a, f) => $('v-hoje').querySelectorAll(`[data-a="${a}"]`).forEach(b => b.onclick = f);
+  on('theme', () => setTheme(dark ? 'light' : 'dark'));
   on('resume', () => openWorkout(loadDraft()));
   on('prog', e => startProgramDay(ap, +e.currentTarget.dataset.d));
   on('free', () => openWorkout(newWorkout('Treino livre')));
   on('cam', () => RT.startCamera('auto'));
+  on('nutri', () => go('nutri'));
   on('photo', () => pickPhoto(defaultMeal()));
   on('food', () => foodSearch(defaultMeal(), dayKey()));
   on('w+', () => addWater(250)); on('w-', () => addWater(-250));
@@ -243,13 +301,20 @@ function renderTreino() {
   const u = me(), draft = loadDraft();
   const progs = u.programs;
   $('treinoTop').innerHTML = `
-    ${draft ? `<div class="card row sp"><span><b>Treino em andamento</b><small class="mut" style="display:block">${esc(draft.name)}</small></span><button class="btn pri" id="tResume">Continuar</button></div>` : ''}
-    <div class="row" style="flex-wrap:nowrap"><button class="btn pri" style="flex:1" id="tFree">Treino livre</button><button class="btn" style="flex:1" id="tNew">Novo programa</button></div>
-    <button class="btn full" id="tWod">WOD / cronômetro (CrossFit)</button>
-    ${progs.length ? `<div class="stack">${progs.map(p => programCard(p, true)).join('')}</div>` : ''}`;
+    ${draft ? `<div class="card row sp nowrap" style="border-color:var(--acc-text)"><span><b>${esc(draft.name)}</b><span class="sub">Treino em andamento</span></span><button class="btn sm pri" id="tResume">Continuar</button></div>` : ''}
+    <div class="qa">
+      <button class="pri" id="tFree">${svg(IC.play)}<span>Treino livre<small>Registre séries e cargas</small></span></button>
+      <button id="tCam">${svg(IC.cam)}<span>Câmera<small>Conta as repetições sozinha</small></span></button>
+      <button id="tWod">${svg(IC.timer)}<span>WOD<small>For Time, AMRAP, EMOM, Tabata</small></span></button>
+      <button id="tVid">${svg(IC.video)}<span>Analisar vídeo<small>Um treino que você gravou</small></span></button>
+    </div>
+    <section class="sec" style="margin-top:22px"><div class="sec-h"><h2>Programas</h2><button class="btn sm ghost" id="tNew">${svg(IC.plus)} Novo</button></div>
+      ${progs.length ? `<div class="stack">${progs.map(p => programCard(p, true)).join('')}</div>` : '<div class="empty-state">Monte um programa com vários dias (Treino A, B, C…) ou receba um do seu coach.</div>'}</section>`;
   bindProgramCards($('treinoTop'));
   if (draft) $('tResume').onclick = () => openWorkout(loadDraft());
   $('tFree').onclick = () => openWorkout(newWorkout('Treino livre'));
+  $('tCam').onclick = () => RT.startCamera('auto');
+  $('tVid').onclick = () => $('file').click();
   $('tNew').onclick = () => editProgram(null);
   $('tWod').onclick = wodSetup;
 }
@@ -316,7 +381,7 @@ async function wodRun(W) {
   }, 200);
 }
 function wodSave(W, secs, rounds) {
-  const i = sheet(`<h2 style="font-size:26px">Resultado do WOD</h2>
+  const i = sheet(`<h2>Resultado do WOD</h2>
     <div class="num" style="font-size:44px;color:var(--acc)">${W.format === 'fortime' ? mmss(secs) : W.format === 'amrap' ? rounds + ' rodadas' : rounds + ' rodadas'}</div>
     ${W.format === 'amrap' ? '<label class="row sp"><span>Repetições extras na última rodada</span><input class="inp" id="wsExtra" inputmode="numeric" value="0" style="width:90px;text-align:center"></label>' : ''}
     ${W.format === 'fortime' ? '<label class="row" style="gap:8px"><input type="checkbox" id="wsCap" style="width:20px;height:20px;accent-color:var(--acc)"> Não terminou no tempo limite</label>' : ''}
@@ -335,9 +400,9 @@ function wodSave(W, secs, rounds) {
 }
 function programCard(p, canStart) {
   return `<div class="card stack" data-pid="${esc(p.id)}">
-    <div class="row sp"><span><b>${esc(p.name)}</b>${p.active ? ' <span class="mut small">· ativo</span>' : ''}<small class="mut" style="display:block">${p.from ? 'de ' + esc(p.from) + ' · ' : ''}${p.days.length} ${p.days.length === 1 ? 'dia' : 'dias'}</small></span>
-      <span class="row"><button class="btn ghost" data-pa="edit" style="min-height:40px">Editar</button>${me().role === 'coach' ? '<button class="btn" data-pa="send" style="min-height:40px">Enviar</button>' : ''}</span></div>
-    ${canStart ? `<div class="seg">${p.days.map((d, i) => `<button data-pa="start" data-d="${i}">${esc(d.name)}</button>`).join('')}</div>` : `<div class="mut small">${p.days.map(d => esc(d.name) + ': ' + d.items.length + ' exercícios').join(' · ')}</div>`}
+    <div class="row sp nowrap"><span><b>${esc(p.name)}</b>${p.active ? ' <span class="pill-tag">ativo</span>' : ''}<span class="sub">${p.from ? 'de ' + esc(p.from) + ' · ' : ''}${p.days.length} ${p.days.length === 1 ? 'dia' : 'dias'}</span></span>
+      <span class="row nowrap"><button class="btn sm ghost" data-pa="edit">Editar</button>${me().role === 'coach' ? `<button class="btn sm pri" data-pa="send">${svg(IC.send)} Enviar</button>` : ''}</span></div>
+    ${canStart ? `<div class="seg">${p.days.map((d, i) => `<button data-pa="start" data-d="${i}">${svg(IC.play).replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px;margin-right:4px"')}${esc(d.name)}</button>`).join('')}</div>` : `<div class="mut small">${p.days.map(d => esc(d.name) + ': ' + d.items.length + ' exercícios').join(' · ')}</div>`}
   </div>`;
 }
 function bindProgramCards(root) {
@@ -394,11 +459,11 @@ function openWorkout(w) {
 const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60) };
 function drawWorkout() {
   const el = full('wkSheet', `
-    <div class="row sp" style="margin-bottom:6px"><button class="btn ghost" id="wkMin" style="min-height:40px">‹ Minimizar</button><span class="num" id="wkClock" style="font-size:26px;color:var(--acc)">${mmss((Date.now() - wk.start) / 1000)}</span></div>
-    <input class="inp" id="wkName" value="${esc(wk.name)}" aria-label="Nome do treino" style="font-size:22px;font-weight:700;margin-bottom:6px">
-    ${wk.program ? `<p class="mut small" style="margin:0 0 12px">${esc(wk.program.name)}</p>` : ''}
+    <div class="topbar"><button class="btn sm ghost" id="wkMin">${svg(IC.back)} Minimizar</button><span></span><span class="num" id="wkClock" style="font-size:28px;color:var(--acc-text)">${mmss((Date.now() - wk.start) / 1000)}</span></div>
+    <input class="inp" id="wkName" value="${esc(wk.name)}" aria-label="Nome do treino" style="font-size:20px;font-weight:700;background:transparent;border-color:transparent;padding:0;min-height:40px">
+    ${wk.program ? `<p class="mut small" style="margin:0 0 14px">${esc(wk.program.name)}</p>` : '<div style="height:10px"></div>'}
     <div class="stack" id="wkItems">${wk.items.map((it, i) => itemHtml(it, i)).join('') || '<div class="empty-state">Adicione o primeiro exercício.</div>'}</div>
-    <div class="dock"><div class="inner"><button class="btn" style="flex:1" id="wkAdd">+ Exercício</button><button class="btn pri" style="flex:1" id="wkDone">Concluir</button></div></div>`);
+    <div class="dock"><div class="inner"><button class="btn grow" id="wkAdd">${svg(IC.plus)} Exercício</button><button class="btn pri grow" id="wkDone">Concluir treino</button></div></div>`);
   $('wkName').oninput = e => { wk.name = e.target.value; saveDraft(wk) };
   $('wkMin').onclick = () => { closeFull('wkSheet'); render() };
   $('wkAdd').onclick = () => pickExercise(ex => { wk.items.push(itemFor(ex)); saveDraft(wk); drawWorkout(); setTimeout(() => { const c = el.querySelectorAll('.wk-item'); c[c.length - 1]?.scrollIntoView({ behavior: 'smooth' }) }, 50) });
@@ -424,15 +489,15 @@ function itemHtml(it, i) {
   const tg = it.target && (it.target.sets || it.target.reps) ? `Meta: ${it.target.sets || it.sets.length}× ${it.target.reps || '—'}${it.target.kg ? ' · ' + fmtKg(it.target.kg) + ' kg' : ''}${it.target.rest ? ' · descanso ' + it.target.rest + 's' : ''}` : '';
   const head = type === 'tempo' ? ['Seg.', ''] : type === 'cardio' ? ['Min.', ''] : [type === 'peso' ? 'Extra kg' : 'kg', 'Reps'];
   return `<div class="card stack wk-item" data-i="${i}">
-    <div class="row sp"><span><b>${esc(exName(it.ex))}</b><small class="mut" style="display:block">${lt ? 'Última vez: ' + esc(lt.text) : 'Primeira vez'}${tg ? ' · ' + esc(tg) : ''}</small></span>
-      <span class="row">${L0.cam ? '<button class="chip" data-w="cam" style="min-height:36px">Câmera</button>' : ''}<button class="chip" data-w="del" aria-label="Remover exercício" style="min-height:36px">✕</button></span></div>
-    <div class="setrow mut small"><span>Série</span><span style="text-align:center">${head[0]}</span><span style="text-align:center">${head[1]}</span><span></span></div>
-    ${it.sets.map((s, j) => `<div class="setrow ${s.done ? 'done' : ''}" data-s="${j}"><span class="mut">${j + 1}</span>
+    <div class="row sp nowrap" style="align-items:flex-start"><span><b style="font-size:16.5px">${esc(exName(it.ex))}</b><span class="sub">${lt ? 'Última vez: ' + esc(lt.text) : 'Primeira vez'}</span>${tg ? `<span class="sub">${esc(tg)}</span>` : ''}</span>
+      <span class="row nowrap">${L0.cam ? `<button class="icon-btn" data-w="cam" aria-label="Contar com a câmera">${svg(IC.cam)}</button>` : ''}<button class="icon-btn" data-w="del" aria-label="Remover exercício">${svg(IC.x)}</button></span></div>
+    <div class="setrow head"><span>Série</span><span>${head[0]}</span><span>${head[1]}</span><span></span></div>
+    ${it.sets.map((s, j) => `<div class="setrow ${s.done ? 'done' : ''}" data-s="${j}"><span class="idx">${j + 1}</span>
       ${type === 'tempo' ? `<input data-f="secs" inputmode="numeric" value="${esc(s.secs)}" aria-label="Segundos"><span></span>`
         : type === 'cardio' ? `<input data-f="secs" inputmode="numeric" value="${esc(s.secs)}" aria-label="Minutos"><span></span>`
         : `<input data-f="kg" inputmode="decimal" value="${esc(s.kg)}" aria-label="Carga em kg"><input data-f="reps" inputmode="numeric" value="${esc(s.reps)}" aria-label="Repetições">`}
       <button class="ck ${s.done ? 'on' : ''}" aria-label="Série feita">✓</button></div>`).join('')}
-    <button class="btn ghost" data-w="add" style="min-height:40px">+ Série</button>
+    <button class="btn sm ghost" data-w="add">${svg(IC.plus)} Série</button>
   </div>`;
 }
 function startRest(sec) {
@@ -441,7 +506,7 @@ function startRest(sec) {
   const tick = () => {
     const left = Math.ceil((restEnd - Date.now()) / 1000);
     if (left <= 0) { clearInterval(restT); bar.remove(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]) } catch (_) {} toast('Descanso acabou. Próxima série!'); return }
-    bar.innerHTML = `<span>Descanso ${mmss(left)}</span><span class="row"><button class="chip" id="r30" style="min-height:34px">+30s</button><button class="chip" id="rSkip" style="min-height:34px">Pular</button></span>`;
+    bar.innerHTML = `<span class="row nowrap" style="gap:12px"><span class="small" style="opacity:.75">Descanso</span><span class="num">${mmss(left)}</span></span><span class="row nowrap"><button class="chip" id="r30">+30 s</button><button class="chip" id="rSkip">Pular</button></span>`;
     bar.querySelector('#r30').onclick = () => { restEnd += 30000; tick() };
     bar.querySelector('#rSkip').onclick = () => { restEnd = 0; tick() };
   };
@@ -460,7 +525,7 @@ function finishWorkout() {
     }
   }
   if (!sets.length) {
-    const i = sheet(`<h2 style="font-size:24px">Nenhuma série marcada</h2><p class="mut" style="margin:0">Marque ✓ nas séries que você fez. Quer descartar este treino?</p>
+    const i = sheet(`<h2>Nenhuma série marcada</h2><p class="mut" style="margin:0">Marque ✓ nas séries que você fez. Quer descartar este treino?</p>
       <button class="btn full" id="dKeep">Continuar treinando</button><button class="btn ghost full" id="dDrop" style="color:var(--bad)">Descartar treino</button>`);
     i.querySelector('#dKeep').onclick = closeSheet;
     i.querySelector('#dDrop').onclick = () => { closeSheet(); dropDraft(); wk = null; clearInterval(clockT); closeFull('wkSheet'); render() };
@@ -473,21 +538,23 @@ function finishWorkout() {
   save(); dropDraft(); wk = null; clearInterval(clockT); closeFull('wkSheet');
   const vol = sets.reduce((a, s) => a + (s.kg || 0) * (s.reps || 0), 0);
   RT.renderHome();
-  const i = sheet(`<h2 style="font-size:28px">Treino salvo</h2>
-    <div class="kpis"><div class="kpi"><div class="num">${RT.fmtDur(w.duration)}</div><div class="mut">duração</div></div><div class="kpi"><div class="num">${sets.length}</div><div class="mut">séries</div></div><div class="kpi"><div class="num">${Math.round(vol).toLocaleString('pt-BR')}</div><div class="mut">kg de volume</div></div></div>
+  const i = sheet(`<h2>Treino salvo</h2>
+    <div class="kpis"><div class="kpi"><span class="num" style="font-size:26px">${RT.fmtDur(w.duration)}</span><span class="lab">duração</span></div><div class="kpi"><span class="num">${sets.length}</span><span class="lab">séries</span></div><div class="kpi"><span class="num" style="font-size:26px">${Math.round(vol).toLocaleString('pt-BR')}</span><span class="lab">kg de volume</span></div></div>
     ${prHtml(newRecords(before, w))}
-    ${u.coach ? '<button class="btn full" id="fRep">Enviar progresso ao coach</button>' : ''}
+    <button class="btn full" id="fPh">${svg(IC.photo)} Foto do treino (vai para o calendário)</button>
+    ${u.coach ? `<button class="btn full" id="fRep">${svg(IC.send)} Enviar progresso ao coach</button>` : ''}
     <button class="btn pri full" id="fOk">Fechar</button>`);
   i.querySelector('#fOk').onclick = closeSheet;
+  i.querySelector('#fPh').onclick = () => pickDayPhoto(wDay(w), () => { const b = i.querySelector('#fPh'); if (b) { b.textContent = 'Foto salva ✓'; b.disabled = true } }, w.id);
   const fr = i.querySelector('#fRep'); if (fr) fr.onclick = () => { closeSheet(); shareLink(reportLink(), 'Meu progresso', 'Meu progresso de treino') };
 }
 function pickExercise(cb) {
   let grp = null, q = '';
-  const i = sheet(`<h2 style="font-size:24px">Adicionar exercício</h2><input class="inp" id="exQ" placeholder="Buscar exercício" autocomplete="off">
+  const i = sheet(`<h2>Adicionar exercício</h2><input class="inp" id="exQ" placeholder="Buscar exercício" autocomplete="off">
     <div class="seg" id="exG"><button data-g="" class="on">Todos</button>${GROUPS.map(g => `<button data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div><div class="list" id="exL" style="max-height:48vh;overflow:auto"></div>`);
   const draw = () => {
     const list = Object.values(LIB).filter(e => (!grp || e.group === grp) && (!q || norm(e.name).includes(norm(q))));
-    i.querySelector('#exL').innerHTML = list.map(e => `<button class="item" data-ex="${esc(e.id)}" style="border:0;text-align:left;width:100%"><span><b>${esc(e.name)}</b><small>${esc(e.group)}${e.cam ? ' · funciona com a câmera' : ''}</small></span><span>＋</span></button>`).join('') || '<p class="mut">Nenhum exercício encontrado.</p>';
+    i.querySelector('#exL').innerHTML = list.map(e => `<button class="item" data-ex="${esc(e.id)}"><span><b>${esc(e.name)}</b><small>${esc(e.group)}${e.cam ? ' · conta pela câmera' : ''}</small></span><span class="v" style="color:var(--acc-text)">${svg(IC.plus).replace('<svg', '<svg style="width:20px;height:20px"')}</span></button>`).join('') || '<p class="mut">Nenhum exercício encontrado.</p>';
     i.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { closeSheet(); cb(b.dataset.ex) });
   };
   i.querySelector('#exQ').oninput = e => { q = e.target.value; draw() };
@@ -533,21 +600,21 @@ function editProgram(p) {
   const draw = () => {
     const d = P.days[di];
     const el = full('progSheet', `
-      <div class="row sp" style="margin-bottom:10px"><button class="btn ghost" id="pgX" style="min-height:40px">Cancelar</button><b>${isNew ? 'Novo programa' : 'Editar programa'}</b><button class="btn pri" id="pgSave" style="min-height:40px">Salvar</button></div>
-      <input class="inp" id="pgName" placeholder="Nome (ex.: Hipertrofia 4x por semana)" value="${esc(P.name)}" style="font-size:18px;font-weight:600">
+      <div class="topbar"><button class="btn sm ghost" id="pgX">Cancelar</button><span class="t">${isNew ? 'Novo programa' : 'Editar programa'}</span><button class="btn sm pri" id="pgSave">Salvar</button></div>
+      <input class="inp" id="pgName" placeholder="Nome (ex.: Hipertrofia 4x por semana)" value="${esc(P.name)}" style="font-size:18px;font-weight:650">
       <textarea class="inp" id="pgNotes" placeholder="Observações para o aluno (opcional)" style="margin-top:8px">${esc(P.notes || '')}</textarea>
       <div class="seg" style="margin:14px 0 10px">${P.days.map((x, i) => `<button data-d="${i}" class="${i === di ? 'on' : ''}">${esc(x.name)}</button>`).join('')}<button data-d="new">+ Dia</button></div>
-      <div class="row sp"><input class="inp" id="pgDay" value="${esc(d.name)}" aria-label="Nome do dia" style="flex:1">${P.days.length > 1 ? '<button class="btn ghost" id="pgDelDay" style="min-height:46px;color:var(--bad)">Excluir dia</button>' : ''}</div>
+      <div class="row nowrap"><input class="inp grow" id="pgDay" value="${esc(d.name)}" aria-label="Nome do dia">${P.days.length > 1 ? '<button class="btn danger ghost" id="pgDelDay">Excluir dia</button>' : ''}</div>
       <div class="stack" style="margin-top:12px">${d.items.map((x, i) => `<div class="card stack" data-i="${i}">
-        <div class="row sp"><b>${esc(exName(x.ex))}</b><span class="row"><button class="chip" data-m="up" style="min-height:34px" aria-label="Subir">↑</button><button class="chip" data-m="del" style="min-height:34px" aria-label="Remover">✕</button></span></div>
-        <div class="setrow" style="grid-template-columns:repeat(4,minmax(0,1fr))">
-          <label class="mut small">Séries<input data-f="sets" inputmode="numeric" value="${esc(x.sets ?? 3)}"></label>
-          <label class="mut small">Reps<input data-f="reps" value="${esc(x.reps ?? 10)}"></label>
-          <label class="mut small">kg<input data-f="kg" inputmode="decimal" value="${esc(x.kg ?? '')}"></label>
-          <label class="mut small">Desc. (s)<input data-f="rest" inputmode="numeric" value="${esc(x.rest ?? 90)}"></label>
+        <div class="row sp nowrap"><b>${i + 1}. ${esc(exName(x.ex))}</b><span class="row nowrap"><button class="icon-btn" data-m="up" aria-label="Subir">${svg(IC.up)}</button><button class="icon-btn" data-m="del" aria-label="Remover">${svg(IC.x)}</button></span></div>
+        <div class="fields">
+          <label>Séries<input data-f="sets" inputmode="numeric" value="${esc(x.sets ?? 3)}"></label>
+          <label>Reps<input data-f="reps" value="${esc(x.reps ?? 10)}"></label>
+          <label>kg<input data-f="kg" inputmode="decimal" value="${esc(x.kg ?? '')}" placeholder="—"></label>
+          <label>Desc. (s)<input data-f="rest" inputmode="numeric" value="${esc(x.rest ?? 90)}"></label>
         </div></div>`).join('') || '<div class="empty-state">Nenhum exercício neste dia ainda.</div>'}</div>
-      <button class="btn full" id="pgAdd" style="margin-top:12px">+ Exercício</button>
-      ${!isNew ? '<button class="btn ghost full" id="pgDel" style="margin-top:8px;color:var(--bad)">Excluir programa</button>' : ''}`);
+      <button class="btn full" id="pgAdd" style="margin-top:12px">${svg(IC.plus)} Exercício</button>
+      ${!isNew ? '<button class="btn ghost danger full" id="pgDel" style="margin-top:8px">Excluir programa</button>' : ''}`);
     $('pgName').oninput = e => P.name = e.target.value;
     $('pgNotes').oninput = e => P.notes = e.target.value;
     $('pgDay').oninput = e => d.name = e.target.value;
@@ -593,18 +660,18 @@ function renderAlunos() {
       <span>2. O aluno abre o link, o treino entra no app dele e você vira o coach dele.</span>
       <span>3. Quando ele tocar em <b>Enviar progresso ao coach</b>, o link que ele mandar atualiza o painel dele aqui.</span></div>`}
     <div class="stack">${al.map(a => { const n30 = new Set((a.w || []).filter(w => w.d >= since).map(w => w.d)).size, lw = (a.w || [])[0], b = a.b || [];
-      return `<button class="card stack" data-al="${esc(a.id)}" style="text-align:left;width:100%">
-        <div class="row sp"><b style="font-size:18px">${esc(a.name)}</b><span class="mut small">atualizado ${new Date(a.at).toLocaleDateString('pt-BR')}</span></div>
-        <div class="kpis"><div class="kpi"><div class="num">${n30}</div><div class="mut">treinos em 30 dias</div></div><div class="kpi"><div class="num" style="font-size:20px">${lw ? ptDate(lw.d) : '—'}</div><div class="mut">último treino</div></div><div class="kpi"><div class="num">${b.length ? num(b[b.length - 1][1], 1) : '—'}</div><div class="mut">peso (kg)</div></div></div></button>` }).join('')}</div>`;
+      return `<button class="card stack" data-al="${esc(a.id)}" style="text-align:left;width:100%;color:inherit">
+        <div class="row sp nowrap"><span class="row nowrap"><span class="avatar">${esc(a.name.trim()[0] || '?')}</span><span><b style="font-size:17px">${esc(a.name)}</b><span class="sub">atualizado em ${new Date(a.at).toLocaleDateString('pt-BR')}</span></span></span><span class="mut">›</span></div>
+        <div class="kpis"><div class="kpi"><span class="num">${n30}</span><span class="lab">treinos em 30 dias</span></div><div class="kpi"><span class="num" style="font-size:22px">${lw ? keyDate(lw.d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'}</span><span class="lab">último treino</span></div><div class="kpi"><span class="num">${b.length ? num(b[b.length - 1][1], 1) : '—'}</span><span class="lab">peso (kg)</span></div></div></button>` }).join('')}</div>`;
   $('v-alunos').querySelectorAll('[data-al]').forEach(c => c.onclick = () => alunoDetail(me().alunos[c.dataset.al]));
 }
 function alunoDetail(a) {
   const b = (a.b || []).map(x => ({ x: keyDate(x[0]).getTime(), y: x[1] }));
-  const el = full('alSheet', `<div class="row sp" style="margin-bottom:10px"><button class="btn ghost" id="alX" style="min-height:40px">‹ Voltar</button><b>${esc(a.name)}</b><button class="btn ghost" id="alDel" style="min-height:40px;color:var(--bad)">Remover</button></div>
-    <section class="sec" style="margin-top:6px"><h2>Treinos recentes</h2><div class="list">${(a.w || []).slice(0, 15).map(w => `<div class="item"><span><b>${ptDate(w.d)}</b>${w.p ? ' · ' + esc(w.p) : ''}<small>${summarize(w.s.map(s => ({ ex: s[0], kg: s[1], reps: s[2], secs: s[3] })))}</small></span><span class="mut small">${w.t ? RT.fmtDur(w.t) : ''}</span></div>`).join('') || '<p class="mut">Nenhum treino enviado.</p>'}</div></section>
+  const el = full('alSheet', `<div class="topbar"><button class="btn sm ghost" id="alX">${svg(IC.back)} Voltar</button><span class="t ell">${esc(a.name)}</span><button class="btn sm ghost danger" id="alDel">Remover</button></div>
+    <section class="sec" style="margin-top:6px"><h2>Treinos recentes</h2><div class="list">${(a.w || []).slice(0, 15).map(w => `<div class="item" style="align-items:flex-start"><span><b>${ptDate(w.d)}</b>${w.p ? `<small style="color:var(--ink)">${esc(w.p)}</small>` : ''}${w.s.length ? `<small>${summarize(w.s.map(s => ({ ex: s[0], kg: s[1], reps: s[2], secs: s[3] })))}</small>` : ''}</span><span class="v mut small" style="font-weight:500">${w.t ? RT.fmtDur(w.t) : ''}</span></div>`).join('') || '<p class="mut">Nenhum treino enviado.</p>'}</div></section>
     <section class="sec"><h2>Peso</h2>${lineChart(b, { goal: a.g && a.g.weight, unit: ' kg' })}</section>
-    ${a.m ? `<section class="sec"><h2>Medidas</h2><div class="list">${MEAS.filter(([k]) => a.m[k] != null).map(([k, l]) => `<div class="item"><span>${l}</span><b>${num(a.m[k], 1)} ${k === 'gordura' ? '%' : 'cm'}</b></div>`).join('')}</div></section>` : ''}
-    <section class="sec"><h2>Alimentação (últimos dias)</h2><div class="list">${(a.n || []).slice().reverse().map(n => `<div class="item"><span>${ptDate(n[0])}</span><span>${n[1]} kcal · ${n[2]} g prot.${a.g ? ` <span class="mut">/ ${a.g.kcal}</span>` : ''}</span></div>`).join('') || '<p class="mut">Sem registros.</p>'}</div></section>`);
+    ${a.m ? `<section class="sec"><h2>Medidas</h2><div class="list">${MEAS.filter(([k]) => a.m[k] != null).map(([k, l]) => `<div class="item"><span>${l}</span><span class="v">${num(a.m[k], 1)} ${k === 'gordura' ? '%' : 'cm'}</span></div>`).join('')}</div></section>` : ''}
+    <section class="sec"><h2>Alimentação (últimos dias)</h2><div class="list">${(a.n || []).slice().reverse().map(n => `<div class="item"><span>${ptDate(n[0])}<small>${n[2]} g de proteína</small></span><span class="v">${n[1]}${a.g ? ` <small class="mut">/ ${a.g.kcal} kcal</small>` : ' kcal'}</span></div>`).join('') || '<p class="mut">Sem registros.</p>'}</div></section>`);
   $('alX').onclick = () => closeFull('alSheet');
   $('alDel').onclick = () => { delete me().alunos[a.id]; save(); closeFull('alSheet'); render() };
 }
@@ -632,16 +699,16 @@ let nDay = null;
 function renderNutri() {
   const u = me(); nDay = nDay || dayKey();
   const d = u.meals[nDay] || { items: [], water: 0 }, t = mealTotals(d), g = u.goals, isToday = nDay === dayKey();
-  $('v-nutri').innerHTML = `<div class="vh"><h1>Nutrição</h1></div>
-    <div class="row sp" style="margin-bottom:12px"><button class="btn ghost" id="nPrev" aria-label="Dia anterior">‹</button><b>${isToday ? 'Hoje' : ptDate(nDay)}</b><button class="btn ghost" id="nNext" aria-label="Próximo dia" ${isToday ? 'disabled' : ''}>›</button></div>
+  $('v-nutri').innerHTML = `<div class="vh"><h1>Nutrição</h1>
+      <div class="row nowrap"><button class="icon-btn" id="nPrev" aria-label="Dia anterior">${svg(IC.back)}</button><b style="min-width:84px;text-align:center">${isToday ? 'Hoje' : keyDate(nDay).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</b><button class="icon-btn" id="nNext" aria-label="Próximo dia" ${isToday ? 'disabled style="opacity:.35"' : ''}>${svg(IC.back).replace('<svg', '<svg style="transform:scaleX(-1)"')}</button></div></div>
     <div class="card stack">
-      <div class="row sp"><span><span class="num" style="font-size:38px">${Math.round(t.kcal)}</span> <span class="mut">/ ${g.kcal} kcal</span></span><span class="mut small">${Math.max(0, Math.round(g.kcal - t.kcal))} restantes</span></div>
+      <div class="row sp nowrap"><span><span class="num big-n">${Math.round(t.kcal)}</span> <span class="mut">/ ${g.kcal} kcal</span></span><span class="pill-tag">${Math.max(0, Math.round(g.kcal - t.kcal))} restantes</span></div>
       <div class="bar2"><i style="width:${Math.min(100, t.kcal / g.kcal * 100)}%"></i></div>${macroRows(t, g)}</div>
-    <div class="row" style="flex-wrap:nowrap;margin-top:12px"><button class="btn pri" style="flex:1" id="nPhoto">Foto do prato</button><button class="btn" style="flex:1" id="nWater">Água: ${((d.water || 0) / 1000).toFixed(2).replace('.', ',')} L ＋</button></div>
+    <div class="row nowrap" style="margin-top:10px"><button class="btn pri grow" id="nPhoto">${svg(IC.photo)} Foto do prato</button><button class="btn grow" id="nWater">${svg(IC.drop)} ${((d.water || 0) / 1000).toFixed(2).replace('.', ',')} L <span class="mut">+250</span></button></div>
     ${MEALS.map(([k, l]) => { const its = d.items.filter(x => x.meal === k), mt = mealTotals({ items: its });
-      return `<section class="sec"><div class="row sp"><h2 style="margin:0">${l}</h2><span class="mut small">${Math.round(mt.kcal)} kcal</span></div>
-      <div class="list" style="margin-top:8px">${its.map(x => `<div class="item"><span><b>${esc(x.name)}</b><small>${Math.round(x.g)} g · P ${num(x.p)} · C ${num(x.c)} · G ${num(x.f)}${x.src === 'foto' ? ' · pela foto' : ''}</small></span><span class="row"><b>${Math.round(x.kcal)}</b><button class="x" data-del="${esc(x.id)}" aria-label="Remover">✕</button></span></div>`).join('')}
-      <button class="btn ghost" data-add="${k}" style="min-height:42px">+ Adicionar</button></div></section>` }).join('')}`;
+      return `<section class="sec"><div class="sec-h"><h2>${l}</h2><span class="mut small">${Math.round(mt.kcal)} kcal</span></div>
+      <div class="card" style="padding:6px 6px 6px 14px">${its.map(x => `<div class="li flat" style="padding-right:4px"><span><b style="font-weight:600">${esc(x.name)}</b><small>${Math.round(x.g)} g · P ${num(x.p)} · C ${num(x.c)} · G ${num(x.f)}${x.src === 'foto' ? ' · pela foto' : ''}</small></span><span class="row nowrap" style="gap:2px"><span class="v">${Math.round(x.kcal)}</span><button class="icon-btn" style="border:0;background:none;width:34px;height:34px;color:var(--faint)" data-del="${esc(x.id)}" aria-label="Remover">${svg(IC.x)}</button></span></div>`).join('')}
+      <button class="btn sm ghost" data-add="${k}" style="border:0;padding-left:0;color:var(--acc-text)">${svg(IC.plus)} Adicionar</button></div></section>` }).join('')}`;
   $('nPrev').onclick = () => { nDay = dayKey(addDays(keyDate(nDay), -1)); renderNutri() };
   $('nNext').onclick = () => { if (!isToday) { nDay = dayKey(addDays(keyDate(nDay), 1)); renderNutri() } };
   $('nPhoto').onclick = () => pickPhoto(defaultMeal(), nDay);
@@ -664,7 +731,7 @@ function addFood(meal, k, food, grams, src = 'manual') {
 }
 function foodSearch(meal, k) {
   const foods = allFoods();
-  const i = sheet(`<h2 style="font-size:24px">Adicionar alimento</h2>
+  const i = sheet(`<h2>Adicionar alimento</h2>
     <div class="seg">${MEALS.map(([m, l]) => `<button data-m="${m}" class="${m === meal ? 'on' : ''}">${l}</button>`).join('')}</div>
     <input class="inp" id="fQ" placeholder="Buscar (ex.: arroz, frango, banana)" autocomplete="off">
     <div class="list" id="fL" style="max-height:44vh;overflow:auto"></div>
@@ -679,11 +746,11 @@ function foodSearch(meal, k) {
     i.querySelectorAll('[data-j]').forEach(b => b.onclick = () => grams(list[+b.dataset.j]));
   };
   const grams = f => {
-    const i2 = sheet(`<h2 style="font-size:22px">${esc(f.name)}</h2>
+    const i2 = sheet(`<h2>${esc(f.name)}</h2>
       <div class="row"><input class="inp" id="gIn" inputmode="decimal" value="100" style="width:120px;font-size:22px;font-weight:700;text-align:center"> <span>gramas</span></div>
       <div class="seg">${[30, 50, 100, 150, 200, 300].map(v => `<button data-g="${v}">${v} g</button>`).join('')}</div>
       <div class="card" id="gOut"></div><button class="btn pri full" id="gAdd">Adicionar</button><button class="btn ghost full" id="gBack">Voltar</button>`);
-    const upd = () => { const g = +i2.querySelector('#gIn').value.replace(',', '.') || 0, m = g / 100; i2.querySelector('#gOut').innerHTML = `<b class="num" style="font-size:30px">${Math.round(f.kcal * m)} kcal</b><div class="mut">Proteína ${num(f.p * m, 1)} g · Carbo ${num(f.c * m, 1)} g · Gordura ${num(f.f * m, 1)} g</div>` };
+    const upd = () => { const g = +i2.querySelector('#gIn').value.replace(',', '.') || 0, m = g / 100; i2.querySelector('#gOut').innerHTML = `<div class="num" style="font-size:34px">${Math.round(f.kcal * m)} <small style="font-size:18px">kcal</small></div><div class="fields c3" style="margin-top:10px">${[['Proteína', f.p], ['Carbo', f.c], ['Gordura', f.f]].map(([l, v]) => `<span style="font-size:12px;color:var(--mut);font-weight:600">${l}<b style="display:block;font-size:16px;color:var(--ink)">${num(v * m, 1)} g</b></span>`).join('')}</div>` };
     i2.querySelector('#gIn').oninput = upd;
     i2.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { i2.querySelector('#gIn').value = b.dataset.g; upd() });
     i2.querySelector('#gAdd').onclick = () => { const g = +i2.querySelector('#gIn').value.replace(',', '.'); if (!(g > 0)) return; addFood(meal, k, f, g); closeSheet(); render(); toast(`${f.name} adicionado.`) };
@@ -692,8 +759,8 @@ function foodSearch(meal, k) {
   };
   i.querySelector('#fQ').oninput = e => draw(e.target.value.trim());
   i.querySelector('#fNew').onclick = () => {
-    const i3 = sheet(`<h2 style="font-size:22px">Criar alimento</h2><input class="inp" id="cN" placeholder="Nome (ex.: Whey protein)"><p class="mut small" style="margin:0">Valores por 100 g (veja a embalagem)</p>
-      <div class="setrow" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[['kcal', 'kcal'], ['p', 'Prot.'], ['c', 'Carbo'], ['f', 'Gord.']].map(([k2, l]) => `<label class="mut small">${l}<input data-k="${k2}" inputmode="decimal"></label>`).join('')}</div>
+    const i3 = sheet(`<h2>Criar alimento</h2><input class="inp" id="cN" placeholder="Nome (ex.: Whey protein)"><p class="mut small" style="margin:0">Valores por 100 g (veja a embalagem)</p>
+      <div class="fields">${[['kcal', 'kcal'], ['p', 'Prot.'], ['c', 'Carbo'], ['f', 'Gord.']].map(([k2, l]) => `<label>${l}<input data-k="${k2}" inputmode="decimal"></label>`).join('')}</div>
       <button class="btn pri full" id="cOk">Salvar</button>`);
     i3.querySelector('#cOk').onclick = () => {
       const name = i3.querySelector('#cN').value.trim(); if (!name) return;
@@ -719,7 +786,7 @@ async function shrink(file, max = 1024) {
 }
 async function analyzePhoto(file, meal, k) {
   let dataUrl; try { dataUrl = await shrink(file) } catch (_) { toast('Não consegui abrir essa foto.'); return }
-  const i = sheet(`<h2 style="font-size:24px">Analisando o prato…</h2><img src="${dataUrl}" alt="Foto do prato" style="width:100%;max-height:34vh;object-fit:cover;border-radius:14px"><div class="bar"><i style="width:60%;transition:width 6s" id="phBar"></i></div><p class="mut small" style="margin:0">Identificando os alimentos e estimando as porções.</p>`);
+  const i = sheet(`<h2>Analisando o prato…</h2><img src="${dataUrl}" alt="Foto do prato" style="width:100%;max-height:34vh;object-fit:cover;border-radius:14px"><div class="bar"><i style="width:60%;transition:width 6s" id="phBar"></i></div><p class="mut small" style="margin:0">Identificando os alimentos e estimando as porções.</p>`);
   setTimeout(() => { const b = i.querySelector('#phBar'); if (b) b.style.width = '95%' }, 50);
   let data;
   try {
@@ -728,15 +795,15 @@ async function analyzePhoto(file, meal, k) {
     if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
   } catch (e) {
     const msg = String(e.message || e);
-    const i2 = sheet(`<h2 style="font-size:24px">Não deu para analisar a foto</h2><p class="mut" style="margin:0">${/chave|key|config|provedor/i.test(msg) ? 'A análise por foto ainda não está ligada no servidor (falta configurar a chave de um provedor de IA na Vercel, ex.: DEEPSEEK_API_KEY).' : 'Erro: ' + esc(msg)}</p><p class="mut small" style="margin:0">Você pode adicionar os alimentos pela busca.</p><button class="btn pri full" id="phS">Buscar alimento</button><button class="btn ghost full" id="phC">Fechar</button>`);
+    const i2 = sheet(`<h2>Não deu para analisar a foto</h2><p class="mut" style="margin:0">${/chave|key|config|provedor/i.test(msg) ? 'A análise por foto ainda não está ligada no servidor (falta configurar a chave de um provedor de IA na Vercel, ex.: DEEPSEEK_API_KEY).' : 'Erro: ' + esc(msg)}</p><p class="mut small" style="margin:0">Você pode adicionar os alimentos pela busca.</p><button class="btn pri full" id="phS">Buscar alimento</button><button class="btn ghost full" id="phC">Fechar</button>`);
     i2.querySelector('#phS').onclick = () => foodSearch(meal, k); i2.querySelector('#phC').onclick = closeSheet; return;
   }
   const items = (data.itens || []).map(x => ({ name: String(x.nome || 'Alimento').slice(0, 60), g: +x.gramas || 100, kcal: +x.kcal || 0, p: +x.proteina || 0, c: +x.carboidrato || 0, f: +x.gordura || 0, on: true }));
-  if (!items.length) { sheet(`<h2 style="font-size:24px">Não encontrei comida na foto</h2><button class="btn pri full" onclick="document.getElementById('sheet').hidden=true">Fechar</button>`); return }
+  if (!items.length) { sheet(`<h2>Não encontrei comida na foto</h2><button class="btn pri full" onclick="document.getElementById('sheet').hidden=true">Fechar</button>`); return }
   const base = items.map(x => ({ ...x }));
   const draw = () => {
     const tot = items.filter(x => x.on).reduce((a, x) => a + x.kcal, 0);
-    const i3 = sheet(`<h2 style="font-size:24px">Confira o prato</h2>
+    const i3 = sheet(`<h2>Confira o prato</h2>
       <img src="${dataUrl}" alt="Foto do prato" style="width:100%;max-height:22vh;object-fit:cover;border-radius:14px">
       <div class="seg">${MEALS.map(([m, l]) => `<button data-m="${m}" class="${m === meal ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="list">${items.map((x, j) => `<div class="item" style="flex-wrap:wrap"><label class="row" style="flex:1;min-width:60%"><input type="checkbox" data-on="${j}" ${x.on ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--acc)"><span><b>${esc(x.name)}</b><small>${Math.round(x.kcal)} kcal · P ${num(x.p)} · C ${num(x.c)} · G ${num(x.f)}</small></span></label>
@@ -771,7 +838,7 @@ const photos = (() => {
 const MEAS = [['cintura', 'Cintura'], ['quadril', 'Quadril'], ['peito', 'Peito'], ['braco', 'Braço'], ['coxa', 'Coxa'], ['gordura', '% gordura']];
 
 /* ---------- EVOLUÇÃO ---------- */
-let evoEx = null;
+let evoEx = null, musDays = 7, calMonth = null;
 function renderEvo() {
   const u = me(), body = u.body.slice().sort((a, b) => a.d < b.d ? -1 : 1);
   const days = workoutDays(u);
@@ -781,20 +848,27 @@ function renderEvo() {
   const start = addDays(new Date(), -83), heat = [...Array(84)].map((_, i) => days.has(dayKey(addDays(start, i))));
   const month = dayKey(addDays(new Date(), -30)), wm = u.workouts.filter(w => wDay(w) >= month);
   const vol = wm.reduce((a, w) => a + w.sets.reduce((b, s) => b + (+s.kg || 0) * (+s.reps || 0), 0), 0);
-  $('v-evo').innerHTML = `<div class="vh"><h1>Evolução</h1></div>
-    <div class="kpis"><div class="kpi"><div class="num">${new Set(wm.map(wDay)).size}</div><div class="mut">treinos em 30 dias</div></div><div class="kpi"><div class="num">${wm.reduce((a, w) => a + w.sets.length, 0)}</div><div class="mut">séries em 30 dias</div></div><div class="kpi"><div class="num" style="font-size:24px">${Math.round(vol / 1000).toLocaleString('pt-BR')} t</div><div class="mut">volume em 30 dias</div></div></div>
-    <section class="sec"><h2>Peso</h2><div class="card stack">
-      <div class="row" style="flex-wrap:nowrap"><input class="inp" id="bwIn" inputmode="decimal" placeholder="Seu peso hoje (kg)" style="flex:1"><button class="btn pri" id="bwOk">Registrar</button></div>
+  $('v-evo').innerHTML = `<div class="vh"><h1>Evolução</h1><span class="mut small">últimos 30 dias</span></div>
+    <div class="kpis"><div class="kpi hi"><span class="num">${new Set(wm.map(wDay)).size}</span><span class="lab">treinos</span></div><div class="kpi"><span class="num">${wm.reduce((a, w) => a + w.sets.length, 0)}</span><span class="lab">séries</span></div><div class="kpi"><span class="num">${num(vol / 1000, 1)}<small style="font-size:18px"> t</small></span><span class="lab">volume levantado</span></div></div>
+    <section class="sec"><div class="sec-h"><h2>Calendário</h2><span class="row nowrap"><button class="icon-btn" id="calPrev" aria-label="Mês anterior">${svg(IC.back)}</button><b id="calLbl" class="cap" style="min-width:120px;text-align:center;display:inline-block"></b><button class="icon-btn" id="calNext" aria-label="Próximo mês">${svg(IC.back).replace('<svg', '<svg style="transform:scaleX(-1)"')}</button></span></div>
+      <div class="card"><div class="cal" id="cal"></div><p class="mut small" style="margin:10px 0 0">Dias com treino ficam marcados. Toque num dia para ver o treino ou pôr a foto do dia.</p></div></section>
+    <section class="sec"><div class="sec-h"><h2>Equilíbrio muscular</h2><div class="seg"><button data-md="7" class="${musDays === 7 ? 'on' : ''}">7 dias</button><button data-md="30" class="${musDays === 30 ? 'on' : ''}">30 dias</button></div></div>
+      <div class="card">${(() => { const ms = muscleSets(u, musDays), tgt = musDays === 7 ? 10 : 40, mx = Math.max(tgt, ...Object.values(ms));
+        const lack = MUSCLES.filter(([m]) => (ms[m] || 0) < tgt * .3).map(x => x[1]);
+        return `<div class="musc">${bodyMap(ms, tgt)}<div class="musc-list">${MUSCLES.map(([m, l]) => `<div class="macro" style="grid-template-columns:minmax(0,1fr) 28px;gap:6px;font-size:13px"><span>${l}<div class="bar2" style="height:6px;margin-top:3px"><i style="width:${Math.min(100, (ms[m] || 0) / mx * 100)}%;${(ms[m] || 0) < tgt * .3 ? 'background:var(--warn)' : ''}"></i></div></span><span class="v" style="text-align:right;color:var(--ink);font-weight:650">${num(ms[m] || 0, (ms[m] || 0) % 1 ? 1 : 0)}</span></div>`).join('')}</div></div>
+          <p class="mut small" style="margin:10px 0 0">Séries por músculo (exercícios auxiliares contam meia série). Referência: cerca de ${tgt} séries ${musDays === 7 ? 'por semana' : 'por mês'} para cada grupo.${lack.length && lack.length < MUSCLES.length ? ` <b style="color:var(--warn)">Pouco treinado: ${lack.join(', ')}.</b>` : ''}</p>` })()}</div></section>
+    <section class="sec"><div class="sec-h"><h2>Peso</h2>${body.filter(b => b.kg).length ? `<span class="pill-tag">${num(body.filter(b => b.kg).slice(-1)[0].kg, 1)} kg</span>` : ''}</div><div class="card stack">
+      <div class="row nowrap"><input class="inp grow" id="bwIn" inputmode="decimal" placeholder="Seu peso hoje (kg)"><button class="btn pri" id="bwOk">Registrar</button></div>
       ${lineChart(body.filter(b => b.kg).map(b => ({ x: keyDate(b.d).getTime(), y: b.kg })), { goal: u.goals.weight, unit: ' kg' })}</div></section>
-    <section class="sec"><h2>Medidas</h2><div class="card stack">
+    <section class="sec"><h2>Medidas</h2><div class="card stack-sm">
       ${(() => { const withM = body.filter(b => b.m), last = withM[withM.length - 1], first = withM[0];
-        return last ? `<div class="list">${MEAS.filter(([k]) => last.m[k] != null).map(([k, l]) => { const d = first && first !== last && first.m[k] != null ? last.m[k] - first.m[k] : null; return `<div class="item"><span>${l}</span><span><b>${num(last.m[k], 1)}</b> ${k === 'gordura' ? '%' : 'cm'}${d != null ? ` <span class="mut small">(${d > 0 ? '+' : ''}${num(d, 1)} desde ${ptDate(first.d)})</span>` : ''}</span></div>` }).join('')}</div><p class="mut small" style="margin:0">Última medição: ${ptDate(last.d)}</p>` : '<p class="mut small" style="margin:0">Registre suas medidas a cada 2 a 4 semanas para acompanhar a composição do corpo.</p>' })()}
-      <button class="btn" id="measOk">Registrar medidas</button></div></section>
+        return last ? `<div>${MEAS.filter(([k]) => last.m[k] != null).map(([k, l]) => { const d = first && first !== last && first.m[k] != null ? last.m[k] - first.m[k] : null; return `<div class="li flat"><span>${l}${d != null ? `<small>${d > 0 ? '+' : ''}${num(d, 1)} desde ${keyDate(first.d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</small>` : ''}</span><span class="v">${num(last.m[k], 1)} <small class="mut">${k === 'gordura' ? '%' : 'cm'}</small></span></div>` }).join('')}</div><p class="mut small" style="margin:0">Última medição: ${ptDate(last.d)}</p>` : '<p class="mut small" style="margin:0">Registre suas medidas a cada 2 a 4 semanas para acompanhar a composição do corpo.</p>' })()}
+      <button class="btn sm" id="measOk">${svg(IC.plus)} Registrar medidas</button></div></section>
     <section class="sec"><h2>Fotos de progresso</h2><div class="card stack">
-      <div id="phGrid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><span class="mut small">Carregando…</span></div>
-      <button class="btn" id="phAddP">Adicionar foto</button><p class="mut small" style="margin:0">As fotos ficam só neste aparelho.</p></div></section>
-    <section class="sec"><h2>Recordes</h2><div class="card">${(() => { const r = records(u.workouts), ks = Object.keys(r).sort((a, b) => r[b].kg - r[a].kg);
-      return ks.length ? `<div class="list">${ks.map(k => `<div class="item"><span><b>${esc(exName(k))}</b><small>${r[k].kgDay ? ptDate(r[k].kgDay) : ''}${r[k].e1 ? ' · 1RM estimado ' + num(r[k].e1, 1) + ' kg' : ''}</small></span><b>${fmtKg(r[k].kg)} kg × ${r[k].reps}</b></div>`).join('')}</div>` : '<div class="empty-state">Seus recordes aparecem aqui.</div>' })()}</div></section>
+      <div id="phGrid" class="photo-grid"><span class="mut small">Carregando…</span></div>
+      <button class="btn sm" id="phAddP">${svg(IC.photo)} Adicionar foto</button><p class="mut small" style="margin:0">As fotos ficam só neste aparelho.</p></div></section>
+    <section class="sec"><h2>Recordes</h2><div class="card" style="padding:6px 16px">${(() => { const r = records(u.workouts), ks = Object.keys(r).sort((a, b) => r[b].kg - r[a].kg);
+      return ks.length ? ks.map(k => `<div class="li flat"><span><b style="font-weight:600">${esc(exName(k))}</b><small>${r[k].e1 ? '1RM estimado ' + num(r[k].e1, 1) + ' kg' : ''}${r[k].kgDay ? ' · ' + keyDate(r[k].kgDay).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</small></span><span class="v">${fmtKg(r[k].kg)} kg <small class="mut">× ${r[k].reps}</small></span></div>`).join('') : '<div class="empty-state">Seus recordes aparecem aqui.</div>' })()}</div></section>
     <section class="sec"><h2>Frequência (12 semanas)</h2><div class="card"><div class="heat" style="grid-template-rows:repeat(7,auto);grid-auto-flow:column">${heat.map(v => `<i class="${v ? 'on' : ''}"></i>`).join('')}</div></div></section>
     <section class="sec"><h2>Carga por exercício</h2><div class="card stack">
       ${exs.length ? `<select id="evoSel" style="width:100%">${exs.map(e => `<option value="${esc(e)}" ${e === evoEx ? 'selected' : ''}>${esc(exName(e))}</option>`).join('')}</select>${lineChart(exPts, { unit: ' kg' })}` : '<div class="empty-state">Registre treinos com carga para ver a evolução.</div>'}</div></section>`;
@@ -805,9 +879,14 @@ function renderEvo() {
     save(); renderEvo(); toast('Peso registrado.');
   };
   const s = $('evoSel'); if (s) s.onchange = () => { evoEx = s.value; renderEvo() };
+  $('v-evo').querySelectorAll('[data-md]').forEach(b => b.onclick = () => { musDays = +b.dataset.md; renderEvo() });
+  calMonth = calMonth || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  $('calPrev').onclick = () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); drawCal() };
+  $('calNext').onclick = () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); drawCal() };
+  drawCal();
   $('measOk').onclick = () => {
     const k = dayKey(), cur = (u.body.find(b => b.d === k) || {}).m || {};
-    const i = sheet(`<h2 style="font-size:24px">Medidas de hoje</h2><div class="setrow" style="grid-template-columns:repeat(2,minmax(0,1fr))">${MEAS.map(([mk, l]) => `<label class="mut small">${l} (${mk === 'gordura' ? '%' : 'cm'})<input data-m="${mk}" inputmode="decimal" value="${cur[mk] ?? ''}"></label>`).join('')}</div>
+    const i = sheet(`<h2>Medidas de hoje</h2><div class="fields c2">${MEAS.map(([mk, l]) => `<label>${l} (${mk === 'gordura' ? '%' : 'cm'})<input data-m="${mk}" inputmode="decimal" value="${cur[mk] ?? ''}"></label>`).join('')}</div>
       <p class="mut small" style="margin:0">Meça sempre no mesmo horário, de preferência em jejum. Fita na altura do umbigo para a cintura.</p><button class="btn pri full" id="mSave">Salvar</button>`);
     i.querySelector('#mSave').onclick = () => {
       const m = {}; i.querySelectorAll('[data-m]').forEach(x => { const v = x.value.trim(); if (v) m[x.dataset.m] = +v.replace(',', '.') });
@@ -826,7 +905,7 @@ function renderEvo() {
     g.innerHTML = list.length ? list.slice(0, 30).map((p, j) => `<button data-ph="${j}" style="padding:0;border:0;background:none;position:relative"><img src="${p.img}" alt="Foto de ${ptDate(p.d)}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px"><span style="position:absolute;left:4px;bottom:4px;font-size:11px;background:#000a;color:#fff;padding:2px 6px;border-radius:6px">${keyDate(p.d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span></button>`).join('') : '<span class="mut small" style="grid-column:1/-1">Nenhuma foto ainda.</span>';
     g.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => {
       const p = list[+b.dataset.ph], first = list[list.length - 1];
-      const i = sheet(`<h2 style="font-size:22px">${ptDate(p.d)}${p.kg ? ' · ' + num(p.kg, 1) + ' kg' : ''}</h2>
+      const i = sheet(`<h2>${ptDate(p.d)}${p.kg ? ' · ' + num(p.kg, 1) + ' kg' : ''}</h2>
         ${first !== p ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><figure style="margin:0"><img src="${first.img}" alt="Primeira foto" style="width:100%;border-radius:10px"><figcaption class="mut small">${ptDate(first.d)}${first.kg ? ' · ' + num(first.kg, 1) + ' kg' : ''}</figcaption></figure><figure style="margin:0"><img src="${p.img}" alt="Foto selecionada" style="width:100%;border-radius:10px"><figcaption class="mut small">${ptDate(p.d)}</figcaption></figure></div>` : `<img src="${p.img}" alt="Foto" style="width:100%;border-radius:12px">`}
         <button class="btn ghost full" id="phDel" style="color:var(--bad)">Apagar foto</button><button class="btn pri full" id="phClose">Fechar</button>`);
       i.querySelector('#phClose').onclick = closeSheet;
@@ -835,25 +914,46 @@ function renderEvo() {
   }).catch(() => { const g = $('phGrid'); if (g) g.innerHTML = '<span class="mut small">Fotos indisponíveis neste navegador.</span>' });
 }
 
+/* calendário no estilo "check-in": dia treinado vira bolinha, com a foto do dia quando houver */
+async function drawCal() {
+  const u = me(), el = $('cal'); if (!el) return;
+  const m0 = calMonth, y = m0.getFullYear(), mo = m0.getMonth();
+  $('calLbl').textContent = m0.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const days = workoutDays(u), today = dayKey();
+  let pics = {}; try { for (const p of await photos.all(u.id)) { if (!pics[p.d] || p.kind === 'treino') pics[p.d] = p } } catch (_) {}
+  const first = (new Date(y, mo, 1).getDay()), n = new Date(y, mo + 1, 0).getDate();
+  el.innerHTML = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => `<span class="cal-h">${d}</span>`).join('') + '<span></span>'.repeat(first) +
+    [...Array(n)].map((_, i) => { const k = dayKey(new Date(y, mo, i + 1)), p = pics[k], tr = days.has(k);
+      return `<button class="cal-d ${tr ? 'tr' : ''} ${k === today ? 'today' : ''} ${p ? 'ph' : ''}" data-day="${k}" aria-label="${i + 1}${tr ? ', treinou' : ''}"${p ? ` style="background-image:url(${p.img})"` : ''}>${p ? '' : i + 1}</button>` }).join('');
+  el.querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayDetail(b.dataset.day, pics[b.dataset.day]));
+}
+function dayDetail(k, pic) {
+  const u = me(), ws = u.workouts.filter(w => wDay(w) === k);
+  const i = sheet(`<h2 class="cap">${keyDate(k).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+    ${pic ? `<img src="${pic.img}" alt="Foto do dia" style="width:100%;max-height:46vh;object-fit:cover;border-radius:16px">` : ''}
+    ${ws.length ? ws.map(w => `<div class="card" style="padding:12px 14px"><b>${esc(w.name || (w.wod ? 'WOD' : 'Treino'))}</b><span class="sub">${w.duration ? RT.fmtDur(w.duration) : ''}${w.wod ? ' · ' + esc(w.wod.score || '') : ''}</span>${w.sets.length ? `<div class="mut small" style="margin-top:6px">${summarize(w.sets)}</div>` : ''}</div>`).join('') : '<p class="mut" style="margin:0">Sem treino registrado neste dia.</p>'}
+    <button class="btn full" id="ddPh">${svg(IC.photo)} ${pic ? 'Trocar foto do dia' : 'Adicionar foto do dia'}</button><button class="btn pri full" id="ddOk">Fechar</button>`);
+  i.querySelector('#ddOk').onclick = closeSheet;
+  i.querySelector('#ddPh').onclick = () => pickDayPhoto(k, () => { closeSheet(); renderEvo() });
+}
+function pickDayPhoto(k, done, wid = null) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { const img = await shrink(f, 900); const bwl = me().body.filter(b => b.kg).slice(-1)[0]; await photos.put({ id: RT.uid(), user: me().id, d: k, img, kind: 'treino', wid, kg: bwl ? bwl.kg : null }); toast('Foto salva no calendário.'); done && done() } catch (_) { toast('Não consegui salvar a foto.') } };
+  inp.click();
+}
+
 /* ---------- PERFIL ---------- */
 function renderPerfil() {
   const u = me(), g = u.goals;
-  $('who').textContent = u.name; $('roleLbl').textContent = u.role === 'coach' ? '· coach' : '';
+  $('who').textContent = u.name; $('roleLbl').textContent = u.role === 'coach' ? 'Coach / personal' : 'Atleta'; $('avatar').textContent = (u.name.trim()[0] || '?').toUpperCase(); applyTheme();
   $('perfilExtra').innerHTML = `
-    ${u.role !== 'coach' ? `<div class="card stack"><b>Meu coach</b>
-      ${u.coach ? `<div class="row sp"><span>${esc(u.coach)}</span><button class="btn pri" id="pfRep">Enviar progresso</button></div>` : '<p class="mut small" style="margin:0">Quando seu personal te mandar um link de treino, é só abrir: o treino entra aqui e ele vira seu coach.</p>'}
-      <div class="row" style="flex-wrap:nowrap"><input class="inp" id="pfLink" placeholder="Ou cole aqui o link que ele mandou" style="flex:1"><button class="btn" id="pfOpen">Abrir</button></div></div>` :
-      `<div class="card stack"><b>Receber progresso de aluno</b><div class="row" style="flex-wrap:nowrap"><input class="inp" id="pfLink" placeholder="Cole o link que o aluno mandou" style="flex:1"><button class="btn" id="pfOpen">Abrir</button></div></div>`}
-    <div class="card stack"><b>Metas diárias</b>
-      <div class="setrow" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-        ${[['kcal', 'Calorias'], ['p', 'Proteína (g)'], ['c', 'Carbo (g)'], ['f', 'Gordura (g)'], ['water', 'Água (ml)'], ['weight', 'Peso meta (kg)']].map(([k, l]) => `<label class="mut small">${l}<input data-goal="${k}" inputmode="decimal" value="${g[k] ?? ''}"></label>`).join('')}
-      </div><button class="btn ghost" id="pfCalc" style="min-height:40px">Calcular pelo meu peso</button></div>
-    <div class="card row sp"><span><b>IA da foto do prato</b><small class="mut" style="display:block" id="pfAi">verificando…</small></span></div>`;
-  fetch('/api/ai-status').then(r => r.ok ? r.json() : null).then(st => {
-    const el = $('pfAi'); if (!el) return;
-    const NM = { deepseek: 'DeepSeek', anthropic: 'Anthropic (Claude)', openai: 'OpenAI', gemini: 'Google Gemini', openrouter: 'OpenRouter', compat: 'API compatível' };
-    el.textContent = !st ? 'indisponível neste endereço' : st.configurado ? `${NM[st.provedor] || st.provedor} · ${st.modelo}${st.reservas.length ? ' · reserva: ' + st.reservas.map(x => NM[x] || x).join(', ') : ''}` : 'não configurada (falta a chave na Vercel)';
-  }).catch(() => { const el = $('pfAi'); if (el) el.textContent = 'indisponível (offline?)' });
+    <section class="sec" style="margin-top:14px"><h2>${u.role !== 'coach' ? 'Meu coach' : 'Receber progresso de aluno'}</h2><div class="card stack">
+      ${u.role !== 'coach' ? (u.coach ? `<div class="row sp nowrap"><span class="row nowrap"><span class="avatar" style="width:36px;height:36px;font-size:14px">${esc(u.coach.trim()[0] || '?')}</span><b>${esc(u.coach)}</b></span><button class="btn sm pri" id="pfRep">${svg(IC.send)} Enviar progresso</button></div>` : '<p class="mut small" style="margin:0">Quando seu personal te mandar um link de treino, é só abrir: o treino entra aqui e ele vira seu coach.</p>') : '<p class="mut small" style="margin:0">Cole o link que o aluno mandou para atualizar o painel dele.</p>'}
+      <div class="row nowrap"><input class="inp grow" id="pfLink" placeholder="${u.role !== 'coach' ? 'Ou cole aqui o link que ele mandou' : 'Link do aluno'}"><button class="btn" id="pfOpen">Abrir</button></div></div></section>
+    <section class="sec"><div class="sec-h"><h2>Metas diárias</h2><button class="btn sm ghost" id="pfCalc">Calcular pelo peso</button></div><div class="card">
+      <div class="fields c3">
+        ${[['kcal', 'Calorias'], ['p', 'Proteína (g)'], ['c', 'Carbo (g)'], ['f', 'Gordura (g)'], ['water', 'Água (ml)'], ['weight', 'Peso meta']].map(([k, l]) => `<label>${l}<input data-goal="${k}" inputmode="decimal" value="${g[k] ?? ''}"></label>`).join('')}
+      </div></div></section>`;
   $('perfilExtra').querySelectorAll('[data-goal]').forEach(inp => inp.onchange = () => { const v = inp.value.trim(); g[inp.dataset.goal] = v === '' ? null : +v.replace(',', '.'); save() });
   const rep = $('pfRep'); if (rep) rep.onclick = () => shareLink(reportLink(), 'Meu progresso', 'Meu progresso de treino e dieta');
   $('pfOpen').onclick = () => { const v = $('pfLink').value.trim(), m = v.match(/#(p|r)=[\w-]+/); if (!m) { toast('Esse não parece um link do app.'); return } pendingHash = m[0]; handleHash() };
@@ -869,5 +969,5 @@ function renderPerfil() {
 /* ---------- início ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 if (location.hash) pendingHash = location.hash;
-if (me()) window.onRtChange();
+if (me()) RT.renderHome();   // redesenha tudo já com os nomes da biblioteca de exercícios
 }

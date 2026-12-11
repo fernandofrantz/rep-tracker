@@ -7,6 +7,7 @@ Pasta de contexto para quem for trabalhar no projeto (pessoas ou IA). Leia **só
 | `produto/visao.md` | Sempre que for decidir algo de produto. O que é o app, para quem e quais os pilares |
 | `produto/usuarios-e-papeis.md` | Contas, coach ↔ aluno, permissões, modelo de dados |
 | `produto/modalidades.md` | Musculação agora, depois CrossFit (WODs, rodadas) e calistenia (isometrias, progressões) |
+| `produto/social.md` | Ideia de rede social estilo GymRats (grupos, feed, treinar com amigos) |
 | `produto/features.md` | O que existe, o que é parcial e o que falta (status por feature) |
 | `roadmap.md` | Ordem proposta das próximas fases |
 | `prototipo/estado-atual.md` | Antes de mexer no código: mapa do `app.js`, dados e como testar |

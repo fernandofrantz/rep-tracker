@@ -1,9 +1,10 @@
 // Service worker: deixa o app abrir e funcionar sem internet (academia com sinal ruim).
 // Estratégia: serve do cache na hora e atualiza em segundo plano (a versão nova vale na próxima abertura).
-const CACHE = 'rt-v1';
+const CACHE = 'rt-v2';
 const CORE = ['/', '/index.html', '/app.js', '/shell.js', '/foods.js', '/loader.js', '/models.js', '/pose.js',
   '/pose_solution_packed_assets_loader.js', '/pose_solution_simd_wasm_bin.js', '/pose_solution_simd_wasm_bin.wasm',
-  '/pose_solution_wasm_bin.js', '/pose_solution_wasm_bin.wasm', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/apple-touch-icon.png'];
+  '/pose_solution_wasm_bin.js', '/pose_solution_wasm_bin.wasm', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/apple-touch-icon.png',
+  '/fonts/inter-latin-wght-normal.woff2', '/fonts/inter-latin-ext-wght-normal.woff2', '/fonts/barlow-condensed-latin-600-normal.woff2', '/fonts/barlow-condensed-latin-700-normal.woff2', '/fonts/barlow-condensed-latin-ext-700-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())) });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())) });
 self.addEventListener('fetch', e => {

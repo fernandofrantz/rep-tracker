@@ -45,6 +45,10 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 | Peso | ✅ registro e gráfico com meta |
 | Medidas corporais | ✅ cintura, quadril, peito, braço, coxa, % gordura, com variação desde a primeira |
 | Fotos de progresso | ✅ galeria no aparelho (IndexedDB), comparação com a primeira foto |
+| Equilíbrio muscular | ✅ mapa do corpo (frente e costas) com séries por músculo em 7 ou 30 dias; aponta grupos pouco treinados |
+| Calendário de treinos com foto | ✅ estilo check-in: dias treinados marcados, foto do dia, foto ao concluir o treino |
+| Tema claro e escuro | ✅ Automático, Claro ou Escuro (Perfil → Aparência) e atalho na tela Hoje |
+| Rede social (grupos, feed, amigos) | ⬜ ver `social.md` (precisa de servidor) |
 | Recordes pessoais | ✅ carga máxima e 1RM estimado (Epley); aviso "Novo recorde!" ao salvar |
 | Funcionar offline | ✅ service worker (`sw.js`) guarda o app e o modelo de pose |
 | Gráficos de evolução por exercício | ✅ carga máxima por treino |

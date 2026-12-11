@@ -33,6 +33,12 @@ O que muda:
 - **Progressões e níveis** (ex.: flexão inclinada → normal → arqueiro → em um braço), registrando a evolução por variação.
 - Posições invertidas e de cabeça para baixo exigem um modelo de pose que lide bem com elas.
 
+## Foto do quadro → treino preenchido (CrossFit e calistenia)
+
+Ideia dos fundadores (10/12/2026): em boxes de CrossFit e grupos de calistenia, o treino do dia costuma estar escrito num quadro. O usuário tira uma foto, e o app preenche o treino sozinho: formato (For Time, AMRAP, EMOM, Tabata, séries de calistenia), tempo, rodadas, movimentos e repetições. Depois ele confirma e começa o cronômetro.
+- Depende de IA de visão. Usa o conector `api/_lib/ai.js` (adiado: "IA fica para depois").
+- O fluxo é igual ao da foto do prato: sugerir, o usuário confirma, salvar.
+
 ## Impacto técnico (para planejar desde já)
 
 - Hoje cada exercício é uma **regra escrita à mão** (ângulo, limites, validações). Isso funciona para uns 5 exercícios, mas não para 50. Para CrossFit e calistenia vamos precisar de um **classificador de movimentos treinado** sobre sequências de pontos do corpo, com dados rotulados, e manter as regras só para validar amplitude e forma.

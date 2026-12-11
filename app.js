@@ -297,7 +297,7 @@ try {
   pose = new Pose({ locateFile: f => f });
   pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   pose.onResults(r => handler && handler(r));
-  pose.initialize().then(() => { ready = true; $('mstat').textContent = 'modelo pronto' })
+  pose.initialize().then(() => { ready = true; $('mstat').textContent = 'câmera pronta' })
     .catch(e => { $('mstat').textContent = 'erro no modelo'; console.error(e) });
 } catch (e) { $('mstat').textContent = 'erro no modelo'; console.error(e) }
 
@@ -422,13 +422,17 @@ function renderHome() {
     const p = prog[x.ex] = prog[x.ex] || { sets: 0, reps: 0, best: 0, last: null, vol: 0, days: new Set() };
     p.sets++; p.reps += +x.reps || 0; p.best = Math.max(p.best, +x.kg || 0); if (p.last == null && x.kg != null) p.last = x.kg; p.vol += (+x.kg || 0) * (+x.valid || 0); p.days.add(w.date);
   }
-  $('prog').innerHTML = Object.keys(prog).length ? Object.keys(prog).map(k => { const p = prog[k]; return `<div class="set-line"><span><b>${esc(exNm(k))}</b> · ${p.days.size} ${p.days.size > 1 ? 'treinos' : 'treino'}</span><span>${p.reps} reps · recorde ${fmtKg(p.best)} kg</span></div>` }).join('') : '<p class="mut" style="margin:0">Seu progresso aparece aqui depois do primeiro treino salvo.</p>';
+  const pk = Object.keys(prog).sort((a, b) => prog[b].days.size - prog[a].days.size);
+  $('prog').innerHTML = pk.length ? pk.slice(0, 8).map(k => { const p = prog[k]; return `<div class="li flat"><span><b>${esc(exNm(k))}</b><small>${p.days.size} ${p.days.size > 1 ? 'treinos' : 'treino'} · ${p.reps} reps</small></span><span class="v">${p.best ? fmtKg(p.best) + ' kg' : '—'}<small class="mut" style="display:block">recorde</small></span></div>` }).join('') : '<p class="mut" style="margin:0">Seu progresso aparece aqui depois do primeiro treino salvo.</p>';
+  const dateLbl = w => { const d = w.start ? new Date(w.start) : null; return d ? d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' · ' + clock(w.start) : esc(w.date) };
+  const srcLbl = w => w.wod ? 'WOD' : w.source === 'vídeo' ? 'vídeo' : w.source === 'manual' ? 'manual' : w.source === 'ao vivo' ? 'câmera' : '';
   $('hist').innerHTML = W.length ? W.slice(0, 40).map(w => {
     const by = {};
-    for (const x of w.sets) { const b = by[x.ex] = by[x.ex] || { n: 0, reps: 0, kg: 0 }; b.n++; b.reps += +x.reps || 0; b.kg = Math.max(b.kg, +x.kg || 0) }
-    if (w.wod) return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''} · WOD</span></div><div class="set-line"><span>${esc(w.name || 'WOD')}</span><span>${esc(w.wod.score || '')}</span></div></div>`;
-    return `<div class="card wk"><div class="set-line"><b>${esc(w.date)}${w.start ? ' · ' + clock(w.start) : ''}</b><span class="mut">${w.duration != null ? fmtDur(w.duration) : ''}${w.source === 'vídeo' ? ' · vídeo' : w.source === 'manual' ? ' · manual' : w.source === 'ao vivo' ? ' · câmera' : ''}</span></div>${Object.entries(by).map(([k, v]) => `<div class="set-line"><span>${esc(exNm(k))}</span><span>${v.n} ${v.n > 1 ? 'séries' : 'série'} · ${v.reps} reps · até ${fmtKg(v.kg)} kg</span></div>`).join('')}</div>`;
-  }).join('') : '<p class="mut">Nenhum treino salvo ainda.</p>';
+    for (const x of w.sets) { const b = by[x.ex] = by[x.ex] || { n: 0, reps: 0, kg: 0, secs: 0 }; b.n++; b.reps += +x.reps || 0; b.kg = Math.max(b.kg, +x.kg || 0); b.secs += +x.secs || 0 }
+    const head = `<div class="row sp nowrap" style="margin-bottom:6px"><span><b>${w.name ? esc(w.name) : 'Treino'}</b><span class="sub">${dateLbl(w)}</span></span><span class="pill-tag">${srcLbl(w)}${w.duration != null ? ' · ' + fmtDur(w.duration) : ''}</span></div>`;
+    if (w.wod) return `<div class="card">${head}<div class="li flat"><span>${esc(w.wod.moves ? w.wod.moves.split('\n')[0] : 'WOD')}</span><span class="v">${esc(w.wod.score || '')}</span></div></div>`;
+    return `<div class="card">${head}${Object.entries(by).map(([k, v]) => `<div class="li flat"><span class="ell">${esc(exNm(k))}</span><span class="v">${v.n}× ${v.secs && !v.reps ? Math.round(v.secs / 60) + ' min' : Math.round(v.reps / v.n)}${v.kg ? ` <small class="mut">· ${fmtKg(v.kg)} kg</small>` : ''}</span></div>`).join('')}</div>`;
+  }).join('') : '<div class="empty-state">Nenhum treino salvo ainda.</div>';
 }
 // exportar / importar o banco como arquivo JSON
 $('exportDb').addEventListener('click', () => {
@@ -458,7 +462,7 @@ function chart(series, ex) {
   if (!series || series.length < 2) return '';
   const W = 600, H = 110, t0 = series[0].t, t1 = series[series.length - 1].t, x = t => (t - t0) / ((t1 - t0) || 1) * W, y = a => H - (a - 30) / (185 - 30) * H;
   const d = series.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.a).toFixed(1)).join('');
-  return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${y(thr(ex))}" y2="${y(thr(ex))}" stroke="#ff8a3d" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" stroke="#c6f432" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`;
+  return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${y(thr(ex))}" y2="${y(thr(ex))}" style="stroke:var(--warn)" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" style="stroke:var(--chart)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`;
 }
 function pathSvg(reps) {
   const pts = reps.flatMap(r => r.path || []);
@@ -467,7 +471,7 @@ function pathSvg(reps) {
   const span = Math.max(x1 - x0, (y1 - y0) / 1.5, .02), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, S = 100 / (span * 1.3);
   const X = x => 50 + (x - cx) * S, Y = y => 75 + (y - cy) * S;
   const cols = ['#c6f432', '#7fd1ff', '#ffd23f', '#ff8a3d', '#e59bff'];
-  return `<div class="path"><svg viewBox="0 0 100 150"><line x1="50" x2="50" y1="0" y2="150" stroke="#ffffff22" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>${reps.map((r, i) => r.path && r.path.length > 1 ? `<polyline fill="none" stroke="${cols[i % cols.length]}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".9" points="${r.path.map(p => X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ')}"/>` : '').join('')}</svg></div>`;
+  return `<div class="path"><svg viewBox="0 0 100 150"><line x1="50" x2="50" y1="0" y2="150" style="stroke:var(--line)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>${reps.map((r, i) => r.path && r.path.length > 1 ? `<polyline fill="none" stroke="${cols[i % cols.length]}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".9" points="${r.path.map(p => X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ')}"/>` : '').join('')}</svg></div>`;
 }
 function setCard(el, set, idx, timeLabel, act = {}) {
   if (set.kg == null) set.kg = lastKg(set.ex);
