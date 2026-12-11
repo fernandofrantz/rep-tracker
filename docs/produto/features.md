@@ -55,6 +55,11 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 | Água | ✅ |
 | Sono, passos, humor | ⬜ |
 | Perfis / login | 🟡 perfis locais com papel (pessoa/coach), sem conta na nuvem |
+| Módulos configuráveis | ✅ ligar e desligar Treinos, Câmera, Nutrição, Água e Peso e corpo (ver `experiencia.md`) |
+| Refeições extras e "pulei a refeição" | ✅ pré/pós-treino, ceia, lanche da manhã ou nome livre |
+| Peso com histórico, IMC e meta | ✅ Evolução › Corpo |
+| Criar programa ditando ou escrevendo | ✅ sem IA (reconhecimento por texto); modelos prontos; a partir do histórico |
+| IA avaliando ou montando programa | ⬜ adiado junto com a IA |
 
 ## D. Coach
 

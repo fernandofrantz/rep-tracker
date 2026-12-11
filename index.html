@@ -175,9 +175,30 @@ input::placeholder,textarea::placeholder{color:var(--faint)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center}
 .cal-h{font-size:11px;font-weight:650;color:var(--mut);padding-bottom:2px}
 .cal-d{aspect-ratio:1;border-radius:50%;border:0;background:none;font-size:14px;font-weight:600;color:var(--mut);padding:0;background-size:cover;background-position:center}
-.cal-d.tr{background-color:var(--acc);color:var(--acc-ink)}
-.cal-d.ph{box-shadow:0 0 0 2px var(--acc)}
+.cal-d.tr{background-color:var(--acc);color:var(--acc-ink);font-weight:750}
+.cal-d:not(.tr){opacity:.7}
+.cal-key{display:inline-block;width:12px;height:12px;border-radius:50%}.cal-key.tr{background:var(--acc)}.cal-key.ph{background:var(--panel2);box-shadow:0 0 0 2px var(--acc)}
+.cal-d.ph{box-shadow:0 0 0 2.5px var(--acc);opacity:1}
 .cal-d.today{outline:2px solid var(--acc-text);outline-offset:2px}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.group .gi{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 14px;border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:left;color:inherit;min-height:56px}
+.group .gi:last-child{border-bottom:0}
+.group .gi .ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--acc-soft);color:var(--acc-text)}
+.group .gi .ico svg{width:18px;height:18px}
+.group .gi .val{color:var(--mut);font-size:14px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.chev{color:var(--faint)}
+.tgl{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;transition:background .2s;cursor:pointer;flex:none;margin:0}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:left .2s}
+.tgl:checked{background:var(--acc)}.tgl:checked::after{left:23px}.tgl:disabled{opacity:.35;cursor:default}
+.tabsw{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px;margin-bottom:16px}
+.tabsw button{border:0;background:none;border-radius:10px;min-height:40px;font-weight:650;color:var(--mut)}
+.tabsw button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0000001f}
+[data-theme=dark] .tabsw button.on{background:var(--panel2);box-shadow:none;outline:1px solid var(--line)}
+.hero-cta{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px;border-radius:22px;background:var(--acc);color:var(--acc-ink);border:0;width:100%;text-align:left;box-shadow:var(--shadow)}
+.hero-cta b{font-size:20px;display:block}.hero-cta small{display:block;opacity:.75;font-size:13.5px;margin-top:2px}
+.hero-cta .go{width:52px;height:52px;border-radius:50%;background:var(--acc-ink);color:var(--acc);display:grid;place-items:center;flex:none}
+.hero-cta .go svg{width:22px;height:22px}
+.meal-skip{color:var(--mut);font-style:italic}
 .photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 
 /* ---------- câmera (sempre escura: é vídeo) ---------- */
@@ -263,23 +284,11 @@ th{color:var(--mut);font-weight:600;font-size:12px}td:first-child,th:first-child
   <section class="view" id="v-perfil" hidden>
     <div class="vh"><h1>Perfil</h1></div>
     <div class="card row sp nowrap"><span class="row nowrap"><span class="avatar" id="avatar"></span><span><b id="who"></b><span class="sub" id="roleLbl"></span></span></span><button class="btn sm" id="switchUser">Trocar</button></div>
-    <section class="sec"><div class="sec-h"><h2>Aparência</h2></div><div class="seg fill" id="themeSeg"><button data-th="auto">Automático</button><button data-th="light">Claro</button><button data-th="dark">Escuro</button></div></section>
-    <div id="perfilExtra" class="stack" style="margin-top:12px"></div>
+    <div id="perfilExtra"></div>
     <section class="sec">
-      <h2>Câmera</h2>
-      <div class="card stack-sm">
-        <label class="row sp">Agachamento válido: joelho até <span><input type="number" id="t_squat" min="50" max="140" style="width:76px;text-align:center">°</span></label>
-        <label class="row sp">Salto válido: joelho até <span><input type="number" id="t_jump" min="50" max="150" style="width:76px;text-align:center">°</span></label>
-        <label class="row sp">Leg press válido: joelho até <span><input type="number" id="t_legpress" min="40" max="140" style="width:76px;text-align:center">°</span></label>
-        <label class="row sp">Supino válido: cotovelo até <span><input type="number" id="t_bench" min="40" max="140" style="width:76px;text-align:center">°</span></label>
-        <label class="row sp">Rosca válida: cotovelo até <span><input type="number" id="t_curl" min="20" max="100" style="width:76px;text-align:center">°</span></label>
-        <label class="row sp">Falar a contagem em voz alta <input type="checkbox" id="voice" style="width:24px;height:24px;accent-color:var(--acc-text)"></label>
-      </div>
-    </section>
-    <section class="sec">
-      <h2>Seus dados</h2>
+      <div class="sec-h"><h2>Seus dados</h2></div>
       <div class="card stack">
-        <p class="mut small" style="margin:0">Tudo fica guardado neste aparelho. Baixe o arquivo de vez em quando como backup, ou para levar para outro aparelho. No iPhone, use o app instalado na Tela de Início.</p>
+        <p class="mut small" style="margin:0">Tudo fica guardado neste aparelho. Baixe um backup de vez em quando, ou para levar para outro aparelho.</p>
         <div class="row nowrap"><button class="btn grow" id="exportDb">Baixar backup</button><label class="btn ghost grow" for="importDb">Importar</label><input type="file" id="importDb" accept="application/json,.json" hidden></div>
         <p class="mut small" id="dbMsg" style="margin:0"></p>
       </div>

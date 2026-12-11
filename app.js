@@ -22,11 +22,10 @@ const store = {
 const cfg = Object.assign({ squat: 100, jump: 120, legpress: 90, bench: 90, curl: 60, voice: true }, store.get('rt_cfg', {}));
 const saveCfg = () => store.set('rt_cfg', cfg);
 for (const k of ['squat', 'jump', 'legpress', 'bench', 'curl']) {
-  const el = $('t_' + k); el.value = cfg[k];
+  const el = $('t_' + k); if (!el) continue; el.value = cfg[k];
   el.addEventListener('change', () => { const v = +el.value; if (v > 0) { cfg[k] = v; saveCfg() } });
 }
-$('voice').checked = !!cfg.voice;
-$('voice').addEventListener('change', e => { cfg.voice = e.target.checked; saveCfg() });
+if ($('voice')) { $('voice').checked = !!cfg.voice; $('voice').addEventListener('change', e => { cfg.voice = e.target.checked; saveCfg() }) }
 
 /* ---------- exercícios ---------- */
 // bar: ponto que representa a carga (sh = ombros/barra nas costas, wr = punhos, an = pés na plataforma)
@@ -535,7 +534,7 @@ function showReview(sets, { title, video, timeOf, meta = {} }) {
   render();
   $('vstat').textContent = sets.length ? `${sets.length} ${sets.length > 1 ? 'séries' : 'série'}. Confira o exercício e coloque a carga de cada uma.` : 'Nenhuma série encontrada. O corpo inteiro precisa aparecer e cada série começa com você parado na posição inicial.';
   const sv = $('saveAll'); sv.hidden = !sets.length; sv.disabled = false;
-  const toDraft = !video && window.camTarget && window.camTarget();
+  const toDraft = window.camTarget && window.camTarget();
   sv.textContent = toDraft ? 'Adicionar ao treino em andamento' : 'Salvar treino';
   sv.onclick = () => {
     const keep = sets.filter(x => !x.skip);
@@ -851,7 +850,7 @@ $('file').addEventListener('change', async e => {
 if (/[?&]debug/.test(location.search)) window.__rt = { showReview, Locker };
 // interface para o resto do app (shell.js)
 window.RT = {
-  get db() { return db }, get me() { return me }, saveDb, EX, thr, uid, esc, fmtKg, fmtDur, clock, showLogin, renderHome,
+  get db() { return db }, get me() { return me }, saveDb, cfg, saveCfg, EX, thr, uid, esc, fmtKg, fmtDur, clock, showLogin, renderHome,
   startCamera(mode = 'auto') { if (!me) { showLogin(); return } const sel = $('exSel'); sel.value = [...sel.options].some(o => o.value === mode) ? mode : 'auto'; $('startBtn').click() },
   get modelReady() { return ready }
 };

@@ -8,7 +8,7 @@ Web app estático, sem backend. Publicado na Vercel a cada push na `main`: https
 |---|---|
 | `index.html` | Telas e CSS: início, câmera ao vivo, resumo/vídeo, folhas, entrada (perfil) |
 | `app.js` | Câmera, motor de detecção, revisão de séries, banco local e perfis (ver mapa abaixo). Expõe `window.RT` |
-| `shell.js` | App em abas: Hoje, Treino (manual + programas), Nutrição, Evolução, Perfil; coach (Alunos, Treinos); links de compartilhamento; foto do prato |
+| `shell.js` | App em abas: Hoje, Treino (treino com câmera opcional + programas), Nutrição, Evolução (Treinos e Corpo), Perfil; módulos (`MODS`, `mod()`); coach (Alunos, Treinos); links; foto do prato |
 | `foods.js` | Tabela TACO compacta (597 alimentos, por 100 g) |
 | `sw.js` | Service worker: cache do app e do modelo para funcionar offline (só em HTTPS) |
 | `api/_lib/ai.js` | Conector de IA: vários provedores, troca por variável de ambiente, reserva automática (ver `docs/tecnico/conector-ia.md`) |
@@ -55,6 +55,10 @@ Vídeos públicos de agachamento sem carga (repositório `twixupmysleeve/posture
 | série de 64 s | diagonal | ~23 | 22 |
 
 A única perda é a repetição feita no 1º segundo do vídeo, antes de o app armar.
+
+## Teste da interface
+
+`tests/e2e.py` percorre os fluxos (pessoa nova e módulos, peso, refeições extras, treino com câmera, programa ditado, Perfil) com os dados de `tests/seed.js` e tira capturas: `python3 -m http.server 8766` na raiz e depois `python3 tests/e2e.py /tmp/shots dark` (ou `light`).
 
 ## Como testar sem celular
 
