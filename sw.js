@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir e funcionar sem internet (academia com sinal ruim).
 // Estratégia: serve do cache na hora e atualiza em segundo plano (a versão nova vale na próxima abertura).
-const CACHE = 'rt-v5';
+const CACHE = 'rt-v6';
 const CORE = ['/', '/index.html', '/app.js', '/coach.js', '/shell.js', '/foods.js', '/loader.js', '/models.js', '/pose.js',
   '/pose_solution_packed_assets_loader.js', '/pose_solution_simd_wasm_bin.js', '/pose_solution_simd_wasm_bin.wasm',
   '/pose_solution_wasm_bin.js', '/pose_solution_wasm_bin.wasm', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/apple-touch-icon.png',

@@ -103,3 +103,12 @@ Em 3D, quanto a orelha está à frente da linha do tronco, na direção para ond
 - Treino › Calistenia mostra a progressão de cada habilidade com o melhor tempo por variação (meta: 10 s com boa forma para passar à próxima).
 
 A trava de pessoa passou a aceitar a mesma posição + mesma roupa mesmo quando a proporção 3D oscila (na barra fixa a estimativa 3D variava 10×), e descarta proporções fora da faixa humana como referência.
+
+Calibração da parada de mão com um vídeo real enviado pelo Fernando (demonstração "problema × solução", de lado):
+
+| Trecho | Vertical | Ombros | Linha do corpo | Cabeça |
+|---|---|---|---|---|
+| Problema (banana, ombros fechados) | 14° | 160° | 62° | −50° |
+| Solução (corpo empilhado) | 3–4° | 175° | 3° | −27 a −30° |
+
+Daí: ombros ok a partir de 170°, braços ok a partir de 155° (o cotovelo travado mede 155–160° em 3D), variação da parada de mão decidida só pelos joelhos (a banana curva o quadril com as pernas esticadas). Como uma posição pode melhorar ou piorar enquanto é segurada, o resumo mostra a qualidade a cada 0,5 s e a nota do melhor trecho de 3 s.

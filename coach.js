@@ -137,12 +137,13 @@ function handstand(lm, wl, f) {
   const S = [[11, 23, 25, 27], [12, 24, 26, 28]].map(([s1, h, k, a]) => ({ knee: a3(wl[h], wl[k], wl[a]), hip: a3(I(s1), I(h), I(k)), line: a3(I(s1), I(h), I(a)), len: Math.hypot(wl[a].x - wl[h].x, wl[a].y - wl[h].y, wl[a].z - wl[h].z) }));
   const straight = S.map(x => x.knee > 150 && x.hip > 140), bent = S.map(x => x.knee < 125);
   const spread = Math.hypot(wl[27].x - wl[28].x, wl[27].y - wl[28].y, wl[27].z - wl[28].z) / (((S[0].len + S[1].len) / 2) || 1);
-  const variant = straight[0] && straight[1] ? (spread > .55 ? 'straddle' : 'reta') : bent[0] && bent[1] ? 'tuck' : 'uma';
+  const kS = S.map(x => x.knee > 140), kB = S.map(x => x.knee < 115);
+  const variant = kB[0] && kB[1] ? 'tuck' : kB[0] !== kB[1] && (kS[0] || kS[1]) ? 'uma' : spread > .55 ? 'straddle' : 'reta';
   // inclinação da linha mão → pé (ou quadril) em relação à vertical
   const top = legsVis ? an : hp, vang = deg(Math.atan2(top.x - wr.x, wr.y - top.y));
   // abertura dos ombros: ângulo braço × tronco (180° = ombro totalmente aberto)
   const shA = a3(wr, sh, hp);
-  const legs = variant === 'reta' || variant === 'straddle' ? [0, 1] : variant === 'uma' ? [straight[0] ? 0 : 1] : [];
+  const legs = variant === 'reta' || variant === 'straddle' ? [0, 1] : variant === 'uma' ? [kS[0] ? 0 : 1] : [];
   return { ok, variant, rank: HAND.findIndex(x => x[0] === variant), ang: vang, shoulder: shA, elbow: f.elbow, spread,
     line: legs.length && legsVis ? 180 - Math.min(...legs.map(i => S[i].line)) : null, knee: legs.length ? Math.min(...legs.map(i => S[i].knee)) : null };
 }
@@ -153,28 +154,32 @@ const HOLDS = {
   'parada-mao': { name: 'Parada de mão', ladder: HAND, key: 'hs' }
 };
 const holdName = (kind, v) => { const H = HOLDS[kind]; if (!v) return H ? H.name : ''; return ((H ? H.ladder : LEVER).find(x => x[0] === v) || [0, v])[1] };
-function holdChecks(kind, F, M, sd) {
+// v = { ang, shoulder, line, elbow, knee, head, sd }: medianas da posição inteira ou valores de um quadro (sd = null)
+function holdEval(kind, v) {
   const C = [], ck = (label, value, st, w, cue) => C.push({ label, value, st, w, cue: st && st !== 'ok' ? cue : null });
-  const hd = headOf(F);
+  const { ang, shoulder: sha, line, elbow, knee, head: hd, sd } = v;
   if (kind === 'parada-mao') {
-    const ang = M('ang'), sha = M('shoulder'), line = M('line'), elbow = M('elbow'), knee = M('knee');
-    ck('Corpo na vertical', sgn(ang) + '°', st3(Math.abs(ang), 8, 15), 3, `O corpo inclinou ${num(Math.abs(ang))}° para ${ang > 0 ? 'um lado' : 'o outro'}: empilhe quadril e pés sobre as mãos`);
-    ck('Ombros abertos', num(sha) + '°', st3(sha, 165, 150, true), 3, `Ombros fechados (${num(sha)}°): empurre o chão e leve as orelhas para entre os braços`);
-    ck('Linha do corpo', line == null ? 'só com perna estendida' : num(line) + '°', line == null ? null : st3(line, 10, 20), 2, `Corpo em banana (${num(line)}°): contraia abdômen e glúteos e encaixe o quadril`);
-    ck('Braços estendidos', num(elbow) + '°', st3(elbow, 165, 150, true), 2, `Cotovelos dobrados (${num(elbow)}°): trave os braços`);
+    ck('Corpo na vertical', sgn(ang) + '°', st3(Math.abs(ang), 8, 15), 3, `O corpo inclinou ${num(Math.abs(ang))}°: empilhe quadril e pés sobre as mãos`);
+    ck('Ombros abertos', num(sha) + '°', st3(sha, 170, 158, true), 3, `Ombros fechados (${num(sha)}°): empurre o chão e leve as orelhas para entre os braços`);
+    ck('Linha do corpo', line == null ? 'só com perna estendida' : num(line) + '°', line == null ? null : st3(line, 10, 22), 3, `Corpo em banana (${num(line)}°): contraia abdômen e glúteos e encaixe o quadril (retroversão)`);
+    ck('Braços estendidos', num(elbow) + '°', st3(elbow, 155, 140, true), 2, `Cotovelos dobrados (${num(elbow)}°): trave os braços`);
     ck('Pernas estendidas', knee == null ? 'grupada' : num(knee) + '°', knee == null ? null : st3(knee, 160, 145, true), 1, `Joelho dobrado (${num(knee)}°): estique as pernas e aponte os pés`);
-    ck('Cabeça neutra', hd == null ? '—' : sgn(hd) + '°', hd == null ? null : Math.abs(hd) <= 30 ? 'ok' : Math.abs(hd) <= 45 ? 'warn' : 'bad', 1, 'Cabeça muito fora da linha: olhe para o chão entre as mãos, sem forçar o pescoço');
-    ck('Estabilidade', '±' + num(sd, 1) + '°', st3(sd, 3, 6), 1, 'O corpo oscilou: corrija o equilíbrio com os dedos das mãos');
-    return { C, nums: { ang, shoulder: sha, line, elbow, knee, sd, head: hd } };
+    ck('Cabeça neutra', hd == null ? '—' : sgn(hd) + '°', hd == null ? null : Math.abs(hd) <= 35 ? 'ok' : Math.abs(hd) <= 45 ? 'warn' : 'bad', 1, 'Você está olhando longe à frente: olhe para o chão entre as mãos, com a cabeça entre os braços');
+    ck('Estabilidade', sd == null ? '—' : '±' + num(sd, 1) + '°', sd == null ? null : st3(sd, 3, 6), 1, 'O corpo oscilou: corrija o equilíbrio com os dedos das mãos');
+    return C;
   }
-  const ang = M('ang'), line = M('line'), elbow = M('elbow'), knee = M('knee');
   ck('Corpo na horizontal', sgn(ang) + '°', st3(Math.abs(ang), 10, 20), 3, ang > 0 ? `O quadril ficou ${num(ang)}° abaixo dos ombros: suba o quadril até a horizontal` : `O quadril ficou ${num(-ang)}° acima dos ombros: desça até a horizontal`);
   ck('Quadril alinhado', line == null ? 'só com perna estendida' : num(line) + '°', line == null ? null : st3(line, 12, 22), 2, `Quadril dobrado ${num(line)}°: estenda o quadril e contraia os glúteos`);
-  ck('Braços estendidos', num(elbow) + '°', st3(elbow, 160, 145, true), 2, `Cotovelos dobrados (${num(elbow)}°): trave os braços`);
+  ck('Braços estendidos', num(elbow) + '°', st3(elbow, 155, 140, true), 2, `Cotovelos dobrados (${num(elbow)}°): trave os braços`);
   ck('Pernas estendidas', knee == null ? 'tuck' : num(knee) + '°', knee == null ? null : st3(knee, 160, 145, true), 1, `Joelho dobrado (${num(knee)}°): estique as pernas e aponte os pés`);
   ck('Cabeça neutra', hd == null ? '—' : sgn(hd) + '°', headSt(hd), 1, hd != null && headCue(hd));
-  ck('Estabilidade', '±' + num(sd, 1) + '°', st3(sd, 4, 8), 1, 'O corpo oscilou: segure firme e respire curto');
-  return { C, nums: { ang, line, elbow, knee, sd, head: hd } };
+  ck('Estabilidade', sd == null ? '—' : '±' + num(sd, 1) + '°', sd == null ? null : st3(sd, 4, 8), 1, 'O corpo oscilou: segure firme e respire curto');
+  return C;
+}
+const scoreOf = C => { let got = 0, tot = 0; for (const c of C) if (c.st) { tot += c.w; got += c.st === 'ok' ? c.w : c.st === 'warn' ? c.w / 2 : 0 } return tot ? Math.round(got / tot * 100) : null };
+function holdChecks(kind, F, M, sd) {
+  const v = { ang: M('ang'), shoulder: M('shoulder'), line: M('line'), elbow: M('elbow'), knee: M('knee'), head: headOf(F), sd };
+  return { C: holdEval(kind, v), nums: v };
 }
 // cronometra a posição segurada e avalia no fim
 class Hold {
@@ -201,12 +206,17 @@ class Hold {
     const M = k => median(F.map(x => x[k]).filter(v => v != null && isFinite(v)));
     const angs = F.map(x => x.ang), am = angs.reduce((a, b) => a + b, 0) / angs.length, sd = Math.sqrt(angs.reduce((a, b) => a + (b - am) ** 2, 0) / angs.length);
     const { C, nums } = holdChecks(this.kind, F, M, sd);
-    let got = 0, tot = 0; for (const c of C) if (c.st) { tot += c.w; got += c.st === 'ok' ? c.w : c.st === 'warn' ? c.w / 2 : 0 }
-    const score = tot ? Math.round(got / tot * 100) : null;
+    const score = scoreOf(C);
+    // qualidade ao longo do tempo (blocos de 0,5 s) e o melhor trecho de 3 s
+    const t0 = F[0].t, fs = F.map(x => ({ t: x.t - t0, s: scoreOf(holdEval(this.kind, { ...x, sd: null })) })).filter(x => x.s != null);
+    const nb = Math.max(1, Math.ceil(dur / .5)), tl = [...Array(nb)].map((_, i) => { const b = fs.filter(x => x.t >= i * .5 && x.t < (i + 1) * .5); return b.length ? Math.round(b.reduce((a, x) => a + x.s, 0) / b.length) : null });
+    const W = Math.min(6, nb); let best = null;
+    for (let i = 0; i + W <= nb; i++) { const w = tl.slice(i, i + W).filter(v => v != null); if (w.length < W / 2) continue; const m = Math.round(w.reduce((a, b) => a + b, 0) / w.length); if (!best || m > best.score) best = { from: i * .5, to: (i + W) * .5, score: m } }
     const worst = C.filter(c => c.st === 'bad').sort((a, b) => b.w - a.w)[0] || C.filter(c => c.st === 'warn').sort((a, b) => b.w - a.w)[0];
     const LD = HOLDS[this.kind].ladder, nextV = LD[LD.findIndex(x => x[0] === variant) + 1];
     const cue = worst ? worst.cue : dur >= 10 && nextV ? `Posição limpa e ${num(dur)} s: já dá para treinar a variação ${nextV[1].toLowerCase()}` : 'Posição limpa. Segure mais tempo para progredir.';
-    return { kind: this.kind, variant, by, dur, end: F[F.length - 1].t, score, checks: C, cue, cueSt: worst ? worst.st : 'ok', nums };
+    const better = best && score != null && best.score - score >= 20 ? ` Seu melhor trecho (do segundo ${num(best.from, 1)} ao ${num(best.to, 1)} da posição) teve nota ${best.score}: é essa posição que você quer repetir.` : '';
+    return { kind: this.kind, variant, by, dur, end: F[F.length - 1].t, score, checks: C, cue: (better ? cue.replace(/\.?$/, '.') : cue) + better, cueSt: worst ? worst.st : 'ok', nums, tl, best };
   }
 }   // na rosca o trabalho é fechar o cotovelo; nos outros, abrir
 const st3 = (v, ok, warn, hi = false) => v == null || !isFinite(v) ? null : hi ? (v >= ok ? 'ok' : v >= warn ? 'warn' : 'bad') : (v <= ok ? 'ok' : v <= warn ? 'warn' : 'bad');
@@ -241,14 +251,14 @@ function liveMetrics(ex, s, thr) {
   } else if (ex === 'parada-mao' && s.hs) {
     const H = s.hs;
     add('Vertical', H.ang, '°Δ', st3(Math.abs(H.ang), 8, 15), 'hip');
-    add('Ombros', H.shoulder, '°', st3(H.shoulder, 165, 150, true), 'sh');
-    add('Linha do corpo', H.line, '°', H.line == null ? null : st3(H.line, 10, 20), 'torso');
-    add('Braços', H.elbow, '°', st3(H.elbow, 165, 150, true), 'el');
+    add('Ombros', H.shoulder, '°', st3(H.shoulder, 170, 158, true), 'sh');
+    add('Linha do corpo', H.line, '°', H.line == null ? null : st3(H.line, 10, 22), 'torso');
+    add('Braços', H.elbow, '°', st3(H.elbow, 155, 140, true), 'el');
   } else if (ex === 'backlever' && s.lever) {
     const L = s.lever;
     add('Horizontal', L.ang, '°Δ', st3(Math.abs(L.ang), 10, 20), 'torso');
     add('Quadril', L.line, '°', L.line == null ? null : st3(L.line, 12, 22), 'hip');
-    add('Braços', L.elbow, '°', st3(L.elbow, 160, 145, true), 'el');
+    add('Braços', L.elbow, '°', st3(L.elbow, 155, 140, true), 'el');
     add('Pernas', L.knee, '°', L.knee == null ? null : st3(L.knee, 160, 145, true), 'kn');
   } else if (ex === 'curl') {
     add('Cotovelo', s.a, '°', s.a == null ? null : s.a <= thr ? 'ok' : 'info', 'el');
@@ -256,7 +266,7 @@ function liveMetrics(ex, s, thr) {
     add('Tronco × início', s.torsoD, '°Δ', st3(Math.abs(s.torsoD ?? 0), 6, 12), 'torso');
     add('Ombro subiu', s.shRise, 'cm', st3(s.shRise, 3, 6), 'sh');
   }
-  if (s.head != null && M.length) add('Cabeça', s.head, '°Δ', ex === 'parada-mao' ? (Math.abs(s.head) <= 30 ? 'ok' : Math.abs(s.head) <= 45 ? 'warn' : 'bad') : headSt(s.head), 'head');
+  if (s.head != null && M.length) add('Cabeça', s.head, '°Δ', ex === 'parada-mao' ? (Math.abs(s.head) <= 35 ? 'ok' : Math.abs(s.head) <= 45 ? 'warn' : 'bad') : headSt(s.head), 'head');
   return M;
 }
 
@@ -555,6 +565,9 @@ function holdReview(el, set) {
     <div class="row sp nowrap"><b style="font-size:17px">Análise do coach</b><span class="cr-avg ${scoreCls(h.score)}">${h.score ?? '—'}<small>/100</small></span></div>
     <div><div style="display:flex;height:12px;border-radius:6px;overflow:hidden">${LD.filter(([k]) => h.by[k]).map(([k]) => `<i style="flex:${h.by[k]};background:${cols[k]}"></i>`).join('')}</div>
       <div class="row mut small" style="gap:10px;margin-top:6px;flex-wrap:wrap">${LD.filter(([k]) => h.by[k]).map(([k, l]) => `<span><b style="color:${cols[k]}">■</b> ${l} ${num(h.by[k], 1)} s</span>`).join('')}</div></div>
+    ${h.tl && h.tl.length > 1 ? `<div><div class="mut small" style="margin-bottom:5px">Qualidade ao longo do tempo${h.best ? ` · melhor trecho: <b style="color:var(--ink)">${h.best.score}</b> (${num(h.best.from, 1)}–${num(h.best.to, 1)} s)` : ''}</div>
+      <div style="display:flex;gap:2px;height:16px">${h.tl.map(v => `<i style="flex:1;border-radius:3px;background:${v == null ? 'var(--line)' : v >= 85 ? COL.ok : v >= 65 ? COL.warn : COL.bad}" title="${v ?? '—'}"></i>`).join('')}</div>
+      <div class="row sp mut small" style="margin-top:3px"><span>0 s</span><span>${num(h.dur, 1)} s</span></div></div>` : ''}
     <div class="cr-n">${[['Tempo', num(h.dur, 1) + ' s'], kind === 'parada-mao' ? ['Corpo × vertical', sgn(h.nums.ang) + '°'] : ['Corpo × horizontal', sgn(h.nums.ang) + '°'], kind === 'parada-mao' ? ['Ombros', num(h.nums.shoulder) + '°'] : ['Quadril', h.nums.line == null ? '—' : num(h.nums.line) + '°'], ['Braços', num(h.nums.elbow) + '°'], ['Cabeça', h.nums.head == null ? '—' : sgn(h.nums.head) + '°'], ['Oscilação', '±' + num(h.nums.sd, 1) + '°']].map(([l, v]) => `<span><small>${l}</small><b>${v}</b></span>`).join('')}</div>
     <div class="cr-c">${h.checks.map(c => `<div class="${c.st ? '' : 'na'}"><u class="${c.st || 'na'}"></u><span>${c.label}</span><b>${esc(c.value)}</b></div>`).join('')}</div>
     <div class="cp-cue ${h.cueSt}">${esc(h.cue)}</div>
