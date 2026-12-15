@@ -153,7 +153,7 @@ func (s *Service) SeedDemo() error {
 			return err
 		}
 	}
-	return nil
+	return s.seedDomains(tid) // peso, check-ins, sessões e notificações (domains_seed.go)
 }
 
 func (s *Service) seedDemoEvents(sid int64, st demoStory, today, now time.Time, rng *rand.Rand, nd int) error {
