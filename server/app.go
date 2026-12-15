@@ -72,6 +72,7 @@ func (a *App) Handler() http.Handler {
 	// Demo
 	mux.HandleFunc("GET /api/v1/dev/outbox", a.optAuth(a.outbox))
 	mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", a.optAuth(a.seed))
+	a.registerInsights(mux) // insights, CRM, IA e Forms (insights.go)
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
