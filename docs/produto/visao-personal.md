@@ -111,6 +111,18 @@ Anamnese tem dado de saúde (lesões, medicamentos, doenças): **dado pessoal se
 - O aluno precisa saber quais eventos o treinador vê. Hoje isso não está na tela.
 - Antes de usar com gente real: base legal, consentimento específico, retenção, exportação e exclusão, isolamento por vínculo, auditoria e criptografia.
 
+## Dores do MFit Personal e como este produto resolve
+
+O fundador usa o MFit Personal hoje e descreveu três dores concretas. Elas guiam o que foi priorizado depois do primeiro MVP:
+
+| Dor no MFit Personal | Como este produto resolve |
+|---|---|
+| **O cronômetro do treino nunca para.** Já apareceu um treino com 50.000 minutos, porque o aluno esquece de finalizar. | A sessão de treino **fecha sozinha**: o servidor encerra por inatividade ou limite de duração e marca o treino como "encerrado automaticamente". A duração nunca passa de um teto razoável, então estatística e heatmap não são contaminados por um treino esquecido. |
+| **O peso é mandado na mão toda semana.** O aluno manda foto da balança ou mensagem no WhatsApp e o personal digita em outro lugar. | O aluno registra **peso e medidas** no app, com data, e o personal vê a curva no perfil. Há também **check-in semanal** (peso, como se sentiu, sono, dor) que o app lembra o aluno de fazer. O personal para de cobrar e de transcrever. |
+| **Não existe notificação.** O personal só descobre que o aluno sumiu quando vai olhar. | **Notificações** para o personal por SSE (sino dentro do app, em tempo real) e web push (com o app fechado): aluno concluiu treino, mandou check-in, bateu recorde, ou parou de treinar. Para o aluno: lembrete de treino e de check-in. |
+
+Tudo isso mantém a tese central: o dado do treino e do corpo pertence ao aluno e sobrevive à troca de personal. Os eventos são separados por tipo (**força** e **cardio** têm modalidade, minutos e distância próprias), para não somar tudo como "minutos de treino".
+
 ## Próximos passos
 
 1. Aceite do aluno: ao entrar pelo convite, ele vê o que o personal enxerga e confirma.
@@ -123,6 +135,7 @@ Anamnese tem dado de saúde (lesões, medicamentos, doenças): **dado pessoal se
 8. Auth de verdade (hash forte, sessão com expiração, recuperação de senha, 2FA para o personal).
 9. Separar identidade do aluno da relação com o treinador (`CoachingRelationship`, `AccessGrant`).
 10. Notas privadas do treinador, separadas do que é compartilhável.
+11. **Kubernetes**: empacotar o servidor Go em imagem mínima e rodar em Kubernetes (Deployment com 2+ réplicas, probe em `/api/v1/health`, Secret para chaves VAPID e da IA, Ingress com TLS). Pré-requisitos: trocar o SQLite local por Postgres gerenciado, tirar o estado em memória (conexões SSE precisam de um barramento tipo Redis ou LISTEN/NOTIFY para funcionar com várias réplicas) e rodar o worker da *outbox* e dos lembretes como Job/CronJob separado. Só vale a pena depois de haver personais reais usando; antes disso, uma VM com o binário basta.
 
 ## Perguntas em aberto
 
