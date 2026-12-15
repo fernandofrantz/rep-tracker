@@ -9,11 +9,13 @@ import (
 	"strings"
 
 	"rep-tracker/server/internal/auth"
+	"rep-tracker/server/internal/kit"
 	"rep-tracker/server/internal/platform/httpx"
 )
 
 type Service struct {
-	db *sql.DB
+	db     *sql.DB
+	notify kit.Notifier
 }
 
 func New(db *sql.DB) *Service { return &Service{db: db} }
@@ -27,6 +29,8 @@ type LibExercise struct {
 	Grupo       string `json:"grupo"`
 	Equipamento string `json:"equipamento"`
 	Privado     bool   `json:"privado"`
+	VideoURL    string `json:"video_url"`
+	VideoThumb  string `json:"video_thumb"`
 }
 
 var gruposOrdem = []string{"Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Pernas", "Glúteos", "Panturrilha", "Abdômen", "Cardio"}
@@ -69,7 +73,7 @@ func flat(s string) string { return accents.Replace(strings.ToLower(strings.Trim
 
 func (s *Service) ListExercises(w http.ResponseWriter, r *http.Request) {
 	q, g := flat(r.URL.Query().Get("q")), flat(r.URL.Query().Get("grupo"))
-	rows, err := s.db.Query("SELECT id, trainer_id IS NOT NULL, name, grupo, equipamento FROM exercises WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY grupo, name COLLATE NOCASE", auth.TrainerID(r))
+	rows, err := s.db.Query("SELECT e.id, e.trainer_id IS NOT NULL, e.name, e.grupo, e.equipamento, COALESCE(o.video_url, e.video_url), COALESCE(o.video_thumb, e.video_thumb) FROM exercises e LEFT JOIN exercise_video_overrides o ON o.exercise_id = e.id AND o.trainer_id = ? WHERE e.trainer_id IS NULL OR e.trainer_id = ? ORDER BY e.grupo, e.name COLLATE NOCASE", auth.TrainerID(r), auth.TrainerID(r))
 	if err != nil {
 		httpx.Internal(w, err)
 		return
@@ -78,7 +82,7 @@ func (s *Service) ListExercises(w http.ResponseWriter, r *http.Request) {
 	out := []LibExercise{}
 	for rows.Next() {
 		var e LibExercise
-		if err := rows.Scan(&e.ID, &e.Privado, &e.Name, &e.Grupo, &e.Equipamento); err != nil {
+		if err := rows.Scan(&e.ID, &e.Privado, &e.Name, &e.Grupo, &e.Equipamento, &e.VideoURL, &e.VideoThumb); err != nil {
 			httpx.Internal(w, err)
 			return
 		}
