@@ -7,7 +7,7 @@
 - Qualquer chamada a modelo de IA no servidor passa por `api/_lib/ai.js` (ver `docs/tecnico/conector-ia.md`). Nunca chame um provedor direto.
 - Novas decisões de produto vão para `docs/produto/`; bugs vão para `docs/prototipo/bugs-conhecidos.md`.
 
-## HANDOFF — Postgres (branch personal-view-postgres, 15/12/2026, ~19:40)
+## HANDOFF — Postgres (branch personal-view-postgres, 15/12/2026, ~19:55; já inclui personal-view até b1bfff7)
 
 **Objetivo:** rodar o backend em Postgres desde já (sem migração depois), mantendo o código limpo e pronto pra microsserviços.
 

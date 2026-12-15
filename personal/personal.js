@@ -404,7 +404,7 @@ function pcHighlights(ins) {
   return '<div class="hl">' + l.map(x => '<div class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b>' + (x.detail ? '<span>' + esc(x.detail) + '</span>' : '') + '</div></div>').join('') + '</div>';
 }
 function drawInsights(s, ins) {
-  const box = $('#insCard'); const list = Array.isArray(ins) ? ins : [];
+  const box = $('#insCard'); const list = (Array.isArray(ins) ? ins : []).filter(x => !(x.kind === 'anamnese_flag' && $('#flags .alert')));
   const sevOrder = { bad: 0, warn: 1, good: 2 };
   box.innerHTML = '<div class="panel-h"><div><h2>Insights</h2><div class="sub">' + (ins ? 'O que os dados dizem sobre ' + esc(firstName(s.name)) : 'Aparecem quando o servidor de insights estiver ligado') + '</div></div><button class="btn sm" id="aiBtn">' + ic('spark') + 'Resumo com IA</button></div>' +
     '<div id="aiOut"></div>' +
@@ -487,6 +487,7 @@ function drawFlags(an) {
   const box = $('#flags'); if (!box) return;
   const fl = an ? redFlags(groupAnamnese(an.answers || [])) : [];
   if (!fl.length) { box.innerHTML = ''; return; }
+  const seenD = new Set(); fl.forEach(f => { if (f.d && seenD.has(f.d)) f.d = ''; else if (f.d) seenD.add(f.d); });
   const bad = fl.some(f => f.lvl === 'bad');
   box.innerHTML = '<section class="alert ' + (bad ? 'bad' : 'warn') + ' rise"><div class="alert-h"><span class="alert-ic">!</span><div><b>Atenção antes de prescrever</b><div class="small">' + plural(fl.length, 'ponto', 'pontos') + ' da anamnese pedem cuidado</div></div></div><ul>' +
     fl.map(f => '<li class="' + f.lvl + '"><span class="dot"></span><div><b>' + esc(f.t) + '</b>' + (f.d ? '<span>' + esc(f.d) + '</span>' : '') + '</div></li>').join('') + '</ul></section>';
@@ -737,7 +738,7 @@ function openNotif() {
     '<div class="push-box"><span class="pm-ic">' + ic('bell') + '</span><span class="or-t"><b>Notificações no celular</b><span id="pushTxt">' + (!pushOk ? 'Este navegador não aceita push. No iPhone, adicione à Tela de Início antes.' : Notification.permission === 'granted' && localStorage.getItem('pv_push') ? 'Ativadas neste aparelho.' : 'Receba "Marina se pesou: 68,4 kg" mesmo com o app fechado.') + '</span></span>' +
     (pushOk && !(Notification.permission === 'granted' && localStorage.getItem('pv_push')) ? '<button class="btn sm pri" id="pushBtn">Ativar notificações no celular</button>' : '') + '</div>', () => {
     drawNotifs();
-    const all = $('#nAll'); if (all) all.onclick = () => { notif.list.filter(n => !nRead(n)).forEach(n => { n.lida = true; api('/notificacoes/' + encodeURIComponent(n.id) + '/lida', { method: 'POST', body: {} }).catch(() => {}); }); notifBadge(); drawNotifs(); all.remove(); };
+    const all = $('#nAll'); if (all) all.onclick = () => { notif.list.forEach(n => { n.lida = true; }); api('/notificacoes/lidas', { method: 'POST', body: {} }).catch(() => {}); notifBadge(); drawNotifs(); all.remove(); };
     const pb = $('#pushBtn'); if (pb) pb.onclick = () => enablePush(pb);
   });
 }
@@ -763,13 +764,13 @@ const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? 
 const fmtN = (n, d = 1) => String(Math.round(n * 10 ** d) / 10 ** d).replace('.', ',');
 function firstArr(x, keys) { if (Array.isArray(x)) return x; if (!x || typeof x !== 'object') return []; for (const k of keys) if (Array.isArray(x[k])) return x[k]; const a = Object.values(x).find(Array.isArray); return a || []; }
 function weightPoints(m) {
-  let a = firstArr(m, ['peso', 'pesos', 'weight', 'metrics', 'metricas', 'items']);
+  let a = firstArr(m, ['entries', 'peso', 'pesos', 'weight', 'metrics', 'metricas', 'items']);
   if (a.some(p => p && (p.kind || p.tipo || p.metric))) a = a.filter(p => /peso|weight/i.test(p.kind || p.tipo || p.metric || ''));
   return a.map(p => ({ at: parseD(p.date || p.data || p.at || p.em || p.created_at), v: num(p.weight_kg ?? p.value ?? p.valor ?? p.peso ?? p.kg ?? p.weight) })).filter(p => p.at && p.v != null).sort((a, b) => a.at - b.at);
 }
 function weightCard(pts, bs) {
   const imc = bs && num(bs.imc) != null ? '<span class="chip">IMC ' + fmtN(num(bs.imc)) + '</span>' : '';
-  if (!pts.length) return '<section class="card rise"><div class="panel-h"><div><h2>Peso</h2>' + (bs && bs.weight_kg ? '<div class="sub">Informado na anamnese</div>' : '') + '</div>' + (bs && bs.weight_kg ? '<div class="wt"><span class="num">' + fmtN(num(bs.weight_kg)) + '</span><small>kg</small></div>' : '') + '</div>' + (imc ? '<div class="wk-chips" style="margin-bottom:12px">' + imc + (bs.height_cm ? '<span class="chip">' + bs.height_cm + ' cm</span>' : '') + '</div>' : '') + '<div class="empty slim"><h3>Sem pesagens ainda</h3><p>Quando o aluno se pesar pelo app, a curva aparece aqui.</p></div></section>';
+  if (!pts.length) return '<section class="card rise"><div class="panel-h"><div><h2>Peso</h2>' + (bs && bs.weight_kg ? '<div class="sub">' + (bs.weight_source === 'anamnese' ? 'Informado na anamnese' : 'Última medida') + '</div>' : '') + '</div>' + (bs && bs.weight_kg ? '<div class="wt"><span class="num">' + fmtN(num(bs.weight_kg)) + '</span><small>kg</small></div>' : '') + '</div>' + (imc ? '<div class="wk-chips" style="margin-bottom:12px">' + imc + (bs.height_cm ? '<span class="chip">' + bs.height_cm + ' cm</span>' : '') + '</div>' : '') + '<div class="empty slim"><h3>Sem pesagens ainda</h3><p>Quando o aluno se pesar pelo app, a curva aparece aqui.</p></div></section>';
   const W = 320, H = 110, pad = 6, vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1, t0 = +pts[0].at, t1 = +pts[pts.length - 1].at || t0 + 1;
   const xy = pts.map(p => [pad + (pts.length === 1 ? (W - 2 * pad) : (p.at - t0) / ((t1 - t0) || 1) * (W - 2 * pad)), pad + (1 - (p.v - lo) / span) * (H - 2 * pad)]);
   const line = xy.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');

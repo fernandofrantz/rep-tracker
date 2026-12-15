@@ -1,5 +1,5 @@
 // Package kittest tem dublês para testar os domínios sem o servidor inteiro:
-// banco SQLite temporário com as tabelas base, Auth fixo e Notifier que grava.
+// banco de teste migrado (SQLite temporário ou Postgres), Auth fixo e Notifier que grava.
 package kittest
 
 import (
@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"rep-tracker/server/internal/kit"
 	"rep-tracker/server/internal/platform/db"
 	"rep-tracker/server/internal/platform/db/dbtest"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // fixtures usa ids fixos; no Postgres isso pede OVERRIDING SYSTEM VALUE (colunas GENERATED ALWAYS).

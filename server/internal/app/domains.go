@@ -13,8 +13,9 @@ import (
 	"rep-tracker/server/internal/activity"
 	"rep-tracker/server/internal/bodymetrics"
 	"rep-tracker/server/internal/checkin"
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/insights"
 	"rep-tracker/server/internal/notify"
+	"rep-tracker/server/internal/platform/kit"
 	"rep-tracker/server/internal/sessions"
 )
 
@@ -30,7 +31,24 @@ func (w workoutLogger) LogWorkout(_ context.Context, studentID int64, at time.Ti
 // VideoNotifier é quem precisa avisar o treinador ao vivo (pedido de vídeo em exercises).
 type VideoNotifier interface{ SetNotifier(kit.Notifier) }
 
-func (a *App) registerDomains(mux *http.ServeMux, videos VideoNotifier) {
+// checkinSource adapta checkin.Service para insights.CheckinSource (sem import entre os domínios).
+type checkinSource struct{ ck *checkin.Service }
+
+func (c checkinSource) Checkins(ctx context.Context, ids []int64, since time.Time) (map[int64][]insights.Checkin, error) {
+	got, err := c.ck.Since(ctx, ids, since)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64][]insights.Checkin, len(got))
+	for id, rs := range got {
+		for _, r := range rs {
+			out[id] = append(out[id], insights.Checkin{At: r.At, Humor: r.Humor, Dor: r.Dor, Nota: r.Nota})
+		}
+	}
+	return out, nil
+}
+
+func (a *App) registerDomains(mux *http.ServeMux, videos VideoNotifier, in *insights.Service) {
 	ctx := context.Background()
 	auth := kit.TokenAuth{DB: a.DB}
 	now := time.Now
@@ -45,12 +63,21 @@ func (a *App) registerDomains(mux *http.ServeMux, videos VideoNotifier) {
 	if _, err := bodymetrics.Register(ctx, mux, bodymetrics.Deps{DB: a.DB, Auth: auth, Notifier: notifier, Activity: events, Anamnese: bodymetrics.SQLAnamnese{DB: a.DB}, Now: now}); err != nil {
 		slog.Error("bodymetrics não iniciou", "err", err)
 	}
-	if _, err := checkin.Register(ctx, mux, checkin.Deps{DB: a.DB, Auth: auth, Notifier: notifier, Activity: events, Now: now}); err != nil {
+	if ck, err := checkin.Register(ctx, mux, checkin.Deps{DB: a.DB, Auth: auth, Notifier: notifier, Activity: events, Now: now}); err != nil {
 		slog.Error("checkin não iniciou", "err", err)
+	} else {
+		a.WireCheckinInsights(in, ck) // humor baixo e dor relatada viram insights
 	}
 	if s, err := sessions.Register(ctx, mux, sessions.Deps{DB: a.DB, Auth: auth, Workout: workoutLogger{activity.New(a.DB, now, nil)}, Now: now}); err != nil {
 		slog.Error("sessions não iniciou", "err", err)
 	} else {
 		go s.Run(ctx, time.Minute) // zelador: fecha treino esquecido mesmo sem ninguém abrir o app
+	}
+}
+
+// WireCheckinInsights liga os check-ins aos insights.
+func (a *App) WireCheckinInsights(in *insights.Service, ck *checkin.Service) {
+	if in != nil && ck != nil {
+		in.SetCheckins(checkinSource{ck})
 	}
 }

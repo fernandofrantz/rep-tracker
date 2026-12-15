@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"rep-tracker/server/internal/auth"
-	"rep-tracker/server/internal/kit"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 type Service struct {

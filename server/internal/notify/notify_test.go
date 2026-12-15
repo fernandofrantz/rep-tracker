@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"rep-tracker/server/internal/kit"
-	"rep-tracker/server/internal/kit/kittest"
+	"rep-tracker/server/internal/platform/kit"
+	"rep-tracker/server/internal/platform/kit/kittest"
 )
 
 func TestCaixaELeitura(t *testing.T) {

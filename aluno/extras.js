@@ -141,7 +141,7 @@ AL.bindCheckin = () => {
 
 /* ===== sessões (iniciar / finalizar) ===== */
 const MAX_OK_S = 6 * 3600;
-x.session = null; x.kind = 'strength';
+x.session = null; x.kind = 'strength'; x.prevClosed = false;
 const normSession = d => {
   if (!d) return null; d = d.session || d; if (d.active === false || (!d.id && !d.started_at)) return null;
   const started = d.started_at || d.start || d.start_at;
@@ -168,6 +168,8 @@ x.start = async () => {
   const r = await call('/student/sessions/start', { method: 'POST', body });
   x.session = r.live ? normSession(r.data) || { id: null, started_at: new Date().toISOString(), kind: x.kind } : { id: 'local', started_at: new Date().toISOString(), kind: x.kind };
   if (!r.live) lsSet('session', x.session);
+  // start devolve {session, encerrada_anterior}: a anterior aberta foi fechada sozinha.
+  x.prevClosed = !!(r.live && r.data && r.data.encerrada_anterior);
 };
 x.finish = async payload => {
   const s = x.session, secs = s ? (Date.now() - new Date(s.started_at)) / 1000 : 0;
@@ -187,6 +189,21 @@ x.finish = async payload => {
   const r = { live: false };
   x.session = null; lsSet('session', null);
   return { live: r.live, data: null, secs: ok ? Math.round(secs) : null };
+};
+x.cancel = async () => {
+  const se = x.session;
+  if (x.live.sessions && se && se.id && se.id !== 'local') {
+    try { await api('/student/sessions/' + se.id + '/cancel', { method: 'POST', body: {} }); }
+    catch (e) { if (!(e.status === 400 && /encerrada/.test(e.message)) && e.status !== 404) throw e; }
+  }
+  x.session = null; lsSet('session', null);
+};
+let lastPing = 0;
+x.ping = () => {
+  const se = x.session;
+  if (!x.live.sessions || !se || !se.id || se.id === 'local' || Date.now() - lastPing < 15000) return;
+  lastPing = Date.now();
+  api('/student/sessions/' + se.id + '/ping', { method: 'POST', body: {} }).catch(() => {});
 };
 const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' : '') + String(m).padStart(h ? 2 : 1, '0') + ':' + String(s % 60).padStart(2, '0'); };
 x.clock = clock;

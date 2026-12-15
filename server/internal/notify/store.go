@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Migrate confere que as tabelas do domínio existem (criadas pelas migrações).
