@@ -411,7 +411,7 @@ func computeInsights(f *studentFacts, now time.Time) []Insight {
 		if i == 2 {
 			break
 		}
-		add("load_progress", "good", fmt.Sprintf("+%s kg no %s em %d semanas", fmtKg(g.delta), strings.ToLower(g.name), g.weeks), fmt.Sprintf("Carga de %s subiu %s kg no período.", g.name, fmtKg(g.delta)), g.at)
+		add("load_progress", "good", fmt.Sprintf("+%s kg %s %s em %d semanas", fmtKg(g.delta), noNa(g.name), strings.ToLower(g.name), g.weeks), fmt.Sprintf("Carga de %s subiu %s kg no período.", g.name, fmtKg(g.delta)), g.at)
 	}
 
 	drops, judged := 0, 0
@@ -437,6 +437,15 @@ func computeInsights(f *studentFacts, now time.Time) []Insight {
 
 	sortInsights(out)
 	return out
+}
+
+// noNa escolhe "no" ou "na" pelo gênero provável da primeira palavra do exercício.
+func noNa(name string) string {
+	w := strings.ToLower(strings.Fields(name + " x")[0])
+	if strings.HasSuffix(w, "a") || strings.HasSuffix(w, "ção") || strings.HasSuffix(w, "ões") {
+		return "na"
+	}
+	return "no"
 }
 
 func sortInsights(out []Insight) {
