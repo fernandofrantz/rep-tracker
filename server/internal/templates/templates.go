@@ -77,6 +77,8 @@ type Template struct {
 	ID        int64  `json:"id"`
 	Title     string `json:"title"`
 	Notes     string `json:"notes"`
+	Frequency int    `json:"frequency"` // treinos por semana (2 a 6); 0 = não informado
+	Split     string `json:"split"`     // rótulo da divisão: ABC, Upper/Lower, PPL...
 	Days      []Day  `json:"days"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
@@ -84,9 +86,11 @@ type Template struct {
 
 // Input é o corpo de POST/PUT. Campos ausentes no PUT ficam como estão.
 type Input struct {
-	Title *string `json:"title"`
-	Notes *string `json:"notes"`
-	Days  *[]Day  `json:"days"`
+	Title     *string `json:"title"`
+	Notes     *string `json:"notes"`
+	Frequency *int    `json:"frequency"`
+	Split     *string `json:"split"`
+	Days      *[]Day  `json:"days"`
 }
 
 // Applied é o resultado de aplicar um modelo.
@@ -132,6 +136,18 @@ func clean(days []Day) ([]Day, error) {
 	return out, nil
 }
 
+// checkSplit valida a frequência semanal (0 = não informada, senão 2 a 6) e o rótulo da divisão.
+func checkSplit(freq int, split string) (string, error) {
+	if freq != 0 && (freq < 2 || freq > 6) {
+		return "", validationError("treinos por semana: de 2 a 6")
+	}
+	split = strings.TrimSpace(split)
+	if len([]rune(split)) > 30 {
+		return "", validationError("divisão com no máximo 30 caracteres")
+	}
+	return split, nil
+}
+
 func checkTitle(t string) (string, error) {
 	t = strings.TrimSpace(t)
 	if t == "" {
@@ -159,7 +175,7 @@ func (s *Service) seedOnce(ctx context.Context, trainerID int64) error {
 	}
 	at := s.deps.Now()
 	for _, d := range defaults() {
-		if _, err := s.store.insert(ctx, trainerID, d.Title, d.Notes, d.Days, at); err != nil {
+		if _, err := s.store.insert(ctx, trainerID, row{d.Title, d.Notes, d.Frequency, d.Split, d.Days}, at); err != nil {
 			return err
 		}
 	}
@@ -187,10 +203,20 @@ func (s *Service) Create(ctx context.Context, trainerID int64, in Input) (*Templ
 	if in.Notes != nil {
 		notes = strings.TrimSpace(*in.Notes)
 	}
+	freq, split := 0, ""
+	if in.Frequency != nil {
+		freq = *in.Frequency
+	}
+	if in.Split != nil {
+		split = *in.Split
+	}
+	if split, err = checkSplit(freq, split); err != nil {
+		return nil, err
+	}
 	if err := s.seedOnce(ctx, trainerID); err != nil { // o primeiro modelo próprio não pode impedir os padrão
 		return nil, err
 	}
-	id, err := s.store.insert(ctx, trainerID, title, notes, days, s.deps.Now())
+	id, err := s.store.insert(ctx, trainerID, row{title, notes, freq, split, days}, s.deps.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -215,6 +241,19 @@ func (s *Service) Update(ctx context.Context, trainerID, id int64, in Input) (*T
 	}
 	if in.Notes != nil {
 		t.Notes = strings.TrimSpace(*in.Notes)
+	}
+	if in.Frequency != nil || in.Split != nil {
+		freq, split := t.Frequency, t.Split
+		if in.Frequency != nil {
+			freq = *in.Frequency
+		}
+		if in.Split != nil {
+			split = *in.Split
+		}
+		if t.Split, err = checkSplit(freq, split); err != nil {
+			return nil, err
+		}
+		t.Frequency = freq
 	}
 	if in.Days != nil {
 		if t.Days, err = clean(*in.Days); err != nil {

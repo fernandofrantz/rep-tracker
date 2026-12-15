@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS plan_templates (
 	trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
 	title TEXT NOT NULL,
 	notes TEXT NOT NULL DEFAULT '',
+	frequency INTEGER NOT NULL DEFAULT 0,
+	split TEXT NOT NULL DEFAULT '',
 	days_json TEXT NOT NULL DEFAULT '[]',
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
@@ -42,25 +44,33 @@ func (s store) markSeeded(ctx context.Context, trainerID int64) (bool, error) {
 	return n == 1, err
 }
 
-func (s store) insert(ctx context.Context, trainerID int64, title, notes string, days []Day, at time.Time) (int64, error) {
-	raw, err := json.Marshal(days)
+// row é o que se grava de um modelo novo.
+type row struct {
+	title, notes string
+	frequency    int
+	split        string
+	days         []Day
+}
+
+func (s store) insert(ctx context.Context, trainerID int64, r row, at time.Time) (int64, error) {
+	raw, err := json.Marshal(r.days)
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.db.ExecContext(ctx, "INSERT INTO plan_templates(trainer_id, title, notes, days_json, created_at, updated_at) VALUES (?,?,?,?,?,?)",
-		trainerID, title, notes, string(raw), kit.TS(at), kit.TS(at))
+	res, err := s.db.ExecContext(ctx, "INSERT INTO plan_templates(trainer_id, title, notes, frequency, split, days_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+		trainerID, r.title, r.notes, r.frequency, r.split, string(raw), kit.TS(at), kit.TS(at))
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
-const cols = "id, title, notes, days_json, created_at, updated_at"
+const cols = "id, title, notes, frequency, split, days_json, created_at, updated_at"
 
 func scan(sc interface{ Scan(...any) error }) (*Template, error) {
 	t := &Template{}
 	var raw, created, updated string
-	if err := sc.Scan(&t.ID, &t.Title, &t.Notes, &raw, &created, &updated); err != nil {
+	if err := sc.Scan(&t.ID, &t.Title, &t.Notes, &t.Frequency, &t.Split, &raw, &created, &updated); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(raw), &t.Days); err != nil {
@@ -109,8 +119,8 @@ func (s store) update(ctx context.Context, trainerID int64, t *Template, at time
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE plan_templates SET title = ?, notes = ?, days_json = ?, updated_at = ? WHERE id = ? AND trainer_id = ?",
-		t.Title, t.Notes, string(raw), kit.TS(at), t.ID, trainerID)
+	_, err = s.db.ExecContext(ctx, "UPDATE plan_templates SET title = ?, notes = ?, frequency = ?, split = ?, days_json = ?, updated_at = ? WHERE id = ? AND trainer_id = ?",
+		t.Title, t.Notes, t.Frequency, t.Split, string(raw), kit.TS(at), t.ID, trainerID)
 	return err
 }
 

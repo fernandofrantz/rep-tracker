@@ -154,6 +154,23 @@ func TestIsolamentoEntreTreinadores(t *testing.T) {
 	}
 }
 
+func TestFrequenciaEDivisao(t *testing.T) {
+	s, _ := newSvc(t)
+	ctx := context.Background()
+	var ve validationError
+	if _, err := s.Create(ctx, 1, Input{Title: ptr("x"), Frequency: ptr(7)}); !errors.As(err, &ve) {
+		t.Fatalf("7x por semana: %v", err)
+	}
+	got, err := s.Create(ctx, 1, Input{Title: ptr("PPL"), Frequency: ptr(6), Split: ptr(" PPL ")})
+	if err != nil || got.Frequency != 6 || got.Split != "PPL" {
+		t.Fatalf("frequência/divisão: %+v %v", got, err)
+	}
+	up, err := s.Update(ctx, 1, got.ID, Input{Frequency: ptr(5)})
+	if err != nil || up.Frequency != 5 || up.Split != "PPL" {
+		t.Fatalf("update parcial: %+v %v", up, err)
+	}
+}
+
 func TestValidacao(t *testing.T) {
 	s, _ := newSvc(t)
 	ctx := context.Background()

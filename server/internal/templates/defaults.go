@@ -1,8 +1,9 @@
 package templates
 
 type preset struct {
-	Title, Notes string
-	Days         []Day
+	Title, Notes, Split string
+	Frequency           int
+	Days                []Day
 }
 
 func ex(name string, sets int, reps string, rest int) Exercise {
@@ -14,7 +15,7 @@ func ex(name string, sets int, reps string, rest int) Exercise {
 func defaults() []preset {
 	return []preset{
 		{
-			Title: "Iniciante full body 3x",
+			Title: "Iniciante full body 3x", Frequency: 3, Split: "Full body",
 			Notes: "3 dias por semana, com um dia de descanso entre eles. Cargas leves, foco na execução.",
 			Days: []Day{
 				{Name: "Full body A", Exercises: []Exercise{
@@ -32,7 +33,7 @@ func defaults() []preset {
 			},
 		},
 		{
-			Title: "Hipertrofia ABC",
+			Title: "Hipertrofia ABC", Frequency: 3, Split: "ABC",
 			Notes: "Três treinos que se repetem na semana (ex.: seg/qua/sex, A-B-C). Carga que chegue perto da falha nas últimas séries.",
 			Days: []Day{
 				{Name: "A — Peito e tríceps", Exercises: []Exercise{
@@ -50,7 +51,7 @@ func defaults() []preset {
 			},
 		},
 		{
-			Title: "Superior/Inferior 4x",
+			Title: "Superior/Inferior 4x", Frequency: 4, Split: "Upper/Lower",
 			Notes: "4 dias por semana, alternando superior e inferior (ex.: seg/ter/qui/sex).",
 			Days: []Day{
 				{Name: "Superior A", Exercises: []Exercise{
@@ -72,7 +73,7 @@ func defaults() []preset {
 			},
 		},
 		{
-			Title: "Cardio + core",
+			Title: "Cardio + core", Frequency: 2, Split: "Livre",
 			Notes: "Bom como complemento ou para quem está começando a criar o hábito. Mantenha o ritmo em que dá para conversar.",
 			Days: []Day{
 				{Name: "Cardio + core A", Exercises: []Exercise{
