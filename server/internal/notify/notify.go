@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -96,8 +97,12 @@ func (s *Service) Notify(ctx context.Context, in kit.Notification) error {
 
 // pushPayload é o JSON que o service worker recebe (ver contrato).
 func pushPayload(n Notification) map[string]any {
+	url := "/personal/#notificacoes"
+	if n.StudentID != nil {
+		url = fmt.Sprintf("/personal/#/aluno/%d", *n.StudentID)
+	}
 	return map[string]any{"id": n.ID, "title": n.Title, "body": n.Body, "kind": n.Kind,
-		"prioridade": n.Priority, "student_id": n.StudentID, "url": "/personal/#notificacoes"}
+		"prioridade": n.Priority, "student_id": n.StudentID, "url": url}
 }
 
 func (s *Service) fanOut(subs []Subscription, payload []byte, urgency string) {

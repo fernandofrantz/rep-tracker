@@ -135,7 +135,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/students/{id}/sugestoes-carga", au.Trainer(pr.Suggestions))
 	mux.HandleFunc("GET /api/v1/relatorio-semanal", au.Trainer(rp.Weekly))
 
-	a.registerDomains(mux) // domínios novos (domains.go)
+	a.registerDomains(mux, ex) // domínios novos (domains.go)
 
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, 200, map[string]any{"ok": true})
