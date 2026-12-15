@@ -40,7 +40,14 @@ AL.openAnamnese = () => {
     else if (l.includes('mail') && pre.email) answers[q.question] = pre.email;
   }));
   if (saved && saved.answers) Object.assign(answers, saved.answers);
-  S = { tpl: an.template, answers, sec: saved && Number.isInteger(saved.sec) ? Math.min(saved.sec, secs.length - 1) : 0, errs: new Set() };
+  // Peso e altura já vindos de "Peso e medidas": não pergunta de novo e manda junto.
+  const B = (AL.ex && AL.ex.metrics.basics) || {}, skip = new Set();
+  secs.forEach(sc => sc.questions.forEach(q => {
+    const l = q.question.toLowerCase();
+    if (/^peso atual/.test(l) && B.weight_kg) { answers[q.question] = String(B.weight_kg).replace('.', ','); skip.add(q.question); }
+    if (/^altura/.test(l) && B.height_cm) { answers[q.question] = String(Math.round(B.height_cm)); skip.add(q.question); }
+  }));
+  S = { skip, tpl: an.template, answers, sec: saved && Number.isInteger(saved.sec) ? Math.min(saved.sec, secs.length - 1) : 0, errs: new Set() };
   const el = document.createElement('div'); el.className = 'flow'; el.id = 'flow'; document.body.appendChild(el);
   document.body.style.overflow = 'hidden';
   drawSection(true);
@@ -48,6 +55,8 @@ AL.openAnamnese = () => {
 
 function closeFlow() { const f = $('#flow'); if (f) { f.classList.add('out'); setTimeout(() => f.remove(), 280); } document.body.style.overflow = ''; S = null; }
 function persist() { try { localStorage.setItem(dKey(), JSON.stringify({ answers: S.answers, sec: S.sec })); } catch {} }
+
+const vis = sec => sec.questions.map((q, i) => ({ q, i })).filter(o => !S.skip.has(o.q.question));
 
 function field(q, i) {
   const v = S.answers[q.question] || '', id = 'q' + i, opts = q.options || [];
@@ -84,7 +93,7 @@ function drawSection(first) {
   const total = secs.reduce((t, s) => t + s.questions.length, 0);
   f.innerHTML = '<div class="flow-in"><header class="flow-top"><button class="iconbtn" id="fx" aria-label="Fechar">' + ic('x') + '</button><div class="flow-c"><span class="lbl">Seção ' + (S.sec + 1) + ' de ' + n + '</span><span class="flow-n">' + answered + ' de ' + total + ' respondidas</span></div></header>' +
     '<div class="steps" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + (S.sec + 1) + '">' + secs.map((_, i) => '<i class="' + (i < S.sec ? 'done' : i === S.sec ? 'cur' : '') + '"></i>').join('') + '</div>' +
-    '<main class="flow-body' + (first ? ' rise' : '') + '"><h1>' + esc(secTitle(sec.title)) + '</h1>' + (sec.intro ? '<p class="mut">' + esc(sec.intro) + '</p>' : '') + '<div class="qs">' + sec.questions.map(field).join('') + '</div></main>' +
+    '<main class="flow-body' + (first ? ' rise' : '') + '"><h1>' + esc(secTitle(sec.title)) + '</h1>' + (sec.intro ? '<p class="mut">' + esc(sec.intro) + '</p>' : '') + '<div class="qs">' + vis(sec).map(o => field(o.q, o.i)).join('') + '</div>' + (vis(sec).length < sec.questions.length ? '<p class="skipn">' + ic('check') + ' Peso e altura já vieram das tuas medidas.</p>' : '') + '</main>' +
     '<footer class="flow-dock"><div class="in2">' + (S.sec > 0 ? '<button class="btn" id="fb">Voltar</button>' : '') + '<button class="btn pri" id="fn" style="flex:1">' + (last ? 'Enviar anamnese' : 'Continuar') + '</button></div></footer></div>';
   f.scrollTop = 0; const body = f.querySelector('.flow-in'); if (body) body.scrollTop = 0;
   bindSection();
@@ -124,7 +133,7 @@ function clearErr(q) { if (S.errs.delete(q.question)) { const el = [...document.
 
 async function next() {
   const secs = S.tpl.sections, sec = secs[S.sec];
-  const miss = sec.questions.filter(q => q.required && !S.answers[q.question]);
+  const miss = vis(sec).map(o => o.q).filter(q => q.required && !S.answers[q.question]);
   if (miss.length) {
     S.errs = new Set(miss.map(q => q.question)); drawSection();
     const first = document.querySelector('.q.bad'); if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -138,6 +147,13 @@ async function next() {
   try {
     await api('/student/anamnese', { method: 'POST', body: { answers } });
     try { localStorage.removeItem(dKey()); } catch {}
+    // O que ele respondeu de peso/altura volta pra "Peso e medidas" quando ainda não existia lá.
+    try {
+      const kg = (answers.find(a => /^peso atual/i.test(a.question)) || {}).answer, cm = (answers.find(a => /^altura/i.test(a.question)) || {}).answer;
+      const B2 = (AL.ex && AL.ex.metrics.basics) || {};
+      const k = parseFloat(String(kg || '').replace(',', '.')), c = parseFloat(String(cm || '').replace(',', '.'));
+      if (AL.ex && ((!B2.weight_kg && k > 20 && k < 400) || (!B2.height_cm && c > 90 && c < 250))) await AL.ex.saveMetrics(k > 20 && k < 400 && !B2.weight_kg ? k : (B2.weight_kg || k), c > 90 && c < 250 && !B2.height_cm ? c : null);
+    } catch {}
     const f = $('#flow');
     f.innerHTML = '<div class="flow-in"><main class="flow-body done-box"><div class="big-check">' + ic('check') + '</div><h1>Anamnese <em>enviada</em></h1><p class="mut">Valeu! ' + plural(answers.length, 'resposta salva', 'respostas salvas') + '. Teu personal já consegue ver e montar teu treino em cima disso.</p><button class="btn pri" id="fd" style="margin-top:22px">Voltar pro início</button></main></div>';
     $('#fd').onclick = async () => { closeFlow(); await AL.reload(); };

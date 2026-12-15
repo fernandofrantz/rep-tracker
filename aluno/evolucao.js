@@ -9,11 +9,11 @@ const fmtKg = v => (Math.round(v * 10) / 10).toString().replace('.', ',') + ' kg
 
 function weekly(events, weeks) {
   const start = monday(new Date()); start.setDate(start.getDate() - (weeks - 1) * 7);
-  const out = Array.from({ length: weeks }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i * 7); return { d, n: 0 }; });
+  const out = Array.from({ length: weeks }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i * 7); return { d, n: 0, f: 0, c: 0, min: 0 }; });
   events.forEach(e => {
     if (e.kind !== 'workout') return;
     const i = Math.floor((monday(new Date(e.at)) - start) / (7 * 864e5));
-    if (i >= 0 && i < weeks) out[i].n++;
+    if (i >= 0 && i < weeks) { const cd = e.detail && e.detail.kind === 'cardio'; out[i].n++; if (cd) { out[i].c++; out[i].min += +e.detail.minutes || 0; } else out[i].f++; }
   });
   return out;
 }
@@ -54,17 +54,17 @@ AL.evolucaoCard = me => {
   const series = loadSeries(events);
   if (!events.some(e => e.kind === 'workout') && !series.length) return '';
   const bars = w.map((x, i) => {
-    const cur = i === w.length - 1, h = Math.max(4, Math.round(x.n / max * 64));
-    return '<div class="bar' + (x.n >= goal ? ' hit' : '') + (cur ? ' cur' : '') + '" title="semana de ' + x.d.getDate() + ' ' + AL.MES[x.d.getMonth()] + ': ' + plural(x.n, 'treino', 'treinos') + '"><span class="bn num">' + x.n + '</span><i style="--h:' + h + 'px"></i><span class="bl">' + (cur ? 'agora' : x.d.getDate() + '/' + String(x.d.getMonth() + 1).padStart(2, '0')) + '</span></div>';
+    const cur = i === w.length - 1, hf = x.f ? Math.max(4, Math.round(x.f / max * 64)) : 0, hc = x.c ? Math.max(4, Math.round(x.c / max * 64)) : 0;
+    return '<div class="bar' + (x.f >= goal ? ' hit' : '') + (cur ? ' cur' : '') + '" title="semana de ' + x.d.getDate() + ' ' + AL.MES[x.d.getMonth()] + ': ' + plural(x.f, 'musculação', 'musculações') + ', ' + plural(x.c, 'cardio', 'cardios') + '"><span class="bn num">' + x.n + '</span><div class="stk">' + (hc ? '<i class="cd" style="--h:' + hc + 'px"></i>' : '') + (hf || !hc ? '<i class="fr" style="--h:' + (hf || 4) + 'px"></i>' : '') + '</div><span class="bl">' + (cur ? 'agora' : x.d.getDate() + '/' + String(x.d.getMonth() + 1).padStart(2, '0')) + '</span></div>';
   }).join('');
-  const goalY = Math.round(goal / max * 64);
+  const goalY = Math.round(goal / max * 64), cur = w[w.length - 1], tot8 = w.reduce((t, x) => ({ f: t.f + x.f, c: t.c + x.c, m: t.m + x.min }), { f: 0, c: 0, m: 0 });
   const rows = series.slice(0, 5).map(s => {
     const a = s.pts[0].kg, b = s.pts[s.pts.length - 1].kg, d = b - a;
     return '<div class="lrow"><b class="ln">' + esc(s.name) + '</b><span class="chip ' + (d >= 0 ? 'acc' : '') + '">' + (d >= 0 ? '+' : '') + fmtKg(d).replace(' kg', '') + ' kg</span><div class="ls">' + spark(s.pts) + '<span>' + fmtKg(a) + ' → ' + fmtKg(b) + '<br>' + plural(s.pts.length - 1, 'subida', 'subidas') + '</span></div></div>';
   }).join('');
   return '<section class="card rise" style="--k:7" id="evo"><div class="card-h"><div><span class="lbl">Minha evolução</span><div class="sub">Últimas 8 semanas</div></div></div>' +
     '<div class="evo-k"><div><span class="lbl">Sequência</span><span class="num">' + streak + '</span><p>' + (streak === 1 ? 'semana' : 'semanas') + ' com treino</p></div><div><span class="lbl">Média</span><span class="num">' + (Math.round(avg * 10) / 10).toString().replace('.', ',') + '</span><p>treinos por semana</p></div></div>' +
-    '<div class="bars" style="--g:' + goalY + 'px" role="img" aria-label="Treinos por semana nas últimas 8 semanas: ' + w.map(x => x.n).join(', ') + '">' + bars + '<em class="goal" aria-hidden="true">meta ' + goal + '</em></div>' +
+    '<div class="wk"><span class="lbl">Esta semana</span><div class="chips"><span class="chip acc">' + plural(cur.f, 'musculação', 'musculações') + '</span><span class="chip">' + plural(cur.c, 'cardio', 'cardios') + (cur.min ? ' · ' + cur.min + ' min' : '') + '</span></div><span class="lg"><i class="fr"></i>musculação <i class="cd"></i>cardio</span></div>' + '<div class="bars" style="--g:' + goalY + 'px" role="img" aria-label="Treinos por semana nas últimas 8 semanas: ' + w.map(x => x.n).join(', ') + '">' + bars + '<em class="goal" aria-hidden="true">meta ' + goal + '</em></div>' +
     (rows ? '<div class="lhead"><span class="lbl">Carga por exercício</span></div><div class="loads">' + rows + '</div>' : '') + '</section>';
 };
 })();

@@ -15,6 +15,9 @@ const P = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   clip: '<rect x="6" y="4" width="12" height="17" rx="2.5"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h4"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/>'
 };
 const ic = n => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>';
@@ -38,7 +41,7 @@ async function api(path, { method = 'GET', body } = {}) {
   let data = null; try { data = await res.json(); } catch {}
   if (!res.ok) {
     if (res.status === 401 && path !== '/student/login') { localStorage.removeItem(TK); viewLogin(); }
-    throw new Error((data && data.error) || 'Algo deu errado (' + res.status + ').');
+    const err = new Error((data && data.error) || 'Algo deu errado (' + res.status + ').'); err.status = res.status; throw err;
   }
   return data;
 }
@@ -155,10 +158,11 @@ function planCard(plan, suggested) {
   const day = plan.days[state.day] || { name: '', exercises: [] };
   const tabs = plan.days.length > 1 ? '<div class="tabs" role="tablist">' + plan.days.map((d, i) =>
     '<button class="tab" role="tab" data-day="' + i + '" aria-selected="' + (i === state.day) + '">' + esc(d.name) + (i === suggested ? '<span class="nx">hoje</span>' : '') + '</button>').join('') + '</div>' : '';
+  const X = window.AL.ex;
   const exs = day.exercises.length ? day.exercises.map((e, i) => {
-    const on = state.done[i];
-    return '<div class="ex' + (on ? ' on' : '') + '" data-ex="' + i + '"><button class="ex-row" type="button" aria-pressed="' + !!on + '"><span class="tick">' + ic('check') + '</span><span class="ex-t"><b>' + esc(e.name) + '</b><span>' + esc(exLine(e)) + '</span>' + (e.notes ? '<i>' + esc(e.notes) + '</i>' : '') + '</span></button>' +
-      (on ? '<div class="ex-in"><label>Séries<input inputmode="numeric" data-f="sets_done" value="' + esc(on.sets_done) + '"></label><label>Reps<input inputmode="text" data-f="reps" value="' + esc(on.reps) + '"></label><label>Carga<input inputmode="decimal" data-f="load" value="' + esc(on.load) + '"></label></div>' : '') + '</div>';
+    const on = state.done[i], last = X ? window.AL.lastLine(e.name) : '';
+    return '<div class="ex' + (on ? ' on' : '') + '" data-ex="' + i + '"><button class="ex-row" type="button" aria-pressed="' + !!on + '"><span class="tick">' + ic('check') + '</span><span class="ex-t"><b>' + esc(e.name) + '</b><span>' + esc(exLine(e)) + '</span>' + (e.notes ? '<i>' + esc(e.notes) + '</i>' : '') + (last ? '<i class="last">' + esc(last) + '</i>' : '') + '</span></button>' +
+      (on ? '<div class="ex-in"><label>Séries<input inputmode="numeric" data-f="sets_done" value="' + esc(on.sets_done) + '"></label><label>Reps<input inputmode="text" data-f="reps" value="' + esc(on.reps) + '"></label><label>Carga<input inputmode="decimal" data-f="load" value="' + esc(on.load) + '"></label></div><div class="ex-act">' + (e.rest_s ? '<button type="button" class="btn sm" data-rest="' + e.rest_s + '">' + ic('timer') + ' Descansar ' + e.rest_s + 's</button>' : '') + '<span class="chip acc pr" ' + (X && window.AL.isPR(e.name, on.load) ? '' : 'hidden') + '>' + ic('trophy') + ' Novo recorde</span></div>' : '') + '</div>';
   }).join('') : '<p class="empty">Esse dia ainda não tem exercícios.</p>';
   return '<section class="card feat rise" style="--k:5" id="plan"><div class="card-h"><div><span class="lbl">Ficha ativa</span><h3 style="margin-top:6px;font-size:20px">' + esc(plan.title) + '</h3></div></div>' +
     (plan.notes ? '<p class="plan-notes">' + esc(plan.notes) + '</p>' : '') + tabs + '<div class="exs">' + exs + '</div></section>';
@@ -167,12 +171,16 @@ function planCard(plan, suggested) {
 function logCard(events) {
   const ws = events.filter(e => e.kind === 'workout').slice(0, 5);
   if (!ws.length) return '';
+  const X = window.AL.ex;
   return '<section class="card rise" style="--k:7"><div class="card-h"><div><span class="lbl">Últimos treinos</span></div></div><div class="log">' + ws.map(e => {
     const d = new Date(e.at), det = e.detail || {};
-    const ex = (det.exercises_done || []);
-    const title = det.plan_day || 'Treino livre';
-    const sub = ex.length ? ex.slice(0, 2).map(x => x.name + (x.load ? ' ' + x.load : '')).join(' · ') + (ex.length > 2 ? ' +' + (ex.length - 2) : '') : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return '<div class="log-i"><div class="log-d"><span class="num">' + d.getDate() + '</span><small>' + MES[d.getMonth()] + '</small></div><div class="log-t"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></div></div>';
+    const ex = (det.exercises_done || []), cardio = det.kind === 'cardio';
+    const title = cardio ? 'Cardio' + (det.modality ? ' · ' + det.modality : '') : (det.plan_day || 'Treino livre');
+    const dur = X && det.duration_s ? X.humanDur(det.duration_s) : null;
+    let sub = cardio ? [det.minutes ? det.minutes + ' min' : '', det.distance_km ? String(det.distance_km).replace('.', ',') + ' km' : ''].filter(Boolean).join(' · ') : ex.length ? ex.slice(0, 2).map(x => x.name + (x.load ? ' ' + x.load + (/^[d.,]+$/.test(String(x.load)) ? ' kg' : '') : '')).join(' · ') + (ex.length > 2 ? ' +' + (ex.length - 2) : '') : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (dur && !cardio) sub += ' · ' + dur;
+    const auto = det.auto_closed || det.closed_automatically;
+    return '<div class="log-i"><div class="log-d"><span class="num">' + d.getDate() + '</span><small>' + MES[d.getMonth()] + '</small></div><div class="log-t"><b>' + esc(title) + '</b><span>' + esc(sub || '—') + '</span>' + (auto ? '<span class="chip" style="margin-top:6px">encerrado automaticamente</span>' : '') + '</div></div>';
   }).join('') + '</div></section>';
 }
 
@@ -202,24 +210,57 @@ function render() {
     '<section class="kpis"><div class="kpi hero rise" style="--k:2"><span class="lbl">Treinos em 7 dias</span><span class="num">' + w7 + '</span><p>' + (w7 >= 3 ? 'Semana forte. Segue assim.' : w7 ? 'Bom ritmo, dá pra mais um.' : 'Bora começar a semana.') + '</p></div>' +
     '<div class="kpi rise" style="--k:3"><span class="lbl">Sequência</span><span class="num">' + st + '</span><p>' + (st === 1 ? 'dia seguido' : 'dias seguidos') + '</p></div>' +
     '<div class="kpi rise" style="--k:4"><span class="lbl">30 dias</span><span class="num">' + active + '</span><p>' + (active === 1 ? 'dia ativo' : 'dias ativos') + '</p></div></section>' +
-    (window.AL.anamneseCard ? window.AL.anamneseCard() : '') +
+    (window.AL.anamneseCard ? window.AL.anamneseCard() : '') + (window.AL.checkinCard ? window.AL.checkinCard() : '') +
     '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Teu histórico</span><div class="sub">' + plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</div></div></div>' + heatmap(days, (s.created_at || '').slice(0, 10)) + '</section>' +
-    planCard(plan, suggested) + msgCard() + (window.AL.evolucaoCard ? window.AL.evolucaoCard(me) : '') + logCard(events) +
+    '<div id="train">' + trainHtml(plan, suggested) + '</div>' + msgCard() + (window.AL.metricsCard ? window.AL.metricsCard() : '') + (window.AL.evolucaoCard ? window.AL.evolucaoCard(me) : '') + logCard(events) +
     '<section class="card rise" style="--k:8"><div class="export"><span class="ico-wrap">' + ic('down') + '</span><div style="flex:1"><b>Baixar meu histórico</b><p>Tudo em JSON: fichas, treinos, anamnese. É teu.</p></div></div><button class="btn full" id="exp" style="margin-top:14px">' + ic('down') + ' Baixar</button></section>' +
     '</div>' +
-    '<div class="dock" id="dock"><div class="in"><button class="btn pri full" id="reg">Registrar treino</button></div></div>';
+    dockHtml();
   const hw = $('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
   bindHeat();
   if (window.AL.bindAnamnese) window.AL.bindAnamnese();
   bind(plan);
   syncDock(plan);
+  bindExtras();
+}
+
+function trainHtml(plan, suggested) {
+  const X = window.AL.ex;
+  const auto = X && X.autoClosed ? '<section class="note rise" style="--k:4"><span class="chip">encerrado automaticamente</span><p>Teu último treino ficou aberto e foi fechado sozinho, por isso não mostro a duração dele. Pra não perder, registra os exercícios abaixo.</p><button class="btn sm" id="autoOk">Entendi</button></section>' : '';
+  return auto + (X ? window.AL.kindSwitch() : '') + (X && X.kind === 'cardio' ? window.AL.cardioCard() : planCard(plan, suggested));
+}
+
+function dockHtml() {
+  const X = window.AL.ex, sess = X && X.session;
+  if (sess) return '<div class="dock" id="dock"><div class="in"><div class="sess"><div><span class="lbl">Treino em andamento</span><span class="num sess-t" id="sessClock">0:00</span></div><button class="btn sm" id="discard">Descartar</button></div><p class="sess-w" id="sessWarn" hidden>Esse treino ficou aberto por muito tempo. Finaliza sem duração pra não registrar tempo errado.</p><button class="btn pri full" id="reg">Finalizar treino</button></div></div>';
+  return '<div class="dock" id="dock"><div class="in dock-row"><button class="btn" id="quick">Só registrar</button><button class="btn pri" id="reg" style="flex:1">Iniciar treino</button></div></div>';
 }
 
 function syncDock(plan) {
-  const n = Object.keys(state.done).length, b = $('#reg');
-  if (!b) return;
-  b.innerHTML = n ? 'Registrar treino <span class="count">' + n + '</span>' : (plan ? 'Registrar treino' : 'Registrar treino livre');
+  const X = window.AL.ex, n = Object.keys(state.done).length, b = $('#reg');
+  if (!b || !X) return;
+  if (X.session) b.innerHTML = 'Finalizar treino' + (n ? ' <span class="count">' + n + '</span>' : '');
+  else { b.textContent = 'Iniciar treino'; const q = $('#quick'); if (q) q.innerHTML = n ? 'Só registrar <span class="count" style="background:#ffffff14">' + n + '</span>' : 'Só registrar'; }
 }
+
+function bindExtras() {
+  const X = window.AL.ex; if (!X) return;
+  if (window.AL.bindCheckin) window.AL.bindCheckin();
+  if (window.AL.bindMetrics) window.AL.bindMetrics();
+  window.AL.bindKind();
+  const ok = $('#autoOk'); if (ok) ok.onclick = () => { X.autoClosed = null; rerenderTrain(); };
+  X.startTick();
+}
+
+function rerenderTrain() {
+  const X = window.AL.ex, plan = state.me.active_plan && state.me.active_plan.days && state.me.active_plan.days.length ? state.me.active_plan : null;
+  const events = (state.me.activity && state.me.activity.events) || [];
+  const t = $('#train'); if (!t) return;
+  t.innerHTML = trainHtml(plan, plan ? nextDayIndex(plan, events) : -1);
+  const dock = $('#dock'); if (dock) dock.outerHTML = dockHtml();
+  bind(plan); syncDock(plan); bindExtras();
+}
+window.AL_rerenderTrain = rerenderTrain;
 
 function bind(plan) {
   $('#out').onclick = () => { localStorage.removeItem(TK); state = { me: null, day: 0, done: {} }; viewLogin(); };
@@ -231,9 +272,12 @@ function bind(plan) {
       else state.done[i] = { name: e.name, sets_done: e.sets || '', reps: /^\d+(\s*[-–]\s*\d+)?$/.test(String(e.reps || '').trim()) ? String(e.reps).split(/[-–]/).pop().trim() : '', load: e.load || '' };
       rerenderPlan(plan);
     };
-    el.querySelectorAll('input').forEach(inp => inp.oninput = () => { state.done[i][inp.dataset.f] = inp.value; });
+    el.querySelectorAll('input').forEach(inp => inp.oninput = () => { state.done[i][inp.dataset.f] = inp.value; if (inp.dataset.f === 'load') { const pr = el.querySelector('.pr'); if (pr) pr.hidden = !window.AL.isPR(e.name, inp.value); } });
   });
-  $('#reg').onclick = () => register(plan);
+  $('#reg').onclick = () => primary(plan);
+  const q = $('#quick'); if (q) q.onclick = () => register(plan, false);
+  const dc = $('#discard'); if (dc) dc.onclick = async () => { if (!confirm('Descartar esse treino sem registrar?')) return; window.AL.ex.session = null; try { localStorage.removeItem('rt_' + state.me.student.id + '_session'); } catch {} rerenderTrain(); };
+  document.querySelectorAll('[data-rest]').forEach(b => b.onclick = () => window.AL.ex.rest(+b.dataset.rest));
   $('#exp').onclick = exportJSON;
 }
 
@@ -245,24 +289,52 @@ function rerenderPlan(plan) {
   bind(plan); syncDock(plan);
 }
 
-async function register(plan) {
-  const b = $('#reg'); b.disabled = true; b.textContent = 'Registrando…';
-  const day = plan ? plan.days[state.day] : null;
-  const exercises_done = Object.keys(state.done).sort((a, b) => a - b).map(k => state.done[k]);
+async function primary(plan) {
+  const X = window.AL.ex, b = $('#reg');
+  if (X.session) return register(plan, true);
+  b.disabled = true;
+  try { await X.start(); rerenderTrain(); }
+  catch (e) { toast(e.message); b.disabled = false; }
+}
+
+const workoutCount = () => ((state.me.activity && state.me.activity.events) || []).filter(e => e.kind === 'workout').length;
+
+async function register(plan, timed) {
+  const X = window.AL.ex, b = $('#reg'), q = $('#quick');
+  const cardio = X.kind === 'cardio';
+  const day = !cardio && plan ? plan.days[state.day] : null;
+  const exercises_done = cardio ? [] : Object.keys(state.done).sort((a, b) => a - b).map(k => state.done[k]);
+  let body;
+  if (cardio) {
+    const mins = parseInt(String(X.cardio.minutes).replace(/\D/g, ''), 10);
+    if (!X.cardio.modality) return toast('Escolhe a modalidade do cardio.');
+    if (!mins || mins < 1 || mins > 600) return toast('Quantos minutos? Entre 1 e 600.');
+    body = { kind: 'cardio', modality: X.cardio.modality, minutes: mins };
+    const km = String(X.cardio.distance || '').replace(',', '.').trim(); if (km && isFinite(+km) && +km > 0) body.distance_km = km;
+  } else body = day ? { plan_day: day.name, exercises_done } : {};
+  const prs = exercises_done.filter(e => window.AL.isPR(e.name, e.load));
+  b.disabled = true; if (q) q.disabled = true; b.textContent = 'Registrando…';
   try {
-    await api('/student/workout', { method: 'POST', body: day ? { plan_day: day.name, exercises_done } : {} });
-    const n = exercises_done.length;
+    let secs = null, auto = false, before = workoutCount();
+    if (timed) {
+      const r = await X.finish(body); secs = r.secs; auto = !!(r.data && (r.data.auto_closed || r.data.closed_automatically));
+      state.me = await api('/student/me');
+      if (workoutCount() === before) await api('/student/workout', { method: 'POST', body: secs ? { ...body, duration_s: secs } : body });
+    } else await api('/student/workout', { method: 'POST', body });
+    const n = exercises_done.length, dur = X.humanDur(secs);
     const sh = document.createElement('div'); sh.className = 'sheet';
-    sh.innerHTML = '<div class="box"><div class="big-check">' + ic('check') + '</div><h2>Treino registrado</h2><p>' + (day ? esc(day.name) + (n ? ' · ' + plural(n, 'exercício', 'exercícios') : '') : 'Treino livre') + '. Já tá no teu histórico' + (state.me.trainer && state.me.trainer.name ? ' e ' + esc(first(state.me.trainer.name)) + ' vê também' : '') + '.</p><button class="btn full">Fechar</button></div>';
+    sh.innerHTML = '<div class="box"><div class="big-check">' + ic('check') + '</div><h2>Treino registrado</h2><p>' + (cardio ? 'Cardio · ' + esc(body.modality) + ' · ' + body.minutes + ' min' : day ? esc(day.name) + (n ? ' · ' + plural(n, 'exercício', 'exercícios') : '') : 'Treino livre') + (dur ? ' · ' + dur : '') + '. Já tá no teu histórico' + (state.me.trainer && state.me.trainer.name ? ' e ' + esc(first(state.me.trainer.name)) + ' vê também' : '') + '.</p>' +
+      (auto ? '<p style="margin-top:-12px"><span class="chip">encerrado automaticamente</span></p>' : '') +
+      (prs.length ? '<div class="prs">' + prs.map(p => '<span class="chip acc">' + ic('trophy') + ' ' + esc(p.name) + ' · ' + esc(/[a-z]/i.test(p.load) ? p.load : p.load + ' kg') + '</span>').join('') + '</div>' : '') + '<button class="btn full">Fechar</button></div>';
     document.body.appendChild(sh);
     const closeSheet = () => { sh.classList.add('out'); setTimeout(() => sh.remove(), 280); };
     sh.querySelector('button').onclick = closeSheet;
     sh.onclick = e => { if (e.target === sh) closeSheet(); };
-    state.done = {};
+    state.done = {}; X.cardio = { modality: '', minutes: '', distance: '' };
     state.me = await api('/student/me');
-    if (plan) state.day = nextDayIndex(state.me.active_plan || plan, state.me.activity.events) ;
+    if (plan) state.day = nextDayIndex(state.me.active_plan || plan, state.me.activity.events);
     render();
-  } catch (e) { toast(e.message); b.disabled = false; syncDock(plan); }
+  } catch (e) { toast(e.message); b.disabled = false; if (q) q.disabled = false; syncDock(plan); }
 }
 
 async function exportJSON() {
@@ -285,13 +357,14 @@ async function viewHome() {
   try {
     state.me = await api('/student/me');
     state.an = await api('/student/anamnese').catch(() => null);
+    if (window.AL.ex) await window.AL.ex.loadAll();
     const plan = state.me.active_plan;
     if (plan && plan.days && plan.days.length) state.day = nextDayIndex(plan, (state.me.activity && state.me.activity.events) || []);
     render();
   } catch (e) { if (localStorage.getItem(TK)) { app.innerHTML = '<div class="wrap"><section class="void" style="margin-top:40px"><h2>Não deu pra carregar agora</h2><p>Confere a conexão e tenta de novo.</p><button class="btn pri" id="retry">Tentar de novo</button></section></div>'; $('#retry').onclick = viewHome; } }
 }
 
-window.AL = { $, esc, ic, api, toast, plural, first, initials, MES, state, reload: viewHome };
+window.AL = { $, esc, ic, api, toast, plural, first, initials, MES, state, reload: viewHome, ctx: () => { const p = state.me && state.me.active_plan; return { plan: p, day: p && p.days ? p.days[state.day] : null }; }, rerenderTrain: () => rerenderTrain(), rerenderTop: () => render() };
 Object.defineProperty(window.AL, 'state', { get: () => state });
 
 function boot() {
