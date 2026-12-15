@@ -40,8 +40,8 @@ func regular(from, to int, kgPerWeek float64) []evt {
 }
 
 func TestConsistentStudent(t *testing.T) {
-	f := &studentFacts{ID: 1, Name: "Pedro", CreatedAt: dayAt(120), Goal: 4, Events: regular(120, 0, 2.5)}
-	m := kinds(computeInsights(f, tNow))
+	f := &StudentFacts{ID: 1, Name: "Pedro", CreatedAt: dayAt(120), Goal: 4, Events: regular(120, 0, 2.5)}
+	m := kinds(ComputeInsights(f, tNow))
 	for _, k := range []string{"streak", "frequency", "adherence", "load_progress"} {
 		if m[k].Severity != "good" {
 			t.Fatalf("esperava %s good, veio %+v", k, m[k])
@@ -53,29 +53,29 @@ func TestConsistentStudent(t *testing.T) {
 	if _, bad := m["stopped"]; bad {
 		t.Fatal("não devia marcar parou")
 	}
-	if s := computeSummary(f, tNow); s.Status != "em_dia" || s.AderenciaPct < 80 {
+	if s := ComputeSummary(f, tNow); s.Status != "em_dia" || s.AderenciaPct < 80 {
 		t.Fatalf("resumo: %+v", s)
 	}
 }
 
 func TestStoppedStudent(t *testing.T) {
-	f := &studentFacts{ID: 2, Name: "Rafael", CreatedAt: dayAt(100), Goal: 4, Events: regular(100, 15, 0)}
-	m := kinds(computeInsights(f, tNow))
+	f := &StudentFacts{ID: 2, Name: "Rafael", CreatedAt: dayAt(100), Goal: 4, Events: regular(100, 15, 0)}
+	m := kinds(ComputeInsights(f, tNow))
 	if m["stopped"].Severity != "bad" {
 		t.Fatalf("esperava stopped bad: %+v", m)
 	}
-	if s := computeSummary(f, tNow); s.Status != "inativo" {
+	if s := ComputeSummary(f, tNow); s.Status != "inativo" {
 		t.Fatalf("status %s", s.Status)
 	}
 }
 
 func TestNeverLogged(t *testing.T) {
-	f := &studentFacts{ID: 3, Name: "Ana", CreatedAt: dayAt(5)}
-	m := kinds(computeInsights(f, tNow))
+	f := &StudentFacts{ID: 3, Name: "Ana", CreatedAt: dayAt(5)}
+	m := kinds(ComputeInsights(f, tNow))
 	if m["never_logged"].Severity != "warn" {
 		t.Fatalf("%+v", m)
 	}
-	if s := computeSummary(f, tNow); s.Status != "pendente" || s.UltimoAcesso != nil {
+	if s := ComputeSummary(f, tNow); s.Status != "pendente" || s.UltimoAcesso != nil {
 		t.Fatalf("%+v", s)
 	}
 }
@@ -100,34 +100,34 @@ func TestDropAfterLoadIncrease(t *testing.T) {
 			ev = append(ev, evt{At: dayAt(ago), Kind: "workout", Loads: []exLoad{{"Agachamento", kg}}})
 		}
 	}
-	f := &studentFacts{ID: 4, Name: "Lucas", CreatedAt: dayAt(125), Goal: 4, Events: ev}
-	m := kinds(computeInsights(f, tNow))
+	f := &StudentFacts{ID: 4, Name: "Lucas", CreatedAt: dayAt(125), Goal: 4, Events: ev}
+	m := kinds(ComputeInsights(f, tNow))
 	if m["drop_after_load"].Severity != "warn" {
 		t.Fatalf("esperava drop_after_load: %+v", m)
 	}
 	// Quem sobe carga e continua treinando não leva o alerta.
-	g := &studentFacts{ID: 1, Name: "Pedro", CreatedAt: dayAt(120), Goal: 4, Events: regular(120, 0, 2.5)}
-	if _, ok := kinds(computeInsights(g, tNow))["drop_after_load"]; ok {
+	g := &StudentFacts{ID: 1, Name: "Pedro", CreatedAt: dayAt(120), Goal: 4, Events: regular(120, 0, 2.5)}
+	if _, ok := kinds(ComputeInsights(g, tNow))["drop_after_load"]; ok {
 		t.Fatal("falso positivo de drop_after_load")
 	}
 }
 
 func TestReturningAndAnamnese(t *testing.T) {
 	ev := append(regular(100, 50, 0), regular(12, 0, 0)...)
-	f := &studentFacts{ID: 5, Name: "Bruno", CreatedAt: dayAt(100), Goal: 4, Events: ev, Answers: []students.Answer{
+	f := &StudentFacts{ID: 5, Name: "Bruno", CreatedAt: dayAt(100), Goal: 4, Events: ev, Answers: []students.Answer{
 		{Question: "Possui alguma condição de saúde diagnosticada?", Answer: "Sim"},
 		{Question: "Você sente alguma dor ou desconforto atualmente?", Answer: "Sim, lombar"},
 		{Question: "Você pratica musculação atualmente?", Answer: "Sim"},
 		{Question: "Já realizou alguma cirurgia?", Answer: "Não"},
 	}}
-	m := kinds(computeInsights(f, tNow))
+	m := kinds(ComputeInsights(f, tNow))
 	if m["returning"].Severity != "good" {
 		t.Fatalf("esperava returning: %+v", m)
 	}
 	if !strings.Contains(m["anamnese_flag"].Title, "2 alerta") {
 		t.Fatalf("anamnese: %+v", m["anamnese_flag"])
 	}
-	ins := computeInsights(f, tNow)
+	ins := ComputeInsights(f, tNow)
 	if ins[0].Severity != "bad" {
 		t.Fatal("bad deve vir primeiro")
 	}
@@ -163,8 +163,8 @@ func TestSeedDemoAndCRM(t *testing.T) {
 	st := map[string]string{}
 	all := map[string]map[string]Insight{}
 	for _, f := range list {
-		st[f.Name] = computeSummary(f, time.Now()).Status
-		all[f.Name] = kinds(computeInsights(f, time.Now()))
+		st[f.Name] = ComputeSummary(f, time.Now()).Status
+		all[f.Name] = kinds(ComputeInsights(f, time.Now()))
 	}
 	want := map[string]string{"Pedro Silva": "em_dia", "Ana Costa": "pendente", "Rafael Lima": "inativo"}
 	for n, s := range want {
@@ -196,8 +196,8 @@ func TestLoadChangeCountsAsIncrease(t *testing.T) {
 			ev = append(ev, evt{At: dayAt(ago), Kind: "workout"})
 		}
 	}
-	f := &studentFacts{ID: 9, Name: "Leo", CreatedAt: dayAt(125), Goal: 4, Events: ev}
-	if _, ok := kinds(computeInsights(f, tNow))["drop_after_load"]; !ok {
+	f := &StudentFacts{ID: 9, Name: "Leo", CreatedAt: dayAt(125), Goal: 4, Events: ev}
+	if _, ok := kinds(ComputeInsights(f, tNow))["drop_after_load"]; !ok {
 		t.Fatal("load_change devia contar como aumento de carga")
 	}
 }

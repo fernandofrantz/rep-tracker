@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"rep-tracker/server/internal/auth"
-	"rep-tracker/server/internal/plans"
 	"rep-tracker/server/internal/platform/ai"
 	"rep-tracker/server/internal/platform/clock"
 	"rep-tracker/server/internal/platform/httpx"
@@ -25,7 +24,7 @@ import (
 
 // Profiles devolve o perfil do aluno (para a tela de anamnese do aluno).
 type Profiles interface {
-	StudentProfile(id int64) (*plans.StudentProfile, map[string]any, error)
+	StudentProfile(id int64) (*students.StudentProfile, map[string]any, error)
 }
 
 // Events grava eventos.
