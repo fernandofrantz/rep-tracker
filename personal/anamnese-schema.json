@@ -1,0 +1,528 @@
+{
+ "nome": "Anamnese (Google Forms do Plinio)",
+ "secoes": [
+  {
+   "titulo": "1. Identificação",
+   "perguntas": [
+    {
+     "pergunta": "Nome completo",
+     "tipo": "texto curto",
+     "opcoes": [],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Data de nascimento",
+     "tipo": "data",
+     "opcoes": [],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Telefone / WhatsApp",
+     "tipo": "texto curto",
+     "opcoes": [],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Profissão",
+     "tipo": "texto curto",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Sexo",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Masculino",
+      "Feminino",
+      "Prefiro não informar"
+     ],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Altura em centímetros",
+     "tipo": "texto curto",
+     "opcoes": [],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Peso atual em kg",
+     "tipo": "texto curto",
+     "opcoes": [],
+     "obrigatoria": true
+    }
+   ]
+  },
+  {
+   "titulo": "2. Seus objetivos",
+   "perguntas": [
+    {
+     "pergunta": "Quais são seus principais objetivos?",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Hipertrofia / ganho de massa muscular",
+      "Emagrecimento / redução de gordura",
+      "Ganho de força",
+      "Melhora do condicionamento físico",
+      "Qualidade de vida",
+      "Fortalecimento muscular",
+      "Retorno aos exercícios após lesão",
+      "Melhora da mobilidade",
+      "Melhora de dores ou limitações",
+      "Performance esportiva",
+      "Outro"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Existe algum objetivo específico que você gostaria de alcançar?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Por que esse objetivo é importante para você?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "3. Histórico de treinamento",
+   "perguntas": [
+    {
+     "pergunta": "Você pratica musculação atualmente?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Como você considera seu nível de experiência com musculação?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Nunca treinei",
+      "Iniciante",
+      "Intermediário",
+      "Avançado"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Há quanto tempo você pratica ou já praticou musculação?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Nunca pratiquei",
+      "Menos de 3 meses",
+      "3 a 6 meses",
+      "6 meses a 1 ano",
+      "1 a 2 anos",
+      "2 a 5 anos",
+      "Mais de 5 anos"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Já teve acompanhamento de personal trainer ou consultoria online?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Quais exercícios você mais gosta de realizar?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Existe algum exercício que você não gosta, não consegue ou evita fazer?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "4. Histórico de saúde",
+   "perguntas": [
+    {
+     "pergunta": "Possui alguma condição de saúde diagnosticada?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Se respondeu SIM, descreva a condição de saúde",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Faz acompanhamento médico atualmente?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Utiliza algum medicamento de uso contínuo?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Se utiliza medicamentos, informe quais",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Já realizou alguma cirurgia?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Caso já tenha realizado cirurgia, informe qual e quando ocorreu",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Já sofreu alguma lesão musculoesquelética?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Se já sofreu alguma lesão, descreva",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Possui alguma restrição ou orientação médica relacionada à prática de exercícios?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Caso possua alguma restrição ou orientação, descreva",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "5. Dores e limitações",
+   "perguntas": [
+    {
+     "pergunta": "Você sente alguma dor ou desconforto atualmente?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Caso sinta dor ou desconforto, em qual região?",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Pescoço / cervical",
+      "Ombro direito",
+      "Ombro esquerdo",
+      "Cotovelos",
+      "Punhos / mãos",
+      "Coluna torácica",
+      "Coluna lombar",
+      "Quadril",
+      "Joelho direito",
+      "Joelho esquerdo",
+      "Tornozelos",
+      "Pés",
+      "Outra região",
+      "Não sinto dores"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Se sente dor, qual a intensidade média?",
+     "tipo": "escala",
+     "opcoes": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10"
+     ],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "Descreva sua dor ou limitação",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "6. Sua rotina de treinamento",
+   "perguntas": [
+    {
+     "pergunta": "Quantos dias por semana você consegue treinar de forma realista?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "2 dias",
+      "3 dias",
+      "4 dias",
+      "5 dias",
+      "6 dias",
+      "7 dias"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Quais dias da semana você prefere treinar?",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Segunda-feira",
+      "Terça-feira",
+      "Quarta-feira",
+      "Quinta-feira",
+      "Sexta-feira",
+      "Sábado",
+      "Domingo"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Quanto tempo você normalmente tem disponível por treino?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Até 30 minutos",
+      "30 a 45 minutos",
+      "45 a 60 minutos",
+      "60 a 90 minutos",
+      "Mais de 90 minutos"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Onde você realizará seus treinos?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Academia",
+      "Academia de condomínio",
+      "Em casa",
+      "Ao ar livre",
+      "Outro"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Existe algum detalhe da sua rotina que pode interferir nos treinos?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "7. Estrutura disponível",
+   "perguntas": [
+    {
+     "pergunta": "Quais equipamentos você terá disponíveis para treinar?",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Academia completa",
+      "Máquinas de musculação",
+      "Halteres",
+      "Barras e anilhas",
+      "Banco",
+      "Polias",
+      "Elásticos",
+      "Kettlebells",
+      "Esteira",
+      "Bicicleta ergométrica",
+      "Somente peso corporal",
+      "Não sei informar",
+      "Outro"
+     ],
+     "obrigatoria": true
+    }
+   ]
+  },
+  {
+   "titulo": "8. Estilo de vida",
+   "perguntas": [
+    {
+     "pergunta": "Quantas horas você dorme em média por noite?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Menos de 5 horas",
+      "5 a 6 horas",
+      "6 a 7 horas",
+      "7 a 8 horas",
+      "Mais de 8 horas"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Como você avalia a qualidade do seu sono?",
+     "tipo": "escala",
+     "opcoes": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Como você avalia seu nível atual de estresse?",
+     "tipo": "escala",
+     "opcoes": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Como é sua rotina profissional?",
+     "tipo": "múltipla escolha",
+     "opcoes": [
+      "Passo a maior parte do dia sentado",
+      "Alterno entre sentado e em movimento",
+      "Fico em pé grande parte do dia",
+      "Meu trabalho exige bastante esforço físico"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Você pratica algum outro esporte ou atividade física?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "9. Suas principais dificuldades",
+   "perguntas": [
+    {
+     "pergunta": "Quais são suas principais dificuldades atualmente?",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Falta de constância",
+      "Falta de motivação",
+      "Falta de tempo",
+      "Não saber quais exercícios realizar",
+      "Não saber montar um treino",
+      "Não saber progredir cargas",
+      "Dificuldade na execução dos exercícios",
+      "Dores ou limitações",
+      "Não conseguir perceber evolução",
+      "Não saber como organizar minha rotina",
+      "Outro"
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "O que mais atrapalhou seus resultados até hoje?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    }
+   ]
+  },
+  {
+   "titulo": "10. Expectativas com a consultoria",
+   "perguntas": [
+    {
+     "pergunta": "O que você espera do meu acompanhamento?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Existe alguma informação importante sobre você que ainda não foi perguntada?",
+     "tipo": "parágrafo",
+     "opcoes": [],
+     "obrigatoria": false
+    },
+    {
+     "pergunta": "De 1 a 10, quanto você está disposto(a) a se comprometer com o processo?",
+     "tipo": "escala",
+     "opcoes": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10"
+     ],
+     "obrigatoria": true
+    }
+   ]
+  },
+  {
+   "titulo": "11. Declaração e consentimento",
+   "perguntas": [
+    {
+     "pergunta": "Confirmação",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Li as informações acima e declaro que as respostas fornecidas são verdadeiras."
+     ],
+     "obrigatoria": true
+    },
+    {
+     "pergunta": "Consentimento para utilização das informações",
+     "tipo": "caixas de seleção",
+     "opcoes": [
+      "Autorizo a utilização das informações fornecidas para fins de acompanhamento da consultoria."
+     ],
+     "obrigatoria": true
+    }
+   ]
+  }
+ ]
+}

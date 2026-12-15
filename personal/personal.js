@@ -173,7 +173,7 @@ async function vOnboarding(first) {
   try { me = { ...me, ...(await api('/me')) }; localStorage.setItem(ME, JSON.stringify(me)); } catch {}
   if (my !== navId) return;
   app.innerHTML = '<div class="shell">' + (first ? '' : topbar()) + '<div class="narrow">' +
-    (first ? '<div class="page-h rise"><div class="steps"><i class="on"></i><i class="on"></i><i></i></div><span class="lbl">Passo 2 de 3 · seu perfil</span><h1 style="margin-top:10px">Qual o seu <em>nome?</em></h1><p>É assim que seus alunos vão ver você no convite.</p></div>'
+    (first ? '<div class="top" style="border:0"><span class="brand"><span class="brand-mark"></span><span>rep<span class="brand-dot">·</span>tracker</span><span class="chip">Personal</span></span></div><div class="page-h rise"><div class="steps"><i class="on"></i><i class="on"></i></div><span class="lbl">Passo 2 de 2 · seu perfil</span><h1 style="margin-top:10px">Qual o seu <em>nome?</em></h1><p>É assim que seus alunos vão ver você no convite.</p></div>'
       : '<a class="back" href="#/">' + ic('back') + 'Alunos</a><div class="page-h rise"><h1>Seu perfil</h1><p>Esses dados aparecem no convite que o aluno recebe.</p></div>') +
     '<form id="meForm" class="form rise" style="--k:1" novalidate>' +
     '<label class="field"><span class="lbl">Nome</span><input id="mName" required autocomplete="name" placeholder="Como você quer ser chamado" value="' + esc(me && me.name) + '"></label>' +
@@ -295,7 +295,7 @@ async function vStudent(id) {
     '<section class="prof-h rise">' + ava(s.name, s.email, 'lg') + '<div><h1>' + esc(s.name) + '</h1>' +
     '<div class="contact"><span>' + esc(s.email) + '</span>' + (s.phone ? '<span>' + esc(s.phone) + '</span>' : '') + (a ? '<span>' + a + '</span>' : '') + '</div>' +
     '<div class="chips">' + (s.goal ? '<span class="chip acc">' + esc(s.goal) + '</span>' : '') + (s.invite_code ? '<span class="chip" title="Código de convite">Código ' + esc(s.invite_code) + '</span>' : '') + (s.created_at ? '<span class="chip">Aluno desde ' + esc(fmtDate(parseD(s.created_at))) + '</span>' : '') + '</div></div></section>' +
-    '<section class="kpis">' +
+    '<div id="flags"></div><section class="kpis">' +
     '<div class="kpi hero rise" style="--k:1"><span class="lbl">Últimos 7 dias</span><span class="num">' + n7 + '</span><p>Entrou <b>' + plural(n7, 'vez', 'vezes') + '</b> nos últimos 7 dias</p></div>' +
     '<div class="kpi rise" style="--k:2"><span class="lbl">Total</span><span class="num">' + (s.total_logins || 0) + '</span><p>logins desde o convite</p></div>' +
     '<div class="kpi rise" style="--k:3"><span class="lbl">Último acesso</span><p style="font-size:17px;color:var(--ink);font-weight:700;letter-spacing:-.01em">' + esc(s.last_seen_at ? ago(s.last_seen_at) : 'Ainda não entrou') + '</p><p>' + (s.last_seen_at ? esc(fmtDate(parseD(s.last_seen_at)) + ', ' + fmtTime(parseD(s.last_seen_at))) : 'Convite pendente') + '</p></div></section>' +
@@ -304,7 +304,7 @@ async function vStudent(id) {
   bindTop();
   const hw = $('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
   drawTimeline(events, 12);
-  drawAnamnese(s, an);
+  drawAnamnese(s, an); drawFlags(an);
   $('#seedBtn').onclick = async e => {
     const b = e.currentTarget; busy(b, true, 'Gerando…');
     try { await api('/dev/seed/' + encodeURIComponent(s.id) + '?days=365', { method: 'POST', body: {} }); toast('Atividade de demo gerada'); await vStudent(id); }
@@ -343,12 +343,67 @@ function drawTimeline(events, limit) {
   box.innerHTML = '<div class="tl">' + html + '</div>';
   const mb = $('#moreBtn'); if (mb) mb.onclick = () => drawTimeline(events, limit + 40);
 }
+const META = /^(carimbo|timestamp|endere[cç]o de e-?mail|e-?mail|name)\b/i;
+const SCHEMA = window.ANAMNESE_SCHEMA || { secoes: [] };
+const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const HEALTH = /hist[oó]rico de sa[uú]de|dores e limita/i;
+function findAnswer(answers, q, used) {
+  const n = norm(q);
+  let i = answers.findIndex((a, k) => !used.has(k) && norm(a.question) === n);
+  if (i < 0) i = answers.findIndex((a, k) => !used.has(k) && n.length > 12 && (norm(a.question).startsWith(n) || n.startsWith(norm(a.question))) && norm(a.question).length > 12);
+  if (i >= 0) used.add(i);
+  return i >= 0 ? String(answers[i].answer ?? '').trim() : '';
+}
+/* agrupa as respostas pelas seções do formulário; o que não casa vai pra "Outras respostas" */
+function groupAnamnese(answers) {
+  const used = new Set();
+  const secs = SCHEMA.secoes.map(sec => ({ titulo: sec.titulo, itens: sec.perguntas.map(q => ({ ...q, resposta: findAnswer(answers, q.pergunta, used) })) }));
+  const outras = answers.map((a, k) => ({ a, k })).filter(x => !used.has(x.k) && !META.test(String(x.a.question).trim())).map(x => ({ pergunta: x.a.question, tipo: 'parágrafo', opcoes: [], resposta: String(x.a.answer ?? '').trim() }));
+  return { secs, outras };
+}
+const picked = (q, ans) => { if (!ans) return []; const s = q.opcoes.filter(o => ans.includes(o)); let rest = ans; s.forEach(o => rest = rest.split(o).join('')); rest = rest.replace(/[;,]/g, ' ').trim(); return rest ? s.concat(rest) : s; };
+/* sinais de atenção: qualquer "Sim" em saúde/dores, regiões e intensidade da dor */
+function redFlags(g) {
+  const out = [];
+  g.secs.filter(s => HEALTH.test(s.titulo)).forEach(s => s.itens.forEach((q, i) => {
+    if (q.tipo === 'múltipla escolha' && /^sim$/i.test(q.resposta)) {
+      const nx = s.itens[i + 1]; const det = nx && nx.tipo === 'parágrafo' && nx.resposta ? nx.resposta : '';
+      out.push({ lvl: 'bad', t: q.pergunta.replace(/\?$/, ''), d: det });
+    }
+    if (q.tipo === 'escala' && /dor/i.test(q.pergunta) && Number(q.resposta) > 0) { const v = Number(q.resposta); out.push({ lvl: v >= 7 ? 'bad' : 'warn', t: 'Intensidade da dor: ' + v + '/10', d: '', v }); }
+    if (q.tipo === 'caixas de seleção' && /regi[aã]o/i.test(q.pergunta) && q.resposta) out.push({ lvl: 'warn', t: 'Onde dói: ' + picked(q, q.resposta).join(', '), d: '' });
+  }));
+  return out;
+}
+function drawFlags(an) {
+  const box = $('#flags'); if (!box) return;
+  const fl = an ? redFlags(groupAnamnese(an.answers || [])) : [];
+  if (!fl.length) { box.innerHTML = ''; return; }
+  const bad = fl.some(f => f.lvl === 'bad');
+  box.innerHTML = '<section class="alert ' + (bad ? 'bad' : 'warn') + ' rise"><div class="alert-h"><span class="alert-ic">!</span><div><b>Atenção antes de prescrever</b><div class="small">' + plural(fl.length, 'ponto', 'pontos') + ' da anamnese pedem cuidado</div></div></div><ul>' +
+    fl.map(f => '<li class="' + f.lvl + '"><span class="dot"></span><div><b>' + esc(f.t) + '</b>' + (f.d ? '<span>' + esc(f.d) + '</span>' : '') + '</div></li>').join('') + '</ul></section>';
+}
+function ansHtml(q, health) {
+  const a = q.resposta;
+  if (q.tipo === 'caixas de seleção') return '<div class="qa-chips">' + picked(q, a).map(o => '<span class="chip">' + esc(o) + '</span>').join('') + '</div>';
+  if (q.tipo === 'escala') { const max = Number(q.opcoes[q.opcoes.length - 1]) || 10, v = Number(a); const pain = /dor/i.test(q.pergunta); return '<div class="scale"><span class="num">' + esc(a) + '<small>/' + max + '</small></span><span class="bar"><i class="' + (pain ? (v >= 7 ? 'bad' : v >= 4 ? 'warn' : '') : '') + '" style="width:' + Math.max(4, v / max * 100) + '%"></i></span></div>'; }
+  if (health && q.tipo === 'múltipla escolha' && /^sim$/i.test(a)) return '<span class="qa-a yes">Sim</span>';
+  return '<span class="qa-a">' + esc(a) + '</span>';
+}
 function drawAnamnese(s, an) {
   const box = $('#anCard'); const answers = (an && an.answers) || [];
-  const srcLbl = an ? (/form|csv|google/i.test(an.source || '') ? 'Importada do Google Forms' : 'Preenchida por você') : '';
-  box.innerHTML = '<div class="panel-h"><div><h2>Anamnese</h2>' + (an ? '<div class="sub">' + plural(answers.length, 'resposta', 'respostas') + '</div>' : '') + '</div><div class="btnrow"><button class="btn sm" id="impBtn">' + ic('upload') + 'Importar CSV</button><button class="btn sm ghost" id="edBtn">' + ic('edit') + (an ? 'Editar' : 'Preencher') + '</button></div></div>' +
-    (an ? '<div class="src"><span class="chip ' + (/form|csv|google/i.test(an.source || '') ? 'acc' : '') + '">' + ic(/form|csv|google/i.test(an.source || '') ? 'upload' : 'edit') + esc(srcLbl) + '</span>' + (an.imported_at ? '<span class="small faint">em ' + esc(fmtDate(parseD(an.imported_at))) + '</span>' : '') + '</div>' +
-      '<div class="qa">' + answers.map(x => '<div class="qa-i"><span class="qa-q">' + esc(x.question) + '</span><span class="qa-a' + (String(x.answer || '').trim() ? '' : ' blank') + '">' + esc(String(x.answer || '').trim() || 'Sem resposta') + '</span></div>').join('') + '</div>'
+  const stampQ = answers.find(x => /^(carimbo|timestamp)/i.test(x.question));
+  const g = groupAnamnese(answers);
+  const total = g.secs.reduce((t, x) => t + x.itens.length, 0), done = g.secs.reduce((t, x) => t + x.itens.filter(q => q.resposta).length, 0);
+  const isForm = an && /form|csv|google/i.test(an.source || '');
+  box.innerHTML = '<div class="panel-h"><div><h2>Anamnese</h2>' + (an ? '<div class="sub">' + done + ' de ' + total + ' perguntas respondidas' + (stampQ && stampQ.answer ? ' · em ' + esc(String(stampQ.answer).split(' ')[0]) : '') + '</div>' : '') + '</div><div class="btnrow"><button class="btn sm" id="impBtn">' + ic('upload') + 'Importar CSV</button><button class="btn sm ghost" id="edBtn">' + ic('edit') + (an ? 'Editar' : 'Preencher') + '</button></div></div>' +
+    (an ? '<div class="src"><span class="chip ' + (isForm ? 'acc' : '') + '">' + ic(isForm ? 'upload' : 'edit') + (isForm ? 'Importada do Google Forms' : 'Preenchida por você') + '</span>' + (an.imported_at ? '<span class="small faint">atualizada em ' + esc(fmtDate(parseD(an.imported_at))) + '</span>' : '') + '</div>' +
+      g.secs.concat(g.outras.length ? [{ titulo: 'Outras respostas', itens: g.outras }] : []).map(sec => {
+        const it = sec.itens.filter(q => q.resposta); if (!it.length) return '';
+        const health = HEALTH.test(sec.titulo);
+        return '<details class="an-sec' + (health ? ' health' : '') + '" open><summary><span>' + esc(sec.titulo.replace(/^(\d+)\.\s*/, '')) + '</span><span class="small faint">' + (sec.titulo.match(/^\d+/) ? sec.titulo.match(/^\d+/)[0].padStart(2, '0') : '··') + '</span></summary><div class="qa">' +
+          it.map(q => '<div class="qa-i"><span class="qa-q">' + esc(q.pergunta) + '</span>' + ansHtml(q, health) + '</div>').join('') + '</div></details>';
+      }).join('')
       : '<div class="empty" style="padding:28px 18px"><h3>Sem anamnese ainda.</h3><p>Importe as respostas do Google Forms (CSV) ou preencha à mão.</p></div>');
   $('#impBtn').onclick = () => importSheet(s);
   $('#edBtn').onclick = () => editSheet(s, answers);
@@ -395,25 +450,50 @@ function parseCSV(t) {
   row.push(f); rows.push(row); return rows.filter(r => r.some(x => x.trim()));
 }
 
-/* ---------- editar à mão ---------- */
-const DEFAULT_Q = ['Objetivo principal', 'Pratica atividade física atualmente? Qual e quantas vezes por semana?', 'Tem alguma dor ou lesão?', 'Usa algum medicamento?', 'Doenças ou condições de saúde (pressão, diabetes, coração…)', 'Horas de sono por noite', 'Disponibilidade de dias e horários pra treinar'];
+/* ---------- editar à mão (usa as seções e tipos do formulário) ---------- */
+const toISO = v => { const m = String(v || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''); };
+const fromISO = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : v; };
+function fieldHtml(q, id) {
+  const a = q.resposta || '', req = q.obrigatoria ? ' <span class="req">*</span>' : '';
+  const lab = '<span class="eq-l">' + esc(q.pergunta) + req + '</span>';
+  if (q.tipo === 'parágrafo') return '<label class="ef">' + lab + '<textarea data-q="' + id + '" rows="1">' + esc(a) + '</textarea></label>';
+  if (q.tipo === 'data') return '<label class="ef">' + lab + '<input type="date" data-q="' + id + '" value="' + esc(toISO(a)) + '"></label>';
+  if (q.tipo === 'múltipla escolha' || q.tipo === 'escala' || q.tipo === 'caixas de seleção') {
+    const multi = q.tipo === 'caixas de seleção'; const sel = multi ? picked(q, a) : [a];
+    return '<fieldset class="ef" data-q="' + id + '" data-t="' + (multi ? 'multi' : 'one') + '"><legend class="eq-l">' + esc(q.pergunta) + req + '</legend><div class="opts' + (q.tipo === 'escala' ? ' scale-opts' : '') + '">' +
+      q.opcoes.map(o => '<label class="opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q' + id + '" value="' + esc(o) + '"' + (sel.includes(o) ? ' checked' : '') + '><span>' + esc(o) + '</span></label>').join('') + '</div></fieldset>';
+  }
+  return '<label class="ef">' + lab + '<input data-q="' + id + '" value="' + esc(a) + '"></label>';
+}
 function editSheet(s, answers) {
-  const rows = answers.length ? answers.map(x => ({ ...x })) : DEFAULT_Q.map(q => ({ question: q, answer: '' }));
-  const item = (x, i) => '<div class="edit-i" data-i="' + i + '"><input class="eq" value="' + esc(x.question) + '" placeholder="Pergunta" aria-label="Pergunta"><textarea class="ea" rows="2" placeholder="Resposta" aria-label="Resposta">' + esc(x.answer) + '</textarea><button type="button" class="x">Remover</button></div>';
-  openSheet('<h2>' + (answers.length ? 'Editar' : 'Preencher') + ' anamnese</h2><p class="hint">' + esc(firstName(s.name)) + ' · ajuste perguntas e respostas como quiser.</p><div class="edit-list" id="edList">' + rows.map(item).join('') + '</div>' +
-    '<button class="btn sm ghost" id="addQ" type="button">' + ic('plus') + 'Adicionar pergunta</button><p class="err" id="edErr" hidden></p><div class="actions" style="margin-top:16px"><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" id="saveAn">Salvar anamnese</button></div>', root => {
+  const g = groupAnamnese(answers); const flat = [];
+  const meta = answers.filter(a => META.test(String(a.question).trim()));
+  const html = g.secs.map(sec => '<section class="ed-sec"><h3>' + esc(sec.titulo) + '</h3>' + sec.itens.map(q => { flat.push(q); return fieldHtml(q, flat.length - 1); }).join('') + '</section>').join('');
+  const item = x => '<div class="edit-i"><div class="edit-q"><input class="eq" value="' + esc(x.pergunta) + '" placeholder="Pergunta" aria-label="Pergunta"><button type="button" class="x" aria-label="Remover pergunta" title="Remover">×</button></div><textarea class="ea" rows="1" placeholder="Resposta" aria-label="Resposta">' + esc(x.resposta) + '</textarea></div>';
+  openSheet('<h2>' + (answers.length ? 'Editar' : 'Preencher') + ' anamnese</h2><p class="hint">' + esc(firstName(s.name)) + ' · mesmas perguntas do seu Google Forms. Deixe em branco o que não se aplica.</p><div id="edForm">' + html +
+    '<section class="ed-sec"><h3>Outras respostas</h3><div class="edit-list" id="edList">' + g.outras.map(item).join('') + '</div><button class="btn sm ghost" id="addQ" type="button">' + ic('plus') + 'Adicionar pergunta</button></section></div>' +
+    '<p class="err" id="edErr" hidden></p><div class="actions sheet-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" id="saveAn">Salvar anamnese</button></div>', root => {
     const list = $('#edList', root);
-    list.onclick = e => { const x = e.target.closest('.x'); if (x) x.parentElement.remove(); };
-    $('#addQ', root).onclick = () => { list.insertAdjacentHTML('beforeend', item({ question: '', answer: '' }, list.children.length)); list.lastElementChild.querySelector('input').focus(); };
+    list.onclick = e => { const x = e.target.closest('.x'); if (x) x.parentElement.parentElement.remove(); };
+    $('#addQ', root).onclick = () => { list.insertAdjacentHTML('beforeend', item({ pergunta: '', resposta: '' })); list.lastElementChild.querySelector('input').focus(); };
     $('#saveAn', root).onclick = async e => {
-      const b = e.currentTarget; const ans = $$('.edit-i', list).map(el => ({ question: $('.eq', el).value.trim(), answer: $('.ea', el).value.trim() })).filter(x => x.question);
-      if (!ans.length) return showErr($('#edErr', root), new Error('Deixe pelo menos uma pergunta.'));
+      const b = e.currentTarget; const ans = meta.map(m => ({ question: m.question, answer: m.answer }));
+      flat.forEach((q, i) => {
+        let v = '';
+        const fs = $('fieldset[data-q="' + i + '"]', root);
+        if (fs) v = $$('input:checked', fs).map(x => x.value).join(';');
+        else { const el = $('[data-q="' + i + '"]', root); v = el ? el.value.trim() : ''; if (q.tipo === 'data') v = fromISO(v); }
+        if (v) ans.push({ question: q.pergunta, answer: v });
+      });
+      $$('.edit-i', list).forEach(el => { const qq = $('.eq', el).value.trim(); if (qq) ans.push({ question: qq, answer: $('.ea', el).value.trim() }); });
+      if (ans.length <= meta.length) return showErr($('#edErr', root), new Error('Responda pelo menos uma pergunta.'));
       busy(b, true);
       try { await api('/students/' + encodeURIComponent(s.id) + '/anamnese', { method: 'PUT', body: { answers: ans } }); closeSheet(); toast('Anamnese salva'); route(); }
       catch (x) { busy(b, false); showErr($('#edErr', root), x); }
     };
   });
 }
+
 
 route();
 })();
