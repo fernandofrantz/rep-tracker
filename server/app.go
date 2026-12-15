@@ -63,6 +63,12 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/plans/{id}", a.auth(a.getPlan))
 	mux.HandleFunc("PUT /api/v1/plans/{id}", a.auth(a.putPlan))
 	mux.HandleFunc("DELETE /api/v1/plans/{id}", a.auth(a.deletePlan))
+	mux.HandleFunc("PATCH /api/v1/plans/{id}/exercises", a.auth(a.patchPlanExercise))
+	mux.HandleFunc("PATCH /api/v1/plans/{id}/exercises/{idx}", a.auth(a.patchPlanExercise))
+	// Biblioteca de exercícios
+	mux.HandleFunc("GET /api/v1/exercises", a.auth(a.listExercises))
+	mux.HandleFunc("GET /api/v1/exercises/grupos", a.auth(a.listGrupos))
+	mux.HandleFunc("POST /api/v1/exercises", a.auth(a.createExercise))
 	// Demo
 	mux.HandleFunc("GET /api/v1/dev/outbox", a.optAuth(a.outbox))
 	mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", a.optAuth(a.seed))

@@ -46,3 +46,10 @@ echo "== aluno: /student/me"; curl -s $B/student/me -H "Authorization: Bearer $S
 echo "== treinador vê o detalhe na linha do tempo"; curl -s "$B/students/$SID/activity?days=1" -H "$H" | J 'd["events"][0]'
 echo "== aluno: export"; curl -s -D - -o /tmp/export.json $B/student/export -H "Authorization: Bearer $STOK" | grep -i disposition; python3 -c "import json; d=json.load(open('/tmp/export.json')); print(d['format'], len(d['events']), 'eventos', len(d['plans']), 'ficha(s)', 'anamnese' if d['anamnese'] else 'sem anamnese')"
 
+
+echo "== biblioteca: busca 'puxada'"; curl -s "$B/exercises?q=puxada" -H "$H" | J '[(e["name"], e["grupo"]) for e in d]'
+echo "== biblioteca: grupo Bíceps"; curl -s -G "$B/exercises" --data-urlencode "grupo=Bíceps" -H "$H" | J 'len(d)'
+echo "== exercício privado"; curl -s -X POST $B/exercises -H "$H" -d '{"name":"Remo cavalinho","grupo":"Costas","equipamento":"Barra T"}'
+echo "== treinador sobe a carga do 1º exercício do Treino A"; curl -s -X PATCH $B/plans/$PLANID/exercises -H "$H" -d '{"day":0,"idx":0,"load":"45 kg"}' | J 'd["days"][0]["exercises"][0]'
+curl -s "$B/students/$SID/activity?days=1" -H "$H" | J '[e for e in d["events"] if e["kind"]=="load_change"][0]'
+

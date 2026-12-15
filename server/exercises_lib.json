@@ -1,0 +1,352 @@
+[
+ {
+  "name": "Supino reto com barra",
+  "grupo": "Peito",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Supino inclinado com halteres",
+  "grupo": "Peito",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Supino reto com halteres",
+  "grupo": "Peito",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Supino declinado",
+  "grupo": "Peito",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Crucifixo reto",
+  "grupo": "Peito",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Crossover na polia",
+  "grupo": "Peito",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Peck deck",
+  "grupo": "Peito",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Flexão de braço",
+  "grupo": "Peito",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Puxada frente",
+  "grupo": "Costas",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Puxada atrás da nuca",
+  "grupo": "Costas",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Remada baixa",
+  "grupo": "Costas",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Remada curvada com barra",
+  "grupo": "Costas",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Remada unilateral com halter",
+  "grupo": "Costas",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Barra fixa",
+  "grupo": "Costas",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Pulldown com corda",
+  "grupo": "Costas",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Levantamento terra",
+  "grupo": "Costas",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Desenvolvimento com halteres",
+  "grupo": "Ombros",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Desenvolvimento na máquina",
+  "grupo": "Ombros",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Elevação lateral",
+  "grupo": "Ombros",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Elevação frontal",
+  "grupo": "Ombros",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Crucifixo inverso",
+  "grupo": "Ombros",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Remada alta",
+  "grupo": "Ombros",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Encolhimento de ombros",
+  "grupo": "Ombros",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Rosca direta com barra",
+  "grupo": "Bíceps",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Rosca alternada com halteres",
+  "grupo": "Bíceps",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Rosca martelo",
+  "grupo": "Bíceps",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Rosca concentrada",
+  "grupo": "Bíceps",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Rosca Scott",
+  "grupo": "Bíceps",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Rosca na polia",
+  "grupo": "Bíceps",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Tríceps pulley",
+  "grupo": "Tríceps",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Tríceps corda",
+  "grupo": "Tríceps",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Tríceps testa",
+  "grupo": "Tríceps",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Tríceps francês",
+  "grupo": "Tríceps",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Mergulho no banco",
+  "grupo": "Tríceps",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Tríceps coice",
+  "grupo": "Tríceps",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Agachamento livre",
+  "grupo": "Pernas",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Agachamento no banco",
+  "grupo": "Pernas",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Agachamento sumô",
+  "grupo": "Pernas",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Leg press 45°",
+  "grupo": "Pernas",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Cadeira extensora",
+  "grupo": "Pernas",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Cadeira flexora",
+  "grupo": "Pernas",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Mesa flexora",
+  "grupo": "Pernas",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Afundo",
+  "grupo": "Pernas",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Passada com halteres",
+  "grupo": "Pernas",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Stiff",
+  "grupo": "Pernas",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Cadeira abdutora",
+  "grupo": "Pernas",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Cadeira adutora",
+  "grupo": "Pernas",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Agachamento búlgaro",
+  "grupo": "Pernas",
+  "equipamento": "Halteres"
+ },
+ {
+  "name": "Elevação pélvica",
+  "grupo": "Glúteos",
+  "equipamento": "Barra"
+ },
+ {
+  "name": "Glúteo na polia (coice)",
+  "grupo": "Glúteos",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Glúteo na máquina",
+  "grupo": "Glúteos",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Ponte de glúteos",
+  "grupo": "Glúteos",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Abdução com mini band",
+  "grupo": "Glúteos",
+  "equipamento": "Elástico"
+ },
+ {
+  "name": "Panturrilha em pé",
+  "grupo": "Panturrilha",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Panturrilha sentado",
+  "grupo": "Panturrilha",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Panturrilha no leg press",
+  "grupo": "Panturrilha",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Abdominal supra",
+  "grupo": "Abdômen",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Abdominal infra",
+  "grupo": "Abdômen",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Prancha",
+  "grupo": "Abdômen",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Prancha lateral",
+  "grupo": "Abdômen",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Abdominal na polia",
+  "grupo": "Abdômen",
+  "equipamento": "Polia"
+ },
+ {
+  "name": "Dead bug",
+  "grupo": "Abdômen",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Elevação de pernas",
+  "grupo": "Abdômen",
+  "equipamento": "Peso corporal"
+ },
+ {
+  "name": "Esteira",
+  "grupo": "Cardio",
+  "equipamento": "Esteira"
+ },
+ {
+  "name": "Bicicleta ergométrica",
+  "grupo": "Cardio",
+  "equipamento": "Bicicleta"
+ },
+ {
+  "name": "Bike intervalada",
+  "grupo": "Cardio",
+  "equipamento": "Bicicleta"
+ },
+ {
+  "name": "Elíptico",
+  "grupo": "Cardio",
+  "equipamento": "Elíptico"
+ },
+ {
+  "name": "Escada",
+  "grupo": "Cardio",
+  "equipamento": "Máquina"
+ },
+ {
+  "name": "Remo ergométrico",
+  "grupo": "Cardio",
+  "equipamento": "Remo"
+ },
+ {
+  "name": "Corda naval",
+  "grupo": "Cardio",
+  "equipamento": "Corda"
+ }
+]
