@@ -39,7 +39,7 @@ func v(p *float64) float64 {
 
 func TestPesagemAvisaTreinador(t *testing.T) {
 	db := kittest.DB(t)
-	if _, err := db.Exec(`INSERT INTO anamneses VALUES (10, '[{"question":"Altura em centímetros","answer":"164"},{"question":"Peso atual em kg","answer":"70"}]', 'forms', '')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO anamneses VALUES (10, '[{"question":"Altura em centímetros","answer":"164"},{"question":"Peso atual em kg","answer":"70"}]', 'forms', '2026-01-01T00:00:00.000000000Z')`); err != nil {
 		t.Fatal(err)
 	}
 	n, clk := &kittest.Notifier{}, kittest.NewClock()
