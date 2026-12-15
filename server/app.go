@@ -495,7 +495,7 @@ func (a *App) sendInvite(t *Trainer, name, email, code string, r *http.Request) 
 	body := "Oi, " + name + "!\n\n" + who + " te cadastrou como aluno no rep-tracker.\n" +
 		"Seu histórico de treinos é seu: ele fica com você mesmo se trocar de personal.\n\n" +
 		"Para entrar, use este e-mail (" + email + ") e o código de convite: " + code + "\n" +
-		"Acesse: http://" + host + "/personal/aluno.html?convite=" + code + "&email=" + url.QueryEscape(email) + "\n"
+		"Acesse: http://" + host + "/personal/aluno.html?codigo=" + code + "&email=" + url.QueryEscape(email) + "\n"
 	if _, err := a.db.Exec("INSERT INTO outbox(trainer_id, to_email, subject, body, created_at) VALUES (?,?,?,?,?)",
 		t.ID, email, subject, body, ts(a.now())); err != nil {
 		log.Printf("outbox: %v", err)
