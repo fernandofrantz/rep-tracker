@@ -32,6 +32,8 @@ func fail(w http.ResponseWriter, err error) {
 		kit.WriteErr(w, 400, ve.Error())
 	case errors.Is(err, errNotFound):
 		kit.WriteErr(w, 404, "sessão não encontrada")
+	case errors.Is(err, errPlanNotFound):
+		kit.WriteErr(w, 404, "ficha não encontrada para este aluno")
 	default:
 		kit.Internal(w, err)
 	}

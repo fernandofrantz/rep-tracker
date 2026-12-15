@@ -35,6 +35,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer a.Close()
+	a.DevRoutes = cfg.DevRoutes
+	if cfg.DevRoutes {
+		slog.Warn("rotas /api/v1/dev/* ligadas (REP_DEV_ROUTES): não use em produção")
+	}
 	if cfg.SeedDemo {
 		if err := a.Demo.SeedDemo(); err != nil {
 			slog.Error("seed-demo falhou", "err", err)

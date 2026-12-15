@@ -30,6 +30,9 @@ type App struct {
 	Demo *demodata.Service
 
 	videos *exercises.Service
+
+	// DevRoutes registra /api/v1/dev/* (outbox e seed). Padrão: desligado.
+	DevRoutes bool
 }
 
 // NewApp abre o banco em dbPath e serve root como site estático.
@@ -112,8 +115,10 @@ func (a *App) Handler() http.Handler {
 		return out
 	})
 
-	mux.HandleFunc("GET /api/v1/dev/outbox", au.OptionalTrainer(inv.Outbox))
-	mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", au.OptionalTrainer(ac.Seed))
+	if a.DevRoutes {
+		mux.HandleFunc("GET /api/v1/dev/outbox", au.OptionalTrainer(inv.Outbox))
+		mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", au.OptionalTrainer(ac.Seed))
+	}
 
 	mux.HandleFunc("GET /api/v1/students/{id}/insights", au.Trainer(in.StudentInsights))
 	mux.HandleFunc("GET /api/v1/insights", au.Trainer(in.AllInsights))

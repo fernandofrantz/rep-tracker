@@ -47,10 +47,16 @@ func (c *client) do(method, path string, body any, wantCode int) map[string]any 
 }
 
 func newTestServer(t *testing.T) *httptest.Server {
+	return newTestServerOpts(t, false)
+}
+
+// newTestServerOpts sobe o app; devRoutes liga /api/v1/dev/* como REP_DEV_ROUTES=1 faria.
+func newTestServerOpts(t *testing.T, devRoutes bool) *httptest.Server {
 	app, err := NewApp(filepath.Join(t.TempDir(), "t.db"), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	app.DevRoutes = devRoutes
 	t.Cleanup(func() { app.Close() })
 	srv := httptest.NewServer(app.Handler())
 	t.Cleanup(srv.Close)
@@ -58,7 +64,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 }
 
 func TestFluxoCompleto(t *testing.T) {
-	srv := newTestServer(t)
+	srv := newTestServerOpts(t, true)
 	c := &client{t: t, srv: srv}
 
 	r := c.do("POST", "/api/v1/auth/signup", map[string]string{"email": "Ana@Personal.com", "password": "segredo1"}, 201)

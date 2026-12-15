@@ -11,7 +11,9 @@ cd server && go run ./cmd/server
 
 - Sobe em http://localhost:8787 e serve a raiz do repo como site estático (ex.: http://localhost:8787/personal/).
 - Banco em `server/data/rep.db` (fora do git). Para começar do zero, apague `server/data/`.
-- Flags: `-addr :8787`, `-db data/rep.db`, `-root ..`, `-seed-demo`. Também por env: `REP_ADDR`, `REP_DB`, `REP_ROOT`, `REP_SEED_DEMO`, `REP_LOG_LEVEL`.
+- Flags: `-addr :8787`, `-db data/rep.db`, `-root ..`, `-seed-demo`. Também por env: `REP_ADDR`, `REP_DB`, `REP_ROOT`, `REP_SEED_DEMO`, `REP_LOG_LEVEL`, `REP_DEV_ROUTES`.
+- Rotas de dev: `GET /dev/outbox` e `POST /dev/seed/{studentId}` só são registradas com `REP_DEV_ROUTES=1` (ou `-dev-routes`); por padrão respondem 404, porque expõem e-mails e códigos de convite. Não ligue em produção.
+- Login (treinador e aluno): depois de 10 tentativas erradas do mesmo IP para o mesmo e-mail em 10 min, responde 429. A contagem é em memória, por processo.
 - Saúde: `/healthz` e `/readyz`. Arquitetura: docs/arquitetura-backend.md.
 - Testes: `cd server && go test ./...`
 - Demonstração da API inteira com curl (servidor rodando): `./demo.sh`
@@ -46,8 +48,8 @@ Erros sempre como `{"error": "mensagem em pt-BR"}`. CORS liberado. Rotas do trei
 | `GET /student/anamnese` | Token do aluno: `{template, answers, done, source, answered_at, prefill}`. O `template` é o modelo do treinador (`/forms/template`) ou, sem modelo, o padrão embutido (11 seções, 49 perguntas) |
 | `POST /student/anamnese` `{answers:[{question,answer}]}` | Aluno envia a anamnese. Valida as obrigatórias (400 com `missing`), ignora perguntas que não estão no modelo e grava como o `PUT /students/{id}/anamnese` (`source: "aluno"`). Evento `anamnese` com `detail {source:"aluno", answered}` |
 | `GET /student/export` | Token do aluno: baixa todo o histórico dele em JSON (`rep-tracker-export/v1`: perfil, anamnese, fichas, eventos). Portabilidade: o histórico é do aluno |
-| `GET /dev/outbox` | E-mails falsos enviados (com token: só os do treinador) |
-| `POST /dev/seed/{studentId}?days=90` | Gera ~90 dias de entradas e treinos falsos para o heatmap |
+| `GET /dev/outbox` | Só com `REP_DEV_ROUTES=1`. E-mails falsos enviados (com token: só os do treinador) |
+| `POST /dev/seed/{studentId}?days=90` | Só com `REP_DEV_ROUTES=1`. Gera ~90 dias de entradas e treinos falsos para o heatmap |
 | `GET /health` | `{ok:true}` |
 
 O histórico (eventos e anamnese) fica ligado ao aluno, não ao treinador: o treinador é servido, o histórico é do indivíduo.

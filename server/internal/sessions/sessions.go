@@ -401,6 +401,9 @@ func (s *Service) Start(ctx context.Context, st kit.Student, in StartInput) (Ses
 	if err := in.Validate(); err != nil {
 		return Session{}, nil, err
 	}
+	if err := s.checkPlan(ctx, st.ID, in.PlanID); err != nil {
+		return Session{}, nil, err
+	}
 	if _, err := s.CloseStale(ctx, st.ID); err != nil {
 		return Session{}, nil, err
 	}

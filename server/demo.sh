@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Exercita a API inteira com curl contra um servidor rodando (padrão: localhost:8787).
 # Uso: ./demo.sh [http://localhost:8787]
-# Servidor: cd server && go build -o bin/rep-server ./cmd/server && ./bin/rep-server [-seed-demo]
+# Servidor: cd server && go build -o bin/rep-server ./cmd/server && REP_DEV_ROUTES=1 ./bin/rep-server [-seed-demo]
+# As rotas /dev/* (seed e outbox) só existem com REP_DEV_ROUTES=1 (ou -dev-routes); sem isso respondem 404.
 set -euo pipefail
 B="${1:-http://localhost:8787}/api/v1"
 J() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }

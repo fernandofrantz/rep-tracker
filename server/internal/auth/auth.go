@@ -15,15 +15,27 @@ import (
 
 	"rep-tracker/server/internal/platform/clock"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/ratelimit"
 )
 
 // Service guarda o acesso ao banco e o relógio.
 type Service struct {
 	db  *sql.DB
 	now func() time.Time
+	// loginLimit: 10 senhas erradas por IP+e-mail em 10 min.
+	loginLimit *ratelimit.Limiter
 }
 
-func New(db *sql.DB, now func() time.Time) *Service { return &Service{db: db, now: now} }
+func New(db *sql.DB, now func() time.Time) *Service {
+	return &Service{db: db, now: now, loginLimit: ratelimit.New(LoginMaxFailures, LoginWindow, now)}
+}
+
+// Limites de tentativas de login (treinador e aluno).
+const (
+	LoginMaxFailures = 10
+	LoginWindow      = 10 * time.Minute
+	TooManyLogins    = "muitas tentativas de login, tente de novo em alguns minutos"
+)
 
 type ctxKey int
 
@@ -110,16 +122,30 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	if !httpx.ReadJSON(w, r, &in) {
 		return
 	}
+	email := NormEmail(in.Email)
+	key := ratelimit.ClientIP(r) + "\x00" + email
+	if s.loginLimit.Blocked(key) {
+		httpx.WriteErr(w, http.StatusTooManyRequests, TooManyLogins)
+		return
+	}
 	var id int64
 	var hash string
-	err := s.db.QueryRow("SELECT id, password_hash FROM trainers WHERE email = ?", NormEmail(in.Email)).Scan(&id, &hash)
-	if err == nil {
-		err = bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password))
+	err := s.db.QueryRow("SELECT id, password_hash FROM trainers WHERE email = ?", email).Scan(&id, &hash)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		s.loginLimit.Fail(key)
+		httpx.WriteErr(w, 401, "e-mail ou senha incorretos")
+		return
+	case err != nil:
+		httpx.Internal(w, err)
+		return
 	}
-	if err != nil {
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
+		s.loginLimit.Fail(key)
 		httpx.WriteErr(w, 401, "e-mail ou senha incorretos")
 		return
 	}
+	s.loginLimit.Reset(key)
 	tok, err := s.newTrainerToken(id)
 	if err != nil {
 		httpx.Internal(w, err)
