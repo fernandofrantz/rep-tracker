@@ -313,7 +313,7 @@ async function register(plan, timed) {
     const mins = parseInt(String(X.cardio.minutes).replace(/\D/g, ''), 10);
     if (!X.cardio.modality) return toast('Escolhe a modalidade do cardio.');
     if (!mins || mins < 1 || mins > 600) return toast('Quantos minutos? Entre 1 e 600.');
-    body = { kind: 'cardio', modality: X.cardio.modality, minutes: mins };
+    body = { kind: 'cardio', modality: String(X.cardio.modality).trim().toLowerCase(), minutes: mins };
     const km = String(X.cardio.distance || '').replace(',', '.').trim(); if (km && isFinite(+km) && +km > 0) body.distance_km = km;
   } else body = day ? { plan_day: day.name, exercises_done } : {};
   const prs = exercises_done.filter(e => window.AL.isPR(e.name, e.load));
