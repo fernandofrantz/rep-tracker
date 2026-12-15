@@ -20,7 +20,8 @@ func TestAutoClose(t *testing.T) {
 		{"treinando ainda", m(50), m(60), false, time.Time{}, ""},
 		{"1h59 parado não fecha", m(30), m(149), false, time.Time{}, ""},
 		{"2h parado fecha na última atividade +10", m(30), m(150), true, m(40), MotivoInatividade},
-		{"esqueceu aberto 1 semana (bug do MFit)", m(45), m(7 * 24 * 60), true, m(55), MotivoLimite},
+		{"esqueceu aberto 1 semana (bug do MFit)", m(45), m(7 * 24 * 60), true, m(55), MotivoInatividade},
+		{"ativo até 2h50, esquecido depois", m(170), m(7 * 24 * 60), true, m(180), MotivoLimite},
 		{"ativo mas bateu 3h", m(175), m(180), true, m(180), MotivoLimite},
 		{"nunca mexeu", m(0), m(121), true, m(10), MotivoInatividade},
 	}

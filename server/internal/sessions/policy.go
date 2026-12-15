@@ -45,13 +45,14 @@ func (p Policy) CapEnd(started, last, proposed time.Time) time.Time {
 // AutoClose diz se uma sessão aberta já deveria ter sido encerrada em "now"
 // e, se sim, quando ela terminou de fato e por quê.
 func (p Policy) AutoClose(started, last, now time.Time) (end time.Time, motivo string, ok bool) {
-	switch {
-	case now.Sub(started) >= p.HardCap:
-		motivo = MotivoLimite
-	case now.Sub(last) >= p.Idle:
-		motivo = MotivoInatividade
-	default:
+	idleAt, capAt := last.Add(p.Idle), started.Add(p.HardCap)
+	if now.Before(idleAt) && now.Before(capAt) {
 		return time.Time{}, "", false
+	}
+	// O motivo é o limite que estourou primeiro.
+	motivo = MotivoInatividade
+	if capAt.Before(idleAt) {
+		motivo = MotivoLimite
 	}
 	return p.CapEnd(started, last, now), motivo, true
 }
