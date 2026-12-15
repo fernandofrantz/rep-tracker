@@ -94,7 +94,7 @@ func (s *Service) SeedDemo() error {
 	}
 	var tid int64
 	err = s.db.QueryRow("INSERT INTO trainers(email, password_hash, name, cref, phone, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
-		demoEmail, string(hash), "Personal Demo", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0))).Scan(&tid)
+		demoEmail, string(hash), "Carla Mendes", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0))).Scan(&tid)
 	if err != nil {
 		return err
 	}

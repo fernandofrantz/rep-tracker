@@ -92,20 +92,22 @@ AL.bindMetrics = () => {
 /* ===== como tô hoje ===== */
 const MOOD = ['Péssimo', 'Ruim', 'Ok', 'Bom', 'Ótimo'], ENERGY = ['Zerado', 'Baixa', 'Média', 'Boa', 'Cheio'];
 x.checkin = null;
+// A API usa humor/energia/dor/nota; o card usa mood/energy/pain/note. Aceita os dois.
+const normCheckin = c => { const at = c.at || c.created_at || c.date; return { mood: c.humor ?? c.mood ?? 0, energy: c.energia ?? c.energy ?? c.humor ?? c.mood ?? 0, pain: !!(c.dor ?? c.pain), note: c.nota ?? c.note ?? '', at }; };
 x.loadCheckin = async () => {
   const r = await call('/student/checkin').catch(() => ({ live: false }));
   x.live.checkin = r.live;
   let c = null;
   if (r.live && r.data) { const d = Array.isArray(r.data) ? r.data[0] : (r.data.checkin || r.data.latest || (r.data.mood != null || r.data.humor != null ? r.data : null)); if (d) c = d; }
   if (!c) c = lsGet('checkin', null);
-  if (c) { const at = c.at || c.created_at || c.date; c = { mood: c.humor ?? c.mood, energy: c.energia ?? c.energy, pain: !!(c.dor ?? c.pain), note: c.nota ?? c.note ?? '', at }; if (!at || String(at).slice(0, 10) !== today()) { if (!(at && new Date(at).toDateString() === new Date().toDateString())) c = null; } }
+  if (c) { c = normCheckin(c); const at = c.at; if (!at || String(at).slice(0, 10) !== today()) { if (!(at && new Date(at).toDateString() === new Date().toDateString())) c = null; } }
   x.checkin = c;
 };
 let draft = { mood: 0, energy: 0, pain: false, note: '' };
 AL.checkinCard = () => {
   const c = x.checkin;
   if (c && !x.editCheckin) {
-    return '<section class="card rise" style="--k:3" id="ciDone"><div class="export"><span class="ico-wrap">' + ic('heart') + '</span><div style="flex:1"><b>Check-in de hoje feito</b><p>Humor ' + MOOD[c.mood - 1] + ' · energia ' + ENERGY[c.energy - 1].toLowerCase() + (c.pain ? ' · com dor' : '') + '</p></div><button class="btn sm" id="ciEdit">Mudar</button></div></section>';
+    return '<section class="card rise" style="--k:3" id="ciDone"><div class="export"><span class="ico-wrap">' + ic('heart') + '</span><div style="flex:1"><b>Check-in de hoje feito</b><p>Humor ' + (MOOD[c.mood - 1] || '—') + ' · energia ' + (ENERGY[c.energy - 1] || '—').toLowerCase() + (c.pain ? ' · com dor' : '') + '</p></div><button class="btn sm" id="ciEdit">Mudar</button></div></section>';
   }
   if (c) draft = { mood: c.mood, energy: c.energy, pain: c.pain, note: c.note };
   const scale = (key, labels) => '<div class="scale few" role="radiogroup" aria-label="' + key + '">' + labels.map((l, i) => '<button type="button" class="sc' + (draft[key] === i + 1 ? ' on' : '') + '" role="radio" aria-checked="' + (draft[key] === i + 1) + '" data-k="' + key + '" data-v="' + (i + 1) + '" title="' + l + '">' + (i + 1) + '</button>').join('') + '</div>';
@@ -132,8 +134,9 @@ AL.bindCheckin = () => {
     const body = { humor: draft.mood, energia: draft.energy, dor: draft.pain, nota: draft.note.trim() };
     try {
       const r = await call('/student/checkin', { method: 'POST', body });
-      if (!r.live) lsSet('checkin', { ...body, at: new Date().toISOString() });
-      x.checkin = { ...body, at: new Date().toISOString() }; x.editCheckin = false;
+      const saved = (r.live && r.data && r.data.checkin) || { ...body, at: new Date().toISOString() };
+      if (!r.live) lsSet('checkin', saved);
+      x.checkin = normCheckin(saved); x.editCheckin = false;
       toast('Check-in salvo. Teu personal vê.'); rerender(null);
     } catch (e2) { toast(e2.message); b.disabled = false; }
   };
@@ -176,7 +179,7 @@ x.finish = async payload => {
   const ok = s && secs > 0 && secs <= MAX_OK_S;
   if (x.live.sessions && s && s.id && s.id !== 'local') {
     const body = {};
-    if (payload.kind === 'cardio') { body.modality = payload.modality; body.minutes = payload.minutes; if (payload.distance_km) body.distance_km = +payload.distance_km; }
+    if (payload.kind === 'cardio') { body.modality = String(payload.modality || '').trim().toLowerCase(); body.minutes = payload.minutes; if (payload.distance_km) body.distance_km = +payload.distance_km; }
     else if (payload.exercises_done) body.exercises_done = payload.exercises_done;
     let data = null;
     try { data = await api('/student/sessions/' + s.id + '/finish', { method: 'POST', body }); }
