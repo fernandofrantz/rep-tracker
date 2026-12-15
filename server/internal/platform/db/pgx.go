@@ -56,7 +56,7 @@ func (c *pgConn) QueryContext(ctx context.Context, q string, args []driver.Named
 	if err != nil {
 		return nil, err
 	}
-	return &pgRows{Rows: r.(*stdlib.Rows)}, nil
+	return &pgRows{rows: r.(*stdlib.Rows)}, nil
 }
 
 type pgStmt struct{ *stdlib.Stmt }
@@ -66,13 +66,18 @@ func (s *pgStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (dr
 	if err != nil {
 		return nil, err
 	}
-	return &pgRows{Rows: r.(*stdlib.Rows)}, nil
+	return &pgRows{rows: r.(*stdlib.Rows)}, nil
 }
 
-type pgRows struct{ *stdlib.Rows }
+// pgRows expõe só driver.Rows (sem embutir *stdlib.Rows): assim o database/sql não usa o
+// scan direto do pgx (RowsColumnScanner) e todo valor passa pelo Next abaixo.
+type pgRows struct{ rows *stdlib.Rows }
+
+func (r *pgRows) Columns() []string { return r.rows.Columns() }
+func (r *pgRows) Close() error      { return r.rows.Close() }
 
 func (r *pgRows) Next(dest []driver.Value) error {
-	if err := r.Rows.Next(dest); err != nil {
+	if err := r.rows.Next(dest); err != nil {
 		return err
 	}
 	for i, v := range dest {
