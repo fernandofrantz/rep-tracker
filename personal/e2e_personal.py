@@ -65,14 +65,14 @@ async def run(p, w, h, tag):
     check('registrado' in await ap.inner_text('#wkBtn'), f'[{tag}] aluno registrou treino')
     await asyncio.sleep(.4); await ap.screenshot(path=f'{OUT}/{tag}-07-aluno-ok.png'); await ap.close()
 
-    await pg.goto(BASE + '#/'); await pg.wait_for_selector('.st-card')
-    check(await pg.locator('.st-card').count() == 2, f'[{tag}] painel lista 2 alunos')
+    await pg.goto(BASE + '#/'); await pg.wait_for_selector('.crm-row')
+    check(await pg.locator('.crm-row').count() == 2, f'[{tag}] painel lista 2 alunos')
     await shot('08-painel')
 
     # perfil, demo e importação
-    await pg.goto(BASE + '#/aluno/' + sid); await pg.wait_for_selector('#seedBtn')
-    check('1' in await pg.inner_text('.kpi.hero .num'), f'[{tag}] perfil conta o login do aluno')
-    await pg.click('#seedBtn'); await pg.wait_for_selector('.hc.l2, .hc.l3, .hc.l4', timeout=8000)
+    await pg.goto(BASE + '#/aluno/' + sid); await pg.wait_for_selector('#moreBtn')
+    check('1 vez' in await pg.inner_text('.pc-7d'), f'[{tag}] perfil conta o login do aluno')
+    await pg.click('#moreBtn'); await pg.click('#seedBtn'); await pg.wait_for_selector('.hc.l2, .hc.l3, .hc.l4', timeout=8000)
     await pg.click('#impBtn'); await pg.fill('#csvText', csv); await asyncio.sleep(.3)
     await shot('09-importar-csv', False)
     await pg.click('#doImp'); await pg.wait_for_selector('.result')
@@ -97,7 +97,11 @@ async def run(p, w, h, tag):
     check('Prefere treinar cedo' in txt, f'[{tag}] edição manual salva')
     check('condição de saúde' in await pg.inner_text('.alert'), f'[{tag}] alerta atualiza com o novo "Sim"')
     check(await pg.locator('.tl-ev').count() > 3, f'[{tag}] linha do tempo com eventos')
-    await pg.goto(BASE + '#/'); await pg.wait_for_selector('.st-card'); await shot('14-painel-final')
+    await pg.goto(BASE + '#/'); await pg.wait_for_selector('.crm-row'); await shot('14-painel-final')
+    await pg.goto(BASE + '#/anamnese'); await pg.wait_for_selector('.opt-row'); await shot('15-configure-anamnese')
+    check(await pg.locator('.opt-row').count() == 4, f'[{tag}] configure sua anamnese com 4 opções')
+    await pg.goto(BASE + '#/biblioteca'); await pg.wait_for_selector('#libList > *', timeout=8000); await asyncio.sleep(.5); await shot('16-biblioteca')
+    n_ex = await pg.locator('.ex-row').count(); print(f'     biblioteca: {n_ex} exercícios')
     check(not errs, f'[{tag}] sem erros de JS: {errs}')
     await b.close()
 
