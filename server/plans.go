@@ -401,6 +401,10 @@ func (a *App) studentWorkout(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PlanDay       string         `json:"plan_day"`
 		ExercisesDone []exerciseDone `json:"exercises_done"`
+		Kind          string         `json:"kind"`     // "forca" (padrão) ou "cardio"
+		Modality      string         `json:"modality"` // cardio: esteira, bike, corrida...
+		Minutes       FlexInt        `json:"minutes"`
+		DistanceKm    FlexString     `json:"distance_km"`
 	}
 	if r.ContentLength != 0 {
 		body := http.MaxBytesReader(w, r.Body, 1<<20)
@@ -418,7 +422,16 @@ func (a *App) studentWorkout(w http.ResponseWriter, r *http.Request) {
 			done = append(done, e)
 		}
 	}
-	if strings.TrimSpace(in.PlanDay) != "" || len(done) > 0 {
+	if k := strings.ToLower(strings.TrimSpace(in.Kind)); k == "cardio" {
+		if in.Minutes < 0 || in.Minutes > 600 {
+			writeErr(w, 400, "duração do cardio inválida (use minutos entre 1 e 600)")
+			return
+		}
+		detail = map[string]any{"kind": "cardio", "modality": strings.TrimSpace(in.Modality), "minutes": int(in.Minutes)}
+		if d := strings.TrimSpace(string(in.DistanceKm)); d != "" {
+			detail["distance_km"] = d
+		}
+	} else if strings.TrimSpace(in.PlanDay) != "" || len(done) > 0 {
 		detail = map[string]any{"plan_day": strings.TrimSpace(in.PlanDay), "exercises_done": done}
 		if p, _ := a.activePlan(id); p != nil {
 			detail["plan_id"] = p.ID
