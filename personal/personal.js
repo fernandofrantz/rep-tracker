@@ -15,6 +15,7 @@ const P = {
   anamnese: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
   created: '<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
   chev: '<path d="M9 6l6 6-6 6"/>', dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', note: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h4"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', template: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/>', newform: '<path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M18 2v6M15 5h6"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>', scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9.5a4 4 0 0 1 6 0L12.5 12"/>', heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
   spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
@@ -126,9 +127,10 @@ function vError(e) {
 /* ---------- topo ---------- */
 function topbar(left) {
   return '<header class="top">' + (left || '<a href="#/" class="brand" style="color:inherit;text-decoration:none"><span class="brand-mark"></span><span>rep<span class="brand-dot">·</span>tracker</span><span class="chip">Personal</span></a>') +
-    '<nav class="topnav"><a href="#/"' + (/^#\/?$|^#\/aluno|^$/.test(location.hash) ? ' aria-current="page"' : '') + '>Alunos</a><a href="#/biblioteca"' + (location.hash === '#/biblioteca' ? ' aria-current="page"' : '') + '>Biblioteca</a><a href="#/anamnese"' + (location.hash === '#/anamnese' ? ' aria-current="page"' : '') + '>Anamnese</a></nav><div class="menu"><button class="ava" id="meBtn" aria-label="Sua conta" style="--c:var(--acc)">' + esc(initials(me && (me.name || me.email))) + '</button></div></header>';
+    '<nav class="topnav"><a href="#/"' + (/^#\/?$|^#\/aluno|^$/.test(location.hash) ? ' aria-current="page"' : '') + '>Alunos</a><a href="#/biblioteca"' + (location.hash === '#/biblioteca' ? ' aria-current="page"' : '') + '>Biblioteca</a><a href="#/anamnese"' + (location.hash === '#/anamnese' ? ' aria-current="page"' : '') + '>Anamnese</a></nav><button class="iconbtn bell" id="bellBtn" aria-label="Notificações">' + ic('bell') + '<span class="badge" id="bellBadge"' + (notif.unread ? '' : ' hidden') + '>' + (notif.unread > 9 ? '9+' : notif.unread) + '</span></button><div class="menu"><button class="ava" id="meBtn" aria-label="Sua conta" style="--c:var(--acc)">' + esc(initials(me && (me.name || me.email))) + '</button></div></header>';
 }
 function bindTop() {
+  const bb = $('#bellBtn'); if (bb) bb.onclick = openNotif; notifStart();
   const b = $('#meBtn'); if (!b) return;
   b.onclick = e => {
     e.stopPropagation(); const box = b.parentElement; const open = $('.menu-pop', box); if (open) return open.remove();
@@ -272,6 +274,7 @@ function crmRow(r, i) {
   const chips = [];
   if (!s.has_anamnese && st.k !== 'pend') chips.push('<span class="chip warn"><span class="dot"></span>Anamnese pendente</span>');
   const hf = r.ins.find(x => x.kind === 'anamnese_flag'); if (hf) chips.unshift('<span class="chip bad" title="' + esc(hf.detail || '') + '"><span class="dot"></span>Saúde: atenção</span>');
+  const dl = r.ins.find(x => x.kind === 'drop_after_load' || x.kind === 'load_then_absent'); if (dl) chips.push('<span class="chip mid" title="' + esc(dl.detail || '') + '"><span class="dot"></span>Treina menos quando a carga sobe</span>');
   const extra = r.ins.filter(x => x.severity === 'good').slice(0, 1).map(x => '<span class="chip acc">' + esc(x.title) + '</span>');
   chips.push(...extra);
   return '<a class="crm-row rise' + (st.k === 'risk' ? ' risk' : '') + '" style="--k:' + Math.min(i + 6, 14) + '" href="#/aluno/' + encodeURIComponent(s.id) + '">' + ava(s.name, s.email) +
@@ -365,7 +368,7 @@ async function vStudent(id) {
     (total ? heatmap(days) + '<p class="small faint" style="margin:8px 0 0">Cada quadrado é um dia, como o gráfico de contribuições do GitHub.</p>' : '<div class="empty slim"><h3>Ainda sem treinos registrados</h3><p>Assim que ele treinar, os dias aparecem aqui.</p></div>') +
     '<div class="pc-sep"></div><nav class="pmenu">' + MENU.map(m => '<button data-to="' + m[3] + '"' + (m[3] ? '' : ' data-soon="1"') + '><span class="pm-ic">' + ic(m[0]) + '</span><span class="pm-t">' + m[1] + '</span><span class="pm-s">' + m[2] + '</span>' + ic('chev') + '</button>').join('') + '</nav></section>' +
     '<div id="flags"></div>' +
-    '<section class="card rise" style="--k:2" id="insCard"></section></div>' +
+    '<section class="card rise" style="--k:2" id="insCard"></section><div id="extra" class="prof-col"></div></div>' +
     '<div class="prof-col">' +
     '<section class="card rise" style="--k:3" id="plansCard"><div class="panel-h"><h2>Treinos</h2></div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<div class="prow"><span class="tl-ic">' + ic('workout') + '</span><div><b>' + esc(p.title || p.name || 'Ficha') + '</b><span class="st-sub">' + esc(Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : '') + (p.active ? ' · ativa' : '') + '</span></div></div>').join('') + '</div>' : '<p class="mut" style="margin:0">Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</p>') + '</section>' +
     '<section class="card rise" style="--k:4" id="anCard"></section>' +
@@ -375,6 +378,7 @@ async function vStudent(id) {
   drawTimeline(events, 12);
   drawAnamnese(s, an); drawFlags(an);
   drawInsights(s, ins);
+  drawExtras(s, my);
   $$('.pmenu button').forEach(b => b.onclick = () => { if (b.dataset.soon) return toast(b.querySelector('.pm-t').textContent + ': em breve'); const t = $('#' + b.dataset.to); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#moreBtn').onclick = e => {
     e.stopPropagation(); const box = e.currentTarget.parentElement; const open = $('.menu-pop', box); if (open) return open.remove();
@@ -663,6 +667,126 @@ async function vLib() {
     };
   });
   load();
+}
+
+/* ---------- notificações ---------- */
+const notif = { list: [], unread: 0, loaded: false, es: null, ok: true };
+const nArr = x => arr(x, 'notificacoes') || arr(x, 'notifications') || arr(x, 'items') || [];
+const nTitle = n => n.titulo || n.title || n.texto || n.body || 'Notificação';
+const nBody = n => (n.titulo || n.title) ? (n.texto || n.body || n.mensagem || '') : '';
+const nRead = n => !!(n.lida || n.read || n.lida_em || n.read_at);
+const nAt = n => n.created_at || n.criada_em || n.at || n.em;
+function notifBadge() { notif.unread = notif.list.filter(n => !nRead(n)).length; const b = $('#bellBadge'); if (b) { b.hidden = !notif.unread; b.textContent = notif.unread > 9 ? '9+' : notif.unread; } }
+async function notifStart() {
+  if (!localStorage.getItem(TK) || MOCK) return;
+  if (!notif.loaded) { notif.loaded = true; const r = await optional('/notificacoes'); notif.ok = r !== null; notif.list = nArr(r); notifBadge(); }
+  if (!notif.es && notif.ok && window.EventSource) {
+    try {
+      notif.es = new EventSource('/api/v1/notificacoes/stream?token=' + encodeURIComponent(localStorage.getItem(TK)));
+      const on = ev => { let n; try { n = JSON.parse(ev.data); } catch { return; } if (!n || (!n.id && !nTitle(n))) return; if (n.id && notif.list.some(x => x.id === n.id)) return; notif.list.unshift(n); notifBadge(); toast(nTitle(n) + (nBody(n) ? ': ' + nBody(n) : '')); const p = $('#nList'); if (p) drawNotifs(); };
+      notif.es.onmessage = on; notif.es.addEventListener('notificacao', on);
+      notif.es.onerror = () => { if (notif.es && notif.es.readyState === 2) notif.es = null; };
+    } catch {}
+  }
+}
+function drawNotifs() {
+  const box = $('#nList'); if (!box) return;
+  box.innerHTML = !notif.ok ? '<div class="empty slim"><h3>Notificações ainda não estão ligadas</h3><p>Quando o servidor liberar, os avisos dos alunos aparecem aqui.</p></div>'
+    : !notif.list.length ? '<div class="empty slim"><h3>Tudo em dia por aqui</h3><p>Quando um aluno treinar, se pesar ou fizer check-in, você fica sabendo aqui.</p></div>'
+    : notif.list.slice(0, 40).map(n => '<button class="nrow' + (nRead(n) ? '' : ' unread') + '" data-id="' + esc(n.id) + '" data-s="' + esc(n.student_id || '') + '"><span class="dot"></span><span class="or-t"><b>' + esc(nTitle(n)) + '</b>' + (nBody(n) ? '<span>' + esc(nBody(n)) + '</span>' : '') + '</span><span class="tl-at">' + esc(nAt(n) ? ago(nAt(n)) : '') + '</span></button>').join('');
+  $$('.nrow', box).forEach(b => b.onclick = async () => {
+    const n = notif.list.find(x => String(x.id) === b.dataset.id);
+    if (n && !nRead(n)) { n.lida = true; notifBadge(); b.classList.remove('unread'); api('/notificacoes/' + encodeURIComponent(n.id) + '/lida', { method: 'POST', body: {} }).catch(() => {}); }
+    if (b.dataset.s) { closeSheet(); location.hash = '#/aluno/' + encodeURIComponent(b.dataset.s); }
+  });
+}
+function openNotif() {
+  const pushOk = 'serviceWorker' in navigator && 'PushManager' in window;
+  openSheet('<div class="panel-h"><h2>Notificações</h2>' + (notif.unread ? '<button class="btn sm ghost" id="nAll">Marcar tudo como lido</button>' : '') + '</div><div id="nList" class="nlist"></div>' +
+    '<div class="push-box"><span class="pm-ic">' + ic('bell') + '</span><span class="or-t"><b>Notificações no celular</b><span id="pushTxt">' + (!pushOk ? 'Este navegador não aceita push. No iPhone, adicione à Tela de Início antes.' : Notification.permission === 'granted' && localStorage.getItem('pv_push') ? 'Ativadas neste aparelho.' : 'Receba "Marina se pesou: 68,4 kg" mesmo com o app fechado.') + '</span></span>' +
+    (pushOk && !(Notification.permission === 'granted' && localStorage.getItem('pv_push')) ? '<button class="btn sm pri" id="pushBtn">Ativar notificações no celular</button>' : '') + '</div>', () => {
+    drawNotifs();
+    const all = $('#nAll'); if (all) all.onclick = () => { notif.list.filter(n => !nRead(n)).forEach(n => { n.lida = true; api('/notificacoes/' + encodeURIComponent(n.id) + '/lida', { method: 'POST', body: {} }).catch(() => {}); }); notifBadge(); drawNotifs(); all.remove(); };
+    const pb = $('#pushBtn'); if (pb) pb.onclick = () => enablePush(pb);
+  });
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
+async function enablePush(btn) {
+  busy(btn, true, 'Ativando…');
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Permissão negada. Libere as notificações nas configurações do navegador.');
+    const reg = await navigator.serviceWorker.register('/personal/sw.js', { scope: '/personal/' });
+    await navigator.serviceWorker.ready;
+    const k = await api('/push/vapid-public-key');
+    const key = typeof k === 'string' ? k : (k && (k.key || k.public_key || k.publicKey || k.vapid_public_key));
+    if (!key) throw new Error('O servidor ainda não tem chave de push.');
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+    await api('/push/subscribe', { method: 'POST', body: sub.toJSON() });
+    localStorage.setItem('pv_push', '1'); btn.remove(); $('#pushTxt').textContent = 'Ativadas neste aparelho.'; toast('Notificações ativadas');
+  } catch (x) { busy(btn, false); toast(x.message || 'Não deu pra ativar agora.'); }
+}
+
+/* ---------- peso, check-ins, cardio x força, sugestões e relatório ---------- */
+const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : null; };
+const fmtN = (n, d = 1) => String(Math.round(n * 10 ** d) / 10 ** d).replace('.', ',');
+function firstArr(x, keys) { if (Array.isArray(x)) return x; if (!x || typeof x !== 'object') return []; for (const k of keys) if (Array.isArray(x[k])) return x[k]; const a = Object.values(x).find(Array.isArray); return a || []; }
+function weightPoints(m) {
+  let a = firstArr(m, ['peso', 'pesos', 'weight', 'metrics', 'metricas', 'items']);
+  if (a.some(p => p && (p.kind || p.tipo || p.metric))) a = a.filter(p => /peso|weight/i.test(p.kind || p.tipo || p.metric || ''));
+  return a.map(p => ({ at: parseD(p.date || p.data || p.at || p.em || p.created_at), v: num(p.value ?? p.valor ?? p.peso ?? p.kg ?? p.weight) })).filter(p => p.at && p.v != null).sort((a, b) => a.at - b.at);
+}
+function weightCard(pts) {
+  if (!pts.length) return '<section class="card rise"><div class="panel-h"><h2>Peso</h2></div><div class="empty slim"><h3>Sem pesagens ainda</h3><p>Quando o aluno se pesar pelo app, a curva aparece aqui.</p></div></section>';
+  const W = 320, H = 110, pad = 6, vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1, t0 = +pts[0].at, t1 = +pts[pts.length - 1].at || t0 + 1;
+  const xy = pts.map(p => [pad + (pts.length === 1 ? (W - 2 * pad) : (p.at - t0) / ((t1 - t0) || 1) * (W - 2 * pad)), pad + (1 - (p.v - lo) / span) * (H - 2 * pad)]);
+  const line = xy.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+  const last = pts[pts.length - 1].v, d = last - pts[0].v;
+  return '<section class="card rise"><div class="panel-h"><div><h2>Peso</h2><div class="sub">' + plural(pts.length, 'pesagem', 'pesagens') + ' · desde ' + esc(fmtDate(pts[0].at)) + '</div></div><div class="wt"><span class="num">' + fmtN(last) + '</span><small>kg</small>' + (pts.length > 1 ? '<span class="delta">' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmtN(Math.abs(d)) + ' kg</span>' : '') + '</div></div>' +
+    '<svg class="wchart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Curva de peso"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6f432" stop-opacity=".28"/><stop offset="1" stop-color="#c6f432" stop-opacity="0"/></linearGradient></defs>' +
+    '<path d="' + line + ' L' + xy[xy.length - 1][0].toFixed(1) + ' ' + H + ' L' + xy[0][0].toFixed(1) + ' ' + H + ' Z" fill="url(#wg)"/><path class="wl" d="' + line + '" fill="none" stroke="#c6f432" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
+    '<circle cx="' + xy[xy.length - 1][0].toFixed(1) + '" cy="' + xy[xy.length - 1][1].toFixed(1) + '" r="4" fill="#c6f432" stroke="#181b1a" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
+    '<div class="wscale"><span>' + fmtN(hi) + ' kg</span><span>' + fmtN(lo) + ' kg</span></div></section>';
+}
+function checkinsCard(c) {
+  const a = firstArr(c, ['checkins', 'items']).slice().sort((x, y) => parseD(y.at || y.created_at || y.data || y.date) - parseD(x.at || x.created_at || x.data || x.date));
+  if (!a.length) return '<section class="card rise"><div class="panel-h"><h2>Check-ins</h2></div><div class="empty slim"><h3>Nenhum check-in ainda</h3><p>Humor, energia e dor que o aluno registra aparecem aqui.</p></div></section>';
+  const row = k => {
+    const mood = num(k.humor ?? k.mood), pain = num(k.dor ?? k.pain ?? k.dor_nivel), en = num(k.energia ?? k.energy), sleep = num(k.sono ?? k.sleep);
+    const low = (mood != null && mood <= 2) || (pain != null && pain >= 5);
+    const at = parseD(k.at || k.created_at || k.data || k.date);
+    const pill = (lbl, v, max, bad) => v == null ? '' : '<span class="ck ' + (bad ? 'bad' : '') + '">' + lbl + ' <b>' + fmtN(v, 0) + '</b>/' + max + '</span>';
+    return '<div class="ckrow' + (low ? ' low' : '') + '"><div class="ck-h"><b>' + esc(at ? (ymd(at) === ymd(new Date()) ? 'Hoje' : fmtDate(at)) : '') + '</b>' + (low ? '<span class="status risk"><span class="dot"></span>' + (pain != null && pain >= 5 ? 'Dor alta' : 'Humor baixo') + '</span>' : '') + '</div>' +
+      '<div class="ck-p">' + pill('Humor', mood, 5, mood != null && mood <= 2) + pill('Energia', en, 5, false) + pill('Sono', sleep, 5, false) + pill('Dor', pain, 10, pain != null && pain >= 5) + '</div>' +
+      ((k.nota || k.texto || k.comentario || k.note) ? '<p class="ck-n">“' + esc(k.nota || k.texto || k.comentario || k.note) + '”</p>' : '') + '</div>';
+  };
+  const lows = a.filter(k => { const m = num(k.humor ?? k.mood), p = num(k.dor ?? k.pain ?? k.dor_nivel); return (m != null && m <= 2) || (p != null && p >= 5); }).length;
+  return '<section class="card rise"><div class="panel-h"><div><h2>Check-ins</h2><div class="sub">' + plural(a.length, 'registro', 'registros') + (lows ? ' · <span class="bad-t">' + plural(lows, 'pede atenção', 'pedem atenção') + '</span>' : '') + '</div></div></div><div class="cklist">' + a.slice(0, 6).map(row).join('') + '</div></section>';
+}
+function splitCard(r) {
+  const a = firstArr(r, ['semanas', 'weeks', 'resumo', 'items']);
+  const get = (o, re) => { for (const [k, v] of Object.entries(o || {})) if (re.test(k) && num(v) != null) return num(v); return 0; };
+  const wk = a.map(o => ({ l: o.semana || o.week || o.inicio || o.start || '', c: get(o, /cardio/i), f: get(o, /for[cç]a|strength|muscul/i) })).slice(-8);
+  if (!wk.length || !wk.some(w => w.c || w.f)) return '<section class="card rise"><div class="panel-h"><h2>Cardio x força</h2></div><div class="empty slim"><h3>Sem sessões nas últimas semanas</h3><p>Quando ele registrar treinos, a divisão por semana aparece aqui.</p></div></section>';
+  const max = Math.max(...wk.map(w => w.c + w.f)) || 1, unit = a.some(o => Object.keys(o).some(k => /min/i.test(k))) ? 'min' : '';
+  const tc = wk.reduce((t, w) => t + w.c, 0), tf = wk.reduce((t, w) => t + w.f, 0), pf = Math.round(tf / ((tc + tf) || 1) * 100);
+  return '<section class="card rise"><div class="panel-h"><div><h2>Cardio x força</h2><div class="sub">Últimas ' + wk.length + ' semanas · ' + pf + '% força</div></div><div class="legend"><span><i class="f"></i>Força</span><span><i class="c"></i>Cardio</span></div></div>' +
+    '<div class="split">' + wk.map((w, i) => { const l = parseD(w.l); return '<div class="sw" title="' + esc((l ? fmtDate(l) : w.l) + ': força ' + fmtN(w.f, 0) + unit + ', cardio ' + fmtN(w.c, 0) + unit) + '"><div class="sb" style="--h:' + ((w.c + w.f) / max * 100).toFixed(1) + '%;--k:' + i + '"><i class="c" style="flex:' + w.c + '"></i><i class="f" style="flex:' + w.f + '"></i></div><span>' + esc(l ? l.getDate() + '/' + (l.getMonth() + 1) : String(w.l).slice(-5)) + '</span></div>'; }).join('') + '</div></section>';
+}
+function suggestCard(x) {
+  const a = firstArr(x, ['sugestoes', 'suggestions', 'items']); if (!a.length) return '';
+  return '<section class="card rise"><div class="panel-h"><div><h2>Sugestões de carga</h2><div class="sub">Baseadas nas últimas sessões</div></div></div><div class="ins-list">' + a.slice(0, 5).map(s => '<div class="ins good"><span class="dot"></span><div><b>' + esc(s.exercicio || s.exercise || s.titulo || s.title || '') + (s.de != null || s.from_kg != null ? ' · ' + esc(fmtN(num(s.de ?? s.from_kg) || 0)) + ' → ' + esc(fmtN(num(s.para ?? s.to_kg) || 0)) + ' kg' : '') + '</b><span>' + esc(s.motivo || s.reason || s.detail || s.texto || '') + '</span></div></div>').join('') + '</div></section>';
+}
+function reportCard(x) {
+  if (!x) return ''; const t = x.texto || x.text || x.resumo || x.markdown; if (!t && !x.titulo) return '';
+  return '<section class="card rise"><div class="panel-h"><div><h2>Relatório da semana</h2>' + (x.semana || x.periodo ? '<div class="sub">' + esc(x.semana || x.periodo) + '</div>' : '') + '</div></div><p class="report">' + esc(t || x.titulo) + '</p></section>';
+}
+async function drawExtras(s, my) {
+  const box = $('#extra'); if (!box) return; const enc = encodeURIComponent(s.id);
+  box.innerHTML = '<div class="skel" style="height:180px"></div>';
+  const [m, ck, ss, sg, rp] = await Promise.all([optional('/students/' + enc + '/metrics'), optional('/students/' + enc + '/checkins'), optional('/students/' + enc + '/sessions/resumo'), optional('/students/' + enc + '/sugestoes-carga'), optional('/students/' + enc + '/relatorio-semanal')]);
+  if (my !== navId || !$('#extra')) return;
+  box.innerHTML = (m ? weightCard(weightPoints(m)) : '') + (ss ? splitCard(ss) : '') + (ck ? checkinsCard(ck) : '') + suggestCard(sg) + reportCard(rp);
 }
 
 route();
