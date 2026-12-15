@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exercita a API inteira com curl contra um servidor rodando (padrão: localhost:8787).
 # Uso: ./demo.sh [http://localhost:8787]
+# Servidor: cd server && go build -o bin/rep-server ./cmd/server && ./bin/rep-server [-seed-demo]
 set -euo pipefail
 B="${1:-http://localhost:8787}/api/v1"
 J() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }

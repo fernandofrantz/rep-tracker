@@ -102,6 +102,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/forms/template", au.Trainer(fm.FormsTemplate))
 	mux.HandleFunc("POST /api/v1/forms/template/default", au.Trainer(fm.FormsDefault))
 
+	a.registerDomains(mux) // domínios novos (domains.go)
+
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	})

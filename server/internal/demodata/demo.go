@@ -45,19 +45,19 @@ type demoEx struct {
 }
 
 type demoStory struct {
-	name, email, goal, phone string
-	startAgo                 int     // dias atrás do primeiro treino
-	stopAgo                  int     // último dia de treino (dias atrás); 0 = até hoje
-	weekdays                 []int   // 0 = domingo
-	skip                     float64 // chance de faltar
-	hour                     int
-	gap                      [2]int // pausa (dias atrás de, até); zero = sem pausa
-	dropAfterInc             bool   // depois de cada aumento de carga, some ~10 dias
-	incEvery                 int    // dias entre aumentos de carga
-	never                    bool   // nunca entrou
-	flags                    bool   // anamnese com alertas
-	createdAgo               int
-	planDays                 int // dias da ficha (meta); 0 = dias de treino
+	name, email, goal string
+	startAgo          int     // dias atrás do primeiro treino
+	stopAgo           int     // último dia de treino (dias atrás); 0 = até hoje
+	weekdays          []int   // 0 = domingo
+	skip              float64 // chance de faltar
+	hour              int
+	gap               [2]int // pausa (dias atrás de, até); zero = sem pausa
+	dropAfterInc      bool   // depois de cada aumento de carga, some ~10 dias
+	incEvery          int    // dias entre aumentos de carga
+	never             bool   // nunca entrou
+	flags             bool   // anamnese com alertas
+	createdAgo        int
+	planDays          int // dias da ficha (meta); 0 = dias de treino
 }
 
 var demoDays = []struct {

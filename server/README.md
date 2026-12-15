@@ -5,12 +5,14 @@ Backend da visão do treinador (personal) do rep-tracker. Go puro (`net/http` co
 ## Como rodar
 
 ```bash
-cd server && go run .
+cd server && go run ./cmd/server
+# ou: go build -o bin/rep-server ./cmd/server && ./bin/rep-server
 ```
 
 - Sobe em http://localhost:8787 e serve a raiz do repo como site estático (ex.: http://localhost:8787/personal/).
 - Banco em `server/data/rep.db` (fora do git). Para começar do zero, apague `server/data/`.
-- Flags: `-addr :8787`, `-db data/rep.db`, `-root ..`.
+- Flags: `-addr :8787`, `-db data/rep.db`, `-root ..`, `-seed-demo`. Também por env: `REP_ADDR`, `REP_DB`, `REP_ROOT`, `REP_SEED_DEMO`, `REP_LOG_LEVEL`.
+- Saúde: `/healthz` e `/readyz`. Arquitetura: docs/arquitetura-backend.md.
 - Testes: `cd server && go test ./...`
 - Demonstração da API inteira com curl (servidor rodando): `./demo.sh`
 - App do aluno: http://localhost:8787/aluno/ (entra com e-mail + código de convite)
@@ -18,7 +20,7 @@ cd server && go run .
 Em segundo plano, com log:
 
 ```bash
-cd server && mkdir -p data && nohup go run . > data/server.log 2>&1 &
+cd server && mkdir -p data && nohup ./bin/rep-server > data/server.log 2>&1 &
 ```
 
 ## API (`/api/v1`)
