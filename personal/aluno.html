@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1110">
+<title>rep·tracker — Área do aluno</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="personal.css">
+</head>
+<body class="aluno">
+<main class="auth">
+  <div class="auth-card rise">
+    <div class="brand"><span class="brand-mark"></span><span>rep<span class="brand-dot">·</span>tracker</span><span class="chip">Aluno</span></div>
+    <div id="alunoBox">
+      <h1 class="auth-title">Entrar como <em>aluno</em></h1>
+      <p class="mut lead">Use o e-mail que seu personal cadastrou e o código que chegou no convite.</p>
+      <form id="alunoForm" class="form" novalidate>
+        <label class="field"><span class="lbl">E-mail</span><input id="aEmail" type="email" autocomplete="email" required placeholder="voce@email.com"></label>
+        <label class="field"><span class="lbl">Código de convite</span><input id="aCode" class="code-in" autocomplete="one-time-code" required placeholder="Ex.: K7Q2PX" autocapitalize="characters" spellcheck="false"></label>
+        <p id="aErr" class="err" hidden></p>
+        <button class="btn pri full" type="submit">Entrar</button>
+      </form>
+    </div>
+  </div>
+  <p class="auth-foot mut small">É personal? <a href="./">Entre por aqui</a></p>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="mock.js"></script>
+<script src="personal.js"></script>
+</body>
+</html>

@@ -1,0 +1,419 @@
+/* Visão do personal — front-end em JS puro. Fala com o servidor Go em /api/v1. */
+(() => {
+'use strict';
+const TK = 'pv_token', ME = 'pv_me';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const IS_ALUNO = document.body.classList.contains('aluno');
+
+/* ---------- ícones (traço único) ---------- */
+const P = {
+  plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 18l-6-6 6-6"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
+  workout: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  anamnese: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+  created: '<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+};
+const ic = n => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>';
+
+/* ---------- API ---------- */
+const MOCK = new URLSearchParams(location.search).has('mock') || localStorage.getItem('pv_mock') === '1';
+async function api(path, { method = 'GET', body } = {}) {
+  const tok = localStorage.getItem(TK);
+  if (MOCK && window.pvMock) return window.pvMock(path, method, body, tok);
+  let res;
+  try {
+    res = await fetch('/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { throw new Error('Sem conexão com o servidor. Tente de novo em instantes.'); }
+  let data = null; try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth') && !path.startsWith('/student/')) { logout(true); }
+    throw new Error((data && data.error) || 'Algo não saiu como esperado (' + res.status + ').');
+  }
+  return data;
+}
+function logout(expired) { localStorage.removeItem(TK); localStorage.removeItem(ME); if (!IS_ALUNO) { location.hash = '#/entrar'; if (expired) toast('Sua sessão expirou. Entre de novo.'); } }
+
+/* ---------- utilidades ---------- */
+let toastT;
+function toast(msg) { const t = $('#toast'); if (!t) return; t.textContent = msg; t.hidden = false; t.style.animation = 'none'; t.offsetHeight; t.style.animation = ''; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+const initials = n => (String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('') || '?').toUpperCase();
+const AVA = ['#c6f432', '#ffd23f', '#ff8a3d', '#eef2ef'];
+const avaColor = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return AVA[h % AVA.length]; };
+const ava = (name, seed, cls = '') => '<span class="ava ' + cls + '" style="--c:' + avaColor(seed || name) + '">' + esc(initials(name)) + '</span>';
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
+const parseD = v => { if (!v) return null; const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T12:00:00' : v); return isNaN(d) ? null : d; };
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const fmtDate = d => d ? d.getDate() + ' ' + MES[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') : '';
+const fmtTime = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+function ago(v) {
+  const d = parseD(v); if (!d) return 'nunca entrou';
+  const s = (Date.now() - d) / 1000;
+  if (s < 60) return 'agora mesmo'; if (s < 3600) return 'há ' + Math.floor(s / 60) + ' min';
+  if (s < 86400) return 'há ' + Math.floor(s / 3600) + ' h';
+  const days = Math.floor(s / 86400); if (days === 1) return 'ontem'; if (days < 30) return 'há ' + days + ' dias';
+  return 'em ' + fmtDate(d);
+}
+function age(b) { const d = parseD(b); if (!d) return ''; const n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a > 0 && a < 120 ? a + ' anos' : ''; }
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+function busy(btn, on, label) { if (!btn) return; if (on) { btn.dataset.l = btn.innerHTML; btn.disabled = true; btn.textContent = label || 'Salvando…'; } else { btn.disabled = false; if (btn.dataset.l) btn.innerHTML = btn.dataset.l; } }
+function showErr(el, e) { if (!el) return; el.textContent = e.message || String(e); el.hidden = false; }
+
+/* ---------- área do aluno (aluno.html) ---------- */
+if (IS_ALUNO) {
+  const f = $('#alunoForm');
+  const q = new URLSearchParams(location.search);
+  if (q.get('email')) $('#aEmail').value = q.get('email');
+  if (q.get('codigo')) $('#aCode').value = q.get('codigo');
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault(); const b = f.querySelector('button'); $('#aErr').hidden = true;
+    const email = $('#aEmail').value.trim(), invite_code = $('#aCode').value.trim().toUpperCase();
+    if (!email || !invite_code) return showErr($('#aErr'), new Error('Preencha o e-mail e o código do convite.'));
+    busy(b, true, 'Entrando…');
+    try {
+      const r = await api('/student/login', { method: 'POST', body: { email, invite_code } });
+      const st = (r && (r.student || r)) || {};
+      $('#alunoBox').innerHTML = '<div class="done" style="padding:6px 0 0"><div class="check">' + ic('check') + '</div><h1 class="auth-title">Pronto, <em>' + esc(firstName(st.name) || 'aluno') + '</em>!</h1><p class="mut lead" style="margin:0">Seu acesso foi registrado. Seu personal já consegue ver que você entrou hoje.</p><button class="btn pri full" id="wkBtn">' + ic('workout') + 'Registrar treino de hoje</button><button class="btn ghost full" id="again">Sair</button></div>';
+      $('#again').onclick = () => location.reload();
+      $('#wkBtn').onclick = async e => {
+        const wb = e.currentTarget; busy(wb, true, 'Registrando…');
+        try {
+          const res = await fetch('/api/v1/student/workout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (r.token || '') }, body: '{}' });
+          if (!res.ok) throw new Error(((await res.json().catch(() => null)) || {}).error || 'Não deu pra registrar agora.');
+          wb.innerHTML = ic('check') + 'Treino registrado'; wb.disabled = true;
+        } catch (x) { busy(wb, false); toast(x.message); }
+      };
+    } catch (e) { busy(b, false); showErr($('#aErr'), e); }
+  });
+  return;
+}
+
+/* ---------- sheet ---------- */
+function openSheet(html, onMount) { const s = $('#sheet'); $('#sheetBody').innerHTML = html; s.hidden = false; document.body.style.overflow = 'hidden'; onMount && onMount($('#sheetBody')); const f = $('#sheetBody input, #sheetBody textarea, #sheetBody button'); f && f.focus({ preventScroll: true }); }
+function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; }
+document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); if (!e.target.closest('.menu')) $$('.menu-pop').forEach(m => m.remove()); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+/* ---------- roteador ---------- */
+const app = $('#app');
+let me = JSON.parse(localStorage.getItem(ME) || 'null');
+const routes = [
+  [/^#\/entrar$/, () => vAuth('login')], [/^#\/criar$/, () => vAuth('signup')],
+  [/^#\/bem-vindo$/, () => vOnboarding(true)], [/^#\/perfil$/, () => vOnboarding(false)],
+  [/^#\/novo$/, vNew], [/^#\/aluno\/([^/]+)$/, m => vStudent(decodeURIComponent(m[1]))], [/^(#\/?)?$/, vDash],
+];
+let navId = 0;
+async function route() {
+  navId++; closeSheet(); window.scrollTo(0, 0);
+  const h = location.hash; const pub = /^#\/(entrar|criar)$/.test(h);
+  if (!localStorage.getItem(TK) && !pub) { location.replace('#/entrar'); return; }
+  if (localStorage.getItem(TK) && pub) { location.replace('#/'); return; }
+  for (const [re, fn] of routes) { const m = h.match(re); if (m) { try { await fn(m); } catch (e) { vError(e); } return; } }
+  location.replace('#/');
+}
+window.addEventListener('hashchange', route);
+function vError(e) {
+  app.innerHTML = '<div class="shell">' + topbar() + '<div class="empty rise" style="margin-top:30px"><h3>Não conseguimos carregar agora.</h3><p>' + esc(e.message) + '</p><button class="btn pri" id="retry">Tentar de novo</button></div></div>';
+  bindTop(); $('#retry').onclick = route;
+}
+
+/* ---------- topo ---------- */
+function topbar(left) {
+  return '<header class="top">' + (left || '<a href="#/" class="brand" style="color:inherit;text-decoration:none"><span class="brand-mark"></span><span>rep<span class="brand-dot">·</span>tracker</span><span class="chip">Personal</span></a>') +
+    '<div class="menu"><button class="ava" id="meBtn" aria-label="Sua conta" style="--c:var(--acc)">' + esc(initials(me && (me.name || me.email))) + '</button></div></header>';
+}
+function bindTop() {
+  const b = $('#meBtn'); if (!b) return;
+  b.onclick = e => {
+    e.stopPropagation(); const box = b.parentElement; const open = $('.menu-pop', box); if (open) return open.remove();
+    box.insertAdjacentHTML('beforeend', '<div class="menu-pop"><div class="who"><b>' + esc(me && me.name || 'Personal') + '</b><div class="small mut">' + esc(me && me.email || '') + '</div></div><button data-go="#/perfil">Editar meu perfil</button><button data-go="#/novo">Registrar aluno</button><button id="outBtn" style="color:var(--bad)">Sair</button></div>');
+    $$('[data-go]', box).forEach(x => x.onclick = () => location.hash = x.dataset.go);
+    $('#outBtn').onclick = () => logout();
+  };
+}
+
+/* ---------- entrar / criar conta ---------- */
+function vAuth(mode) {
+  const sign = mode === 'signup';
+  app.innerHTML = '<main class="auth"><div class="auth-card">' +
+    '<div class="brand rise"><span class="brand-mark"></span><span>rep<span class="brand-dot">·</span>tracker</span><span class="chip">Personal</span></div>' +
+    '<div class="rise" style="--k:1"><h1 class="auth-title">' + (sign ? 'Seus alunos, <em>num lugar só.</em>' : 'Bom te ver <em>de novo.</em>') + '</h1>' +
+    '<p class="mut lead" style="margin-top:12px">' + (sign ? 'Cadastre alunos, importe a anamnese do Google Forms e veja quem está treinando de verdade.' : 'Entre pra ver como seus alunos estão indo esta semana.') + '</p></div>' +
+    '<div class="seg rise" style="--k:2;--i:' + (sign ? 1 : 0) + '" role="group" aria-label="Modo"><button type="button" data-m="login" aria-pressed="' + !sign + '">Entrar</button><button type="button" data-m="signup" aria-pressed="' + sign + '">Criar conta</button></div>' +
+    '<form id="authForm" class="form rise" style="--k:3" novalidate>' +
+    '<label class="field"><span class="lbl">E-mail</span><input id="email" type="email" autocomplete="email" required placeholder="voce@email.com"></label>' +
+    '<label class="field"><span class="lbl">Senha</span><input id="pass" type="password" autocomplete="' + (sign ? 'new-password' : 'current-password') + '" required minlength="6" placeholder="' + (sign ? 'Mínimo de 6 caracteres' : 'Sua senha') + '"></label>' +
+    '<p class="err" id="authErr" hidden></p>' +
+    '<button class="btn pri full" type="submit">' + (sign ? 'Criar conta grátis' : 'Entrar') + '</button>' +
+    (sign ? '<p class="small faint" style="margin:0;text-align:center">Sem confirmação de e-mail: você já entra direto.</p>' : '') +
+    '</form></div><p class="auth-foot mut small">É aluno? <a href="aluno.html">Entre com seu código de convite</a></p></main>';
+  $$('.seg button').forEach(b => b.onclick = () => location.hash = b.dataset.m === 'signup' ? '#/criar' : '#/entrar');
+  $('#authForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const b = ev.target.querySelector('[type=submit]'); const err = $('#authErr'); err.hidden = true;
+    const email = $('#email').value.trim(), password = $('#pass').value;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showErr(err, new Error('Confira o e-mail.'));
+    if (password.length < 6) return showErr(err, new Error('A senha precisa de pelo menos 6 caracteres.'));
+    busy(b, true, sign ? 'Criando conta…' : 'Entrando…');
+    try {
+      const r = await api(sign ? '/auth/signup' : '/auth/login', { method: 'POST', body: { email, password } });
+      localStorage.setItem(TK, r.token); me = r.trainer || { email }; localStorage.setItem(ME, JSON.stringify(me));
+      location.hash = (sign || !me.name) ? '#/bem-vindo' : '#/';
+    } catch (e) { busy(b, false); showErr(err, e); }
+  });
+}
+
+/* ---------- onboarding / perfil do personal ---------- */
+async function vOnboarding(first) {
+  const my = navId;
+  try { me = { ...me, ...(await api('/me')) }; localStorage.setItem(ME, JSON.stringify(me)); } catch {}
+  if (my !== navId) return;
+  app.innerHTML = '<div class="shell">' + (first ? '' : topbar()) + '<div class="narrow">' +
+    (first ? '<div class="page-h rise"><div class="steps"><i class="on"></i><i class="on"></i><i></i></div><span class="lbl">Passo 2 de 3 · seu perfil</span><h1 style="margin-top:10px">Qual o seu <em>nome?</em></h1><p>É assim que seus alunos vão ver você no convite.</p></div>'
+      : '<a class="back" href="#/">' + ic('back') + 'Alunos</a><div class="page-h rise"><h1>Seu perfil</h1><p>Esses dados aparecem no convite que o aluno recebe.</p></div>') +
+    '<form id="meForm" class="form rise" style="--k:1" novalidate>' +
+    '<label class="field"><span class="lbl">Nome</span><input id="mName" required autocomplete="name" placeholder="Como você quer ser chamado" value="' + esc(me && me.name) + '"></label>' +
+    '<div class="row2"><label class="field"><span class="lbl">CREF <span class="opt">· opcional</span></span><input id="mCref" placeholder="000000-G/RS" value="' + esc(me && me.cref) + '"></label>' +
+    '<label class="field"><span class="lbl">Telefone <span class="opt">· opcional</span></span><input id="mPhone" type="tel" autocomplete="tel" placeholder="(51) 90000-0000" value="' + esc(me && me.phone) + '"></label></div>' +
+    '<p class="err" id="meErr" hidden></p><button class="btn pri full" type="submit">' + (first ? 'Continuar' : 'Salvar') + '</button></form></div></div>';
+  bindTop();
+  $('#mName').focus();
+  $('#meForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const b = ev.target.querySelector('[type=submit]'); const err = $('#meErr'); err.hidden = true;
+    const body = { name: $('#mName').value.trim(), cref: $('#mCref').value.trim(), phone: $('#mPhone').value.trim() };
+    if (!body.name) return showErr(err, new Error('Diz pra gente o seu nome.'));
+    busy(b, true);
+    try { const r = await api('/me', { method: 'PUT', body }); me = { ...me, ...body, ...(r || {}) }; localStorage.setItem(ME, JSON.stringify(me)); toast(first ? 'Tudo certo, ' + firstName(me.name) + '!' : 'Perfil salvo'); location.hash = '#/'; }
+    catch (e) { busy(b, false); showErr(err, e); }
+  });
+}
+
+/* ---------- painel ---------- */
+async function vDash() {
+  app.innerHTML = '<div class="shell">' + topbar() + '<div class="hello"><span class="lbl">&nbsp;</span><h1>&nbsp;</h1></div><div class="list" style="margin-top:30px"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div>';
+  bindTop();
+  const my = navId;
+  const [m, list] = await Promise.all([api('/me').catch(() => me), api('/students')]);
+  if (my !== navId) return;
+  me = { ...me, ...(m || {}) }; localStorage.setItem(ME, JSON.stringify(me));
+  if (!me.name) { location.replace('#/bem-vindo'); return; }
+  const st = Array.isArray(list) ? list : (list && list.students) || [];
+  const active = st.filter(s => s.logins_last_7d > 0).length, noAn = st.filter(s => !s.has_anamnese).length;
+  const now = new Date(); const dia = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hr = now.getHours(); const greet = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
+  app.innerHTML = '<div class="shell">' + topbar() +
+    '<section class="hello rise"><span class="lbl">' + esc(dia) + '</span><h1>' + greet + ', <em>' + esc(firstName(me.name)) + '.</em></h1></section>' +
+    '<section class="stats">' +
+    '<div class="stat rise" style="--k:1"><span class="lbl">Alunos</span><span class="num">' + st.length + '</span><span class="cap">cadastrados</span></div>' +
+    '<div class="stat rise" style="--k:2"><span class="lbl">Ativos</span><span class="num acc">' + active + '</span><span class="cap">ativos em 7 dias</span></div>' +
+    '<div class="stat rise" style="--k:3"><span class="lbl">Pendências</span><span class="num' + (noAn ? ' warn' : '') + '">' + noAn + '</span><span class="cap">sem anamnese</span></div></section>' +
+    '<div class="sec-h rise" style="--k:4"><div><h2>Seus alunos</h2></div><a class="btn pri sm" href="#/novo" id="newBtn">' + ic('plus') + 'Registrar aluno</a></div>' +
+    (st.length > 4 ? '<label class="search rise" style="--k:4">' + ic('search') + '<input id="q" type="search" placeholder="Buscar aluno" aria-label="Buscar aluno"></label>' : '') +
+    '<div class="list" id="list"></div></div>';
+  bindTop();
+  const sorted = st.slice().sort((a, b) => (parseD(b.last_seen_at) || 0) - (parseD(a.last_seen_at) || 0) || String(a.name).localeCompare(b.name));
+  const draw = q => {
+    const f = sorted.filter(s => !q || (s.name + ' ' + s.email).toLowerCase().includes(q));
+    $('#list').innerHTML = !st.length
+      ? '<div class="empty rise" style="--k:5;grid-column:1/-1"><h3>Nenhum aluno por aqui ainda.</h3><p>Registre o primeiro: ele recebe um convite por e-mail e você passa a ver cada vez que ele entra.</p><a class="btn pri" href="#/novo">' + ic('plus') + 'Registrar aluno</a></div>'
+      : f.length ? f.map((s, i) => card(s, i)).join('') : '<p class="mut">Ninguém com esse nome.</p>';
+  };
+  draw('');
+  const q = $('#q'); if (q) q.oninput = () => draw(q.value.trim().toLowerCase());
+}
+function card(s, i) {
+  const n = s.logins_last_7d || 0;
+  const spark = Array.from({ length: 7 }, (_, k) => '<i class="' + (k >= 7 - Math.min(n, 7) ? 'on' : '') + '"></i>').join('');
+  const live = s.last_seen_at && (Date.now() - parseD(s.last_seen_at)) < 864e5;
+  return '<a class="st-card rise" style="--k:' + Math.min(i + 5, 14) + '" href="#/aluno/' + encodeURIComponent(s.id) + '">' + ava(s.name, s.email) +
+    '<div><div class="st-name">' + esc(s.name) + '</div><div class="st-sub">' + esc(s.goal || s.email) + '</div>' +
+    '<div class="st-meta"><span class="chip' + (live ? ' acc' : '') + '"><span class="dot' + (live ? ' live' : '') + '"></span>' + (s.last_seen_at ? 'Visto ' + esc(ago(s.last_seen_at)) : 'Convite pendente') + '</span>' +
+    (s.has_anamnese ? '<span class="chip">' + ic('check') + 'Anamnese</span>' : '<span class="chip dash">Sem anamnese</span>') + '</div></div>' +
+    '<div class="st-k"><span class="num' + (n ? '' : ' zero') + '">' + n + '</span><small>logins · 7d</small></div></a>';
+}
+
+/* ---------- registrar aluno ---------- */
+function vNew() {
+  app.innerHTML = '<div class="shell">' + topbar() + '<div class="narrow"><a class="back" href="#/">' + ic('back') + 'Alunos</a>' +
+    '<div class="page-h rise"><h1>Registrar <em>aluno</em></h1><p>Ele recebe um convite por e-mail com um código pra entrar.</p></div>' +
+    '<form id="stForm" class="form rise" style="--k:1" novalidate>' +
+    '<label class="field"><span class="lbl">Nome completo</span><input id="sName" required autocomplete="off" placeholder="Ex.: Marina Souza"></label>' +
+    '<label class="field"><span class="lbl">E-mail</span><input id="sEmail" type="email" required autocomplete="off" placeholder="aluno@email.com"></label>' +
+    '<div class="row2"><label class="field"><span class="lbl">Telefone <span class="opt">· opcional</span></span><input id="sPhone" type="tel" placeholder="(51) 90000-0000"></label>' +
+    '<label class="field"><span class="lbl">Nascimento <span class="opt">· opcional</span></span><input id="sBirth" type="date"></label></div>' +
+    '<label class="field"><span class="lbl">Objetivo <span class="opt">· opcional</span></span><input id="sGoal" list="goals" placeholder="Ex.: Hipertrofia"><datalist id="goals"><option>Hipertrofia</option><option>Emagrecimento</option><option>Condicionamento</option><option>Saúde e qualidade de vida</option><option>Performance esportiva</option><option>Reabilitação</option></datalist></label>' +
+    '<p class="err" id="stErr" hidden></p><button class="btn pri full" type="submit">' + ic('mail') + 'Registrar e enviar convite</button></form></div></div>';
+  bindTop(); $('#sName').focus();
+  $('#stForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const b = ev.target.querySelector('[type=submit]'); const err = $('#stErr'); err.hidden = true;
+    const body = { name: $('#sName').value.trim(), email: $('#sEmail').value.trim(), phone: $('#sPhone').value.trim(), goal: $('#sGoal').value.trim(), birthdate: $('#sBirth').value };
+    if (!body.name) return showErr(err, new Error('Coloque o nome do aluno.'));
+    if (!/^\S+@\S+\.\S+$/.test(body.email)) return showErr(err, new Error('Confira o e-mail do aluno: o convite vai pra ele.'));
+    busy(b, true, 'Registrando…');
+    try { const r = await api('/students', { method: 'POST', body }); vInvited((r && (r.student || r)) || body); }
+    catch (e) { busy(b, false); showErr(err, e); }
+  });
+}
+async function vInvited(s) {
+  const link = new URL('aluno.html?email=' + encodeURIComponent(s.email || '') + (s.invite_code ? '&codigo=' + encodeURIComponent(s.invite_code) : ''), location.href).href;
+  app.innerHTML = '<div class="shell">' + topbar() + '<div class="narrow"><div class="done">' +
+    '<div class="check">' + ic('check') + '</div><div class="rise" style="--k:1"><h1 style="font-size:clamp(28px,7.6vw,40px)">Convite enviado <em>por e‑mail</em></h1><p class="mut" style="margin:10px 0 0">' + esc(firstName(s.name)) + ' recebeu em <b style="color:var(--ink)">' + esc(s.email) + '</b> o código pra entrar.</p></div>' +
+    (s.invite_code ? '<div class="invite rise" style="--k:2"><span class="lbl">Código de convite</span><span class="num code" id="code">' + esc(s.invite_code) + '</span><div class="btnrow"><button class="btn sm" id="copyBtn">' + ic('copy') + 'Copiar link do aluno</button></div></div>' : '') +
+    '<div id="mailBox" class="mail rise" style="--k:3" hidden></div>' +
+    '<div class="actions rise" style="--k:4">' + (s.id ? '<a class="btn pri" href="#/aluno/' + encodeURIComponent(s.id) + '">Ver perfil</a>' : '') + '<a class="btn" href="#/novo" id="again">Registrar outro</a></div></div></div></div>';
+  bindTop();
+  $('#again').onclick = e => { e.preventDefault(); vNew(); };
+  const cb = $('#copyBtn'); if (cb) cb.onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch { prompt('Copie o link:', link); } };
+  try { // prévia do e-mail simulado (endpoint de desenvolvimento)
+    const ob = await api('/dev/outbox'); const arr = Array.isArray(ob) ? ob : (ob && (ob.emails || ob.outbox || ob.messages)) || [];
+    const m = arr.filter(x => JSON.stringify(x).toLowerCase().includes(String(s.email).toLowerCase())).pop();
+    if (m) {
+      const box = $('#mailBox'); box.hidden = false;
+      box.innerHTML = '<div class="mail-h"><span class="lbl" style="margin-bottom:4px">' + ic('mail') + ' Prévia do e-mail · simulado</span><span>Para: ' + esc(m.to || s.email) + '</span>' + (m.subject ? '<b style="color:var(--ink)">' + esc(m.subject) + '</b>' : '') + '</div><div class="mail-b">' + esc(m.body || m.text || m.html || '') + '</div>';
+    }
+  } catch {}
+}
+
+/* ---------- perfil do aluno ---------- */
+const KIND = { login: 'Entrou no app', workout: 'Registrou um treino', anamnese: 'Anamnese atualizada', created: 'Cadastrado por você' };
+async function vStudent(id) {
+  const my = navId;
+  app.innerHTML = '<div class="shell">' + topbar() + '<div class="skel" style="height:120px;margin-top:20px"></div><div class="skel" style="height:220px;margin-top:12px"></div></div>'; bindTop();
+  const [d, act] = await Promise.all([api('/students/' + encodeURIComponent(id)), api('/students/' + encodeURIComponent(id) + '/activity?days=365').catch(() => ({ days: [], events: [] }))]);
+  if (my !== navId) return;
+  const s = d.student || d, an = d.anamnese;
+  const days = act.days || [], events = (act.events || []).slice().sort((a, b) => parseD(b.at) - parseD(a.at));
+  const total = days.reduce((t, x) => t + (x.count || 0), 0);
+  const activeDays = days.filter(x => x.count > 0).length;
+  const n7 = s.logins_last_7d || 0;
+  const a = age(s.birthdate);
+  app.innerHTML = '<div class="shell">' + topbar() + '<a class="back" href="#/">' + ic('back') + 'Alunos</a>' +
+    '<section class="prof-h rise">' + ava(s.name, s.email, 'lg') + '<div><h1>' + esc(s.name) + '</h1>' +
+    '<div class="contact"><span>' + esc(s.email) + '</span>' + (s.phone ? '<span>' + esc(s.phone) + '</span>' : '') + (a ? '<span>' + a + '</span>' : '') + '</div>' +
+    '<div class="chips">' + (s.goal ? '<span class="chip acc">' + esc(s.goal) + '</span>' : '') + (s.invite_code ? '<span class="chip" title="Código de convite">Código ' + esc(s.invite_code) + '</span>' : '') + (s.created_at ? '<span class="chip">Aluno desde ' + esc(fmtDate(parseD(s.created_at))) + '</span>' : '') + '</div></div></section>' +
+    '<section class="kpis">' +
+    '<div class="kpi hero rise" style="--k:1"><span class="lbl">Últimos 7 dias</span><span class="num">' + n7 + '</span><p>Entrou <b>' + plural(n7, 'vez', 'vezes') + '</b> nos últimos 7 dias</p></div>' +
+    '<div class="kpi rise" style="--k:2"><span class="lbl">Total</span><span class="num">' + (s.total_logins || 0) + '</span><p>logins desde o convite</p></div>' +
+    '<div class="kpi rise" style="--k:3"><span class="lbl">Último acesso</span><p style="font-size:17px;color:var(--ink);font-weight:700;letter-spacing:-.01em">' + esc(s.last_seen_at ? ago(s.last_seen_at) : 'Ainda não entrou') + '</p><p>' + (s.last_seen_at ? esc(fmtDate(parseD(s.last_seen_at)) + ', ' + fmtTime(parseD(s.last_seen_at))) : 'Convite pendente') + '</p></div></section>' +
+    '<section class="card rise" style="--k:4;margin-bottom:12px"><div class="panel-h"><div><h2>Atividade no último ano</h2><div class="sub">' + plural(total, 'registro', 'registros') + ' em ' + plural(activeDays, 'dia', 'dias') + '</div></div><button class="btn sm ghost" id="seedBtn">' + ic('spark') + 'Gerar atividade de demo</button></div>' + heatmap(days) + '</section>' +
+    '<div class="grid2"><section class="card rise" style="--k:5" id="anCard"></section><section class="card rise" style="--k:6"><div class="panel-h"><h2>Linha do tempo</h2></div><div id="tl"></div></section></div></div>';
+  bindTop();
+  const hw = $('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
+  drawTimeline(events, 12);
+  drawAnamnese(s, an);
+  $('#seedBtn').onclick = async e => {
+    const b = e.currentTarget; busy(b, true, 'Gerando…');
+    try { await api('/dev/seed/' + encodeURIComponent(s.id) + '?days=365', { method: 'POST', body: {} }); toast('Atividade de demo gerada'); await vStudent(id); }
+    catch (err) { busy(b, false); toast(err.message); }
+  };
+}
+function heatmap(days) {
+  const map = new Map(days.map(x => [String(x.date).slice(0, 10), x.count || 0]));
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const start = new Date(today); start.setDate(start.getDate() - 364); start.setDate(start.getDate() - start.getDay());
+  const cells = [], months = []; let col = 0, lastM = -1;
+  for (let d = new Date(start); d <= today || d.getDay() !== 0; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() === 0 && d > start) col++;
+    if (d.getDay() === 0 && d.getMonth() !== lastM && d.getDate() <= 7) { lastM = d.getMonth(); months.push([col, MES[d.getMonth()]]); }
+    const k = ymd(d), c = map.get(k) || 0, fut = d > today;
+    const l = c === 0 ? '' : c === 1 ? 'l1' : c === 2 ? 'l2' : c <= 4 ? 'l3' : 'l4';
+    cells.push('<i class="hc ' + l + (fut ? ' out' : '') + (k === ymd(today) ? ' today' : '') + '" style="--c:' + col + '" title="' + (c ? plural(c, 'registro', 'registros') : 'Nada') + ' em ' + fmtDate(d) + '"></i>');
+  }
+  const cw = 'calc(var(--cs) + var(--cg))';
+  return '<div class="heat-wrap"><div class="heat" role="img" aria-label="Mapa de atividade do último ano"><div class="heat-days"><span></span><span>seg</span><span></span><span>qua</span><span></span><span>sex</span><span></span></div><div>' +
+    '<div class="heat-months">' + months.filter((m, i) => i === 0 ? m[0] < 50 : true).map(m => '<span style="left:calc(' + m[0] + ' * ' + cw + ')">' + m[1] + '</span>').join('') + '</div>' +
+    '<div class="heat-grid">' + cells.join('') + '</div></div></div></div>' +
+    '<div class="heat-leg">Menos<i class="hc"></i><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i>Mais</div>';
+}
+function drawTimeline(events, limit) {
+  const box = $('#tl');
+  if (!events.length) { box.innerHTML = '<p class="mut" style="margin:0">Nada por aqui ainda. Quando o aluno entrar ou treinar, aparece aqui.</p>'; return; }
+  let html = '', last = '';
+  const today = ymd(new Date()), yest = ymd(new Date(Date.now() - 864e5));
+  for (const ev of events.slice(0, limit)) {
+    const d = parseD(ev.at); if (!d) continue; const k = ymd(d);
+    if (k !== last) { last = k; html += '<div class="tl-day">' + (k === today ? 'Hoje' : k === yest ? 'Ontem' : esc(d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }))) + '</div>'; }
+    html += '<div class="tl-ev"><span class="tl-ic ' + esc(ev.kind) + '">' + ic(P[ev.kind] ? ev.kind : 'spark') + '</span><span class="tl-t">' + esc(KIND[ev.kind] || ev.kind) + '</span><span class="tl-at">' + fmtTime(d) + '</span></div>';
+  }
+  if (events.length > limit) html += '<button class="btn sm full more" id="moreBtn">Ver mais ' + (events.length - limit) + '</button>';
+  box.innerHTML = '<div class="tl">' + html + '</div>';
+  const mb = $('#moreBtn'); if (mb) mb.onclick = () => drawTimeline(events, limit + 40);
+}
+function drawAnamnese(s, an) {
+  const box = $('#anCard'); const answers = (an && an.answers) || [];
+  const srcLbl = an ? (/form|csv|google/i.test(an.source || '') ? 'Importada do Google Forms' : 'Preenchida por você') : '';
+  box.innerHTML = '<div class="panel-h"><div><h2>Anamnese</h2>' + (an ? '<div class="sub">' + plural(answers.length, 'resposta', 'respostas') + '</div>' : '') + '</div><div class="btnrow"><button class="btn sm" id="impBtn">' + ic('upload') + 'Importar CSV</button><button class="btn sm ghost" id="edBtn">' + ic('edit') + (an ? 'Editar' : 'Preencher') + '</button></div></div>' +
+    (an ? '<div class="src"><span class="chip ' + (/form|csv|google/i.test(an.source || '') ? 'acc' : '') + '">' + ic(/form|csv|google/i.test(an.source || '') ? 'upload' : 'edit') + esc(srcLbl) + '</span>' + (an.imported_at ? '<span class="small faint">em ' + esc(fmtDate(parseD(an.imported_at))) + '</span>' : '') + '</div>' +
+      '<div class="qa">' + answers.map(x => '<div class="qa-i"><span class="qa-q">' + esc(x.question) + '</span><span class="qa-a' + (String(x.answer || '').trim() ? '' : ' blank') + '">' + esc(String(x.answer || '').trim() || 'Sem resposta') + '</span></div>').join('') + '</div>'
+      : '<div class="empty" style="padding:28px 18px"><h3>Sem anamnese ainda.</h3><p>Importe as respostas do Google Forms (CSV) ou preencha à mão.</p></div>');
+  $('#impBtn').onclick = () => importSheet(s);
+  $('#edBtn').onclick = () => editSheet(s, answers);
+}
+
+/* ---------- importar CSV ---------- */
+function importSheet(s) {
+  openSheet('<h2>Importar anamnese</h2><p class="hint">No Google Forms: <b>Respostas → ⋮ → Baixar respostas (.csv)</b>. Cada linha vira a anamnese do aluno com o mesmo e-mail. Dá pra importar vários alunos de uma vez.</p>' +
+    '<div class="form"><label class="drop" id="drop">' + ic('upload') + '<span><b>Escolher arquivo .csv</b> ou arrastar aqui</span><input type="file" id="csvFile" accept=".csv,text/csv"></label>' +
+    '<div class="or">ou cole o conteúdo</div><label class="field"><span class="lbl">CSV</span><textarea id="csvText" placeholder="Carimbo de data/hora,Endereço de e-mail,Nome completo,…"></textarea></label>' +
+    '<div class="preview" id="csvPrev" hidden></div><p class="err" id="impErr" hidden></p><div id="impRes"></div>' +
+    '<div class="actions"><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" id="doImp">Importar</button></div></div>', root => {
+    const ta = $('#csvText', root), prev = $('#csvPrev', root), drop = $('#drop', root);
+    const upd = () => { const rows = parseCSV(ta.value); if (rows.length > 1) { prev.hidden = false; const hasMail = rows[0].some(h => /e-?mail/i.test(h)); prev.innerHTML = '<b style="color:var(--ink)">' + plural(rows.length - 1, 'resposta', 'respostas') + '</b> · ' + plural(rows[0].length, 'pergunta', 'perguntas') + (hasMail ? '' : ' · <span style="color:var(--carb)">não achei a coluna de e-mail</span>'); } else prev.hidden = true; };
+    ta.oninput = upd;
+    const load = f => { if (!f) return; const r = new FileReader(); r.onload = () => { ta.value = String(r.result).replace(/^\uFEFF/, ''); upd(); drop.querySelector('span').innerHTML = '<b>' + esc(f.name) + '</b>'; }; r.readAsText(f); };
+    $('#csvFile', root).onchange = e => load(e.target.files[0]);
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); }; drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); load(e.dataTransfer.files[0]); };
+    $('#doImp', root).onclick = async e => {
+      const b = e.currentTarget, err = $('#impErr', root); err.hidden = true;
+      if (parseCSV(ta.value).length < 2) return showErr(err, new Error('O CSV precisa do cabeçalho e de pelo menos uma resposta.'));
+      busy(b, true, 'Importando…');
+      try {
+        const r = await api('/anamnese/import', { method: 'POST', body: { csv: ta.value } });
+        const imp = Number(r.imported || 0), un = Array.isArray(r.unmatched) ? r.unmatched : [];
+        $('#impRes', root).innerHTML = '<div class="result"><div><span class="num">' + imp + '</span> <b>' + (imp === 1 ? 'anamnese importada' : 'anamneses importadas') + '</b></div>' + (un.length ? '<div class="small" style="color:var(--carb)">' + plural(un.length, 'linha ficou', 'linhas ficaram') + ' sem aluno com esse e-mail: ' + esc(un.slice(0, 5).map(u => typeof u === 'string' ? u : (u.email || JSON.stringify(u))).join(', ')) + '</div>' : (typeof r.unmatched === 'number' && r.unmatched ? '<div class="small" style="color:var(--carb)">' + plural(r.unmatched, 'linha ficou', 'linhas ficaram') + ' sem aluno correspondente</div>' : '')) + '</div>';
+        b.textContent = 'Concluir'; b.disabled = false; b.onclick = () => { closeSheet(); route(); };
+      } catch (x) { busy(b, false); showErr(err, x); }
+    };
+  });
+}
+function parseCSV(t) {
+  t = String(t || '').replace(/^\uFEFF/, '').trim(); if (!t) return [];
+  const sep = (t.split('\n')[0].match(/;/g) || []).length > (t.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === sep) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  row.push(f); rows.push(row); return rows.filter(r => r.some(x => x.trim()));
+}
+
+/* ---------- editar à mão ---------- */
+const DEFAULT_Q = ['Objetivo principal', 'Pratica atividade física atualmente? Qual e quantas vezes por semana?', 'Tem alguma dor ou lesão?', 'Usa algum medicamento?', 'Doenças ou condições de saúde (pressão, diabetes, coração…)', 'Horas de sono por noite', 'Disponibilidade de dias e horários pra treinar'];
+function editSheet(s, answers) {
+  const rows = answers.length ? answers.map(x => ({ ...x })) : DEFAULT_Q.map(q => ({ question: q, answer: '' }));
+  const item = (x, i) => '<div class="edit-i" data-i="' + i + '"><input class="eq" value="' + esc(x.question) + '" placeholder="Pergunta" aria-label="Pergunta"><textarea class="ea" rows="2" placeholder="Resposta" aria-label="Resposta">' + esc(x.answer) + '</textarea><button type="button" class="x">Remover</button></div>';
+  openSheet('<h2>' + (answers.length ? 'Editar' : 'Preencher') + ' anamnese</h2><p class="hint">' + esc(firstName(s.name)) + ' · ajuste perguntas e respostas como quiser.</p><div class="edit-list" id="edList">' + rows.map(item).join('') + '</div>' +
+    '<button class="btn sm ghost" id="addQ" type="button">' + ic('plus') + 'Adicionar pergunta</button><p class="err" id="edErr" hidden></p><div class="actions" style="margin-top:16px"><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" id="saveAn">Salvar anamnese</button></div>', root => {
+    const list = $('#edList', root);
+    list.onclick = e => { const x = e.target.closest('.x'); if (x) x.parentElement.remove(); };
+    $('#addQ', root).onclick = () => { list.insertAdjacentHTML('beforeend', item({ question: '', answer: '' }, list.children.length)); list.lastElementChild.querySelector('input').focus(); };
+    $('#saveAn', root).onclick = async e => {
+      const b = e.currentTarget; const ans = $$('.edit-i', list).map(el => ({ question: $('.eq', el).value.trim(), answer: $('.ea', el).value.trim() })).filter(x => x.question);
+      if (!ans.length) return showErr($('#edErr', root), new Error('Deixe pelo menos uma pergunta.'));
+      busy(b, true);
+      try { await api('/students/' + encodeURIComponent(s.id) + '/anamnese', { method: 'PUT', body: { answers: ans } }); closeSheet(); toast('Anamnese salva'); route(); }
+      catch (x) { busy(b, false); showErr($('#edErr', root), x); }
+    };
+  });
+}
+
+route();
+})();
