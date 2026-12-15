@@ -17,6 +17,7 @@ import (
 	"rep-tracker/server/internal/notify"
 	"rep-tracker/server/internal/platform/kit"
 	"rep-tracker/server/internal/sessions"
+	"rep-tracker/server/internal/templates"
 )
 
 // workoutLogger reaproveita a mesma gravação de POST /student/workout
@@ -67,6 +68,9 @@ func (a *App) registerDomains(mux *http.ServeMux, videos VideoNotifier, in *insi
 		slog.Error("checkin não iniciou", "err", err)
 	} else {
 		a.WireCheckinInsights(in, ck) // humor baixo e dor relatada viram insights
+	}
+	if _, err := templates.Register(ctx, mux, templates.Deps{DB: a.DB, Auth: auth, Now: now}); err != nil {
+		slog.Error("templates não iniciou", "err", err)
 	}
 	if s, err := sessions.Register(ctx, mux, sessions.Deps{DB: a.DB, Auth: auth, Workout: workoutLogger{activity.New(a.DB, now, nil)}, Now: now}); err != nil {
 		slog.Error("sessions não iniciou", "err", err)
