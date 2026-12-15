@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"rep-tracker/server/internal/kit"
 	"strings"
 	"time"
 
@@ -82,16 +83,16 @@ func (s *Service) Signup(w http.ResponseWriter, r *http.Request) {
 		httpx.Internal(w, err)
 		return
 	}
-	res, err := s.db.Exec("INSERT INTO trainers(email, password_hash, created_at) VALUES (?,?,?)", email, string(hash), clock.TS(s.now()))
+	var id int64
+	err = s.db.QueryRow("INSERT INTO trainers(email, password_hash, created_at) VALUES (?,?,?) RETURNING id", email, string(hash), clock.TS(s.now())).Scan(&id)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
+		if kit.IsUniqueViolation(err) {
 			httpx.WriteErr(w, 409, "já existe uma conta com esse e-mail")
 			return
 		}
 		httpx.Internal(w, err)
 		return
 	}
-	id, _ := res.LastInsertId()
 	tok, err := s.newTrainerToken(id)
 	if err != nil {
 		httpx.Internal(w, err)

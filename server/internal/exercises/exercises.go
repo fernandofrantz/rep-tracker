@@ -31,17 +31,8 @@ type LibExercise struct {
 
 var gruposOrdem = []string{"Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Pernas", "Glúteos", "Panturrilha", "Abdômen", "Cardio"}
 
-// seedExercises carrega a biblioteca global na primeira subida (trainer_id NULL = global).
+// Seed carrega a biblioteca global na primeira subida (trainer_id NULL = global). A tabela vem das migrações.
 func Seed(db *sql.DB) error {
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS exercises (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		trainer_id INTEGER REFERENCES trainers(id) ON DELETE CASCADE,
-		name TEXT NOT NULL,
-		grupo TEXT NOT NULL,
-		equipamento TEXT NOT NULL DEFAULT ''
-	)`); err != nil {
-		return err
-	}
 	var n int
 	if err := db.QueryRow("SELECT COUNT(*) FROM exercises WHERE trainer_id IS NULL").Scan(&n); err != nil || n > 0 {
 		return err
@@ -69,7 +60,7 @@ func flat(s string) string { return accents.Replace(strings.ToLower(strings.Trim
 
 func (s *Service) ListExercises(w http.ResponseWriter, r *http.Request) {
 	q, g := flat(r.URL.Query().Get("q")), flat(r.URL.Query().Get("grupo"))
-	rows, err := s.db.Query("SELECT id, trainer_id IS NOT NULL, name, grupo, equipamento FROM exercises WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY grupo, name COLLATE NOCASE", auth.TrainerID(r))
+	rows, err := s.db.Query("SELECT id, trainer_id IS NOT NULL, name, grupo, equipamento FROM exercises WHERE trainer_id IS NULL OR trainer_id = ? ORDER BY grupo, lower(name)", auth.TrainerID(r))
 	if err != nil {
 		httpx.Internal(w, err)
 		return
@@ -146,12 +137,12 @@ func (s *Service) CreateExercise(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteErr(w, 409, "já existe um exercício com esse nome na biblioteca")
 		return
 	}
-	res, err := s.db.Exec("INSERT INTO exercises(trainer_id, name, grupo, equipamento) VALUES (?,?,?,?)", auth.TrainerID(r), name, grupo, strings.TrimSpace(in.Equipamento))
+	var id int64
+	err := s.db.QueryRow("INSERT INTO exercises(trainer_id, name, grupo, equipamento) VALUES (?,?,?,?) RETURNING id", auth.TrainerID(r), name, grupo, strings.TrimSpace(in.Equipamento)).Scan(&id)
 	if err != nil {
 		httpx.Internal(w, err)
 		return
 	}
-	id, _ := res.LastInsertId()
 	httpx.WriteJSON(w, 201, LibExercise{ID: id, Name: name, Grupo: grupo, Equipamento: strings.TrimSpace(in.Equipamento), Privado: true})
 }
 

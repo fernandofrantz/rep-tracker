@@ -2,6 +2,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"path"
@@ -28,9 +29,14 @@ type App struct {
 	Demo *demodata.Service
 }
 
-// NewApp abre o banco em dbPath e serve root como site estático.
+// NewApp abre o SQLite em dbPath e serve root como site estático (atalho de dev).
 func NewApp(dbPath, root string) (*App, error) {
-	d, err := db.Open(dbPath)
+	return Open(context.Background(), db.Options{Driver: db.SQLite, DSN: dbPath}, root)
+}
+
+// Open abre o banco descrito em o (Postgres ou SQLite), aplica as migrações e serve root como site estático.
+func Open(ctx context.Context, o db.Options, root string) (*App, error) {
+	d, err := db.OpenWith(ctx, o)
 	if err != nil {
 		return nil, err
 	}

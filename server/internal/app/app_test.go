@@ -2,13 +2,15 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"rep-tracker/server/internal/platform/db/dbtest"
 )
 
 type client struct {
@@ -47,7 +49,7 @@ func (c *client) do(method, path string, body any, wantCode int) map[string]any 
 }
 
 func newTestServer(t *testing.T) *httptest.Server {
-	app, err := NewApp(filepath.Join(t.TempDir(), "t.db"), t.TempDir())
+	app, err := Open(context.Background(), dbtest.Options(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

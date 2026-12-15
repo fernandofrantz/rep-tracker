@@ -10,7 +10,7 @@ import (
 	"rep-tracker/server/internal/demodata"
 	"rep-tracker/server/internal/forms"
 	"rep-tracker/server/internal/platform/clock"
-	pdb "rep-tracker/server/internal/platform/db"
+	"rep-tracker/server/internal/platform/db/dbtest"
 )
 
 var tNow = time.Date(2026, 12, 15, 18, 0, 0, 0, clock.Loc)
@@ -141,12 +141,7 @@ func TestParseKgAndLoads(t *testing.T) {
 }
 
 func TestSeedDemoAndCRM(t *testing.T) {
-	dir := t.TempDir()
-	db, err := pdb.Open(dir + "/t.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := dbtest.Open(t)
 	fm := forms.New(db, time.Now, nil, nil)
 	demo := demodata.New(db, time.Now, fm)
 	if err := demo.SeedDemo(); err != nil {

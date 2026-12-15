@@ -182,13 +182,8 @@ func validFormURL(raw string) (string, bool) {
 	return "", false
 }
 
-func (s *Service) EnsureTable() error {
-	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS form_templates (
-			trainer_id INTEGER PRIMARY KEY REFERENCES trainers(id) ON DELETE CASCADE,
-			template_json TEXT NOT NULL,
-			updated_at TEXT NOT NULL)`)
-	return err
-}
+// EnsureTable existia pra criar form_templates no boot; agora a tabela vem das migrações (server/migrations).
+func (s *Service) EnsureTable() error { return nil }
 
 func (s *Service) SaveTemplate(trainer int64, t *FormTemplate) error {
 	if err := s.EnsureTable(); err != nil {

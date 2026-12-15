@@ -10,37 +10,14 @@ import (
 	"rep-tracker/server/internal/kit"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS notifications (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
-	student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
-	kind TEXT NOT NULL,
-	title TEXT NOT NULL,
-	body TEXT NOT NULL DEFAULT '',
-	priority TEXT NOT NULL DEFAULT 'normal',
-	data_json TEXT,
-	created_at TEXT NOT NULL,
-	read_at TEXT
-);
-CREATE INDEX IF NOT EXISTS notifications_trainer ON notifications(trainer_id, created_at);
-CREATE TABLE IF NOT EXISTS push_subscriptions (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
-	endpoint TEXT NOT NULL UNIQUE,
-	p256dh TEXT NOT NULL,
-	auth TEXT NOT NULL,
-	created_at TEXT NOT NULL
-);
-`
-
-// Migrate cria as tabelas do domínio (idempotente).
+// Migrate confere que as tabelas do domínio existem (criadas pelas migrações).
 func Migrate(ctx context.Context, db kit.DB) error { return store{db: db}.migrate(ctx) }
 
 type store struct{ db kit.DB }
 
+// As tabelas vêm das migrações versionadas (server/migrations); migrate só confere que existem.
 func (s store) migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema)
+	_, err := s.db.ExecContext(ctx, "SELECT 1 FROM notifications WHERE 1 = 0")
 	return err
 }
 
@@ -55,12 +32,12 @@ func (s store) insert(ctx context.Context, in kit.Notification, now time.Time) (
 		}
 		data = string(b)
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO notifications(trainer_id, student_id, kind, title, body, priority, data_json, created_at)
-		VALUES (?,?,?,?,?,?,?,?)`, in.TrainerID, nullInt(in.StudentID), in.Kind, in.Title, in.Body, string(in.Priority), data, kit.TS(now))
+	var id int64
+	err := s.db.QueryRowContext(ctx, `INSERT INTO notifications(trainer_id, student_id, kind, title, body, priority, data_json, created_at)
+		VALUES (?,?,?,?,?,?,?,?) RETURNING id`, in.TrainerID, nullInt(in.StudentID), in.Kind, in.Title, in.Body, string(in.Priority), data, kit.TS(now)).Scan(&id)
 	if err != nil {
 		return Notification{}, err
 	}
-	id, _ := res.LastInsertId()
 	return scanNotification(s.db.QueryRowContext(ctx, "SELECT "+cols+" FROM notifications WHERE id = ?", id))
 }
 

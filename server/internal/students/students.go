@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"rep-tracker/server/internal/kit"
 	"strconv"
 	"strings"
 	"time"
@@ -127,7 +128,7 @@ func (s *Service) ownedStudent(w http.ResponseWriter, r *http.Request, param str
 }
 
 func (s *Service) ListStudents(w http.ResponseWriter, r *http.Request) {
-	list, err := s.QueryStudents("WHERE s.trainer_id = ? ORDER BY s.name COLLATE NOCASE", auth.TrainerID(r))
+	list, err := s.QueryStudents("WHERE s.trainer_id = ? ORDER BY lower(s.name)", auth.TrainerID(r))
 	if err != nil {
 		httpx.Internal(w, err)
 		return
@@ -164,18 +165,18 @@ func (s *Service) CreateStudent(w http.ResponseWriter, r *http.Request) {
 	tid := auth.TrainerID(r)
 	code := InviteCode()
 	now := s.now()
-	res, err := s.db.Exec(`INSERT INTO students(trainer_id, name, email, phone, goal, birthdate, invite_code, created_at)
-		VALUES (?,?,?,?,?,?,?,?)`, tid, name, email, strings.TrimSpace(in.Phone), strings.TrimSpace(in.Goal),
-		strings.TrimSpace(in.Birthdate), code, clock.TS(now))
+	var id int64
+	err := s.db.QueryRow(`INSERT INTO students(trainer_id, name, email, phone, goal, birthdate, invite_code, created_at)
+		VALUES (?,?,?,?,?,?,?,?) RETURNING id`, tid, name, email, strings.TrimSpace(in.Phone), strings.TrimSpace(in.Goal),
+		strings.TrimSpace(in.Birthdate), code, clock.TS(now)).Scan(&id)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
+		if kit.IsUniqueViolation(err) {
 			httpx.WriteErr(w, 409, "você já tem um aluno com esse e-mail")
 			return
 		}
 		httpx.Internal(w, err)
 		return
 	}
-	id, _ := res.LastInsertId()
 	if err := s.events.AddEvent(id, "created", now); err != nil {
 		httpx.Internal(w, err)
 		return
