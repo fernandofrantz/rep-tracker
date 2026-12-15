@@ -71,8 +71,13 @@ async def run(p, w, h, tag):
 
     # perfil, demo e importação
     await pg.goto(BASE + '#/aluno/' + sid); await pg.wait_for_selector('#moreBtn')
-    check('1 vez' in await pg.inner_text('.pc-7d'), f'[{tag}] perfil conta o login do aluno')
-    await pg.click('#moreBtn'); await pg.click('#seedBtn'); await pg.wait_for_selector('.hc.l2, .hc.l3, .hc.l4', timeout=8000)
+    check((await pg.inner_text('.pc-mini')).strip().endswith('1'), f'[{tag}] perfil conta o login do aluno')
+    check(await pg.locator('.tab').count() == 6, f'[{tag}] perfil tem 6 abas')
+    await pg.click('#moreBtn'); await pg.click('#seedBtn'); await pg.wait_for_selector('.tabpane[data-pane="resumo"] .hc.l2, .tabpane[data-pane="resumo"] .hc.l3, .tabpane[data-pane="resumo"] .hc.l4', state='attached', timeout=8000)
+    await pg.click('.tab[data-tab=resumo]'); check('resumo' in pg.url or '/aluno/' in pg.url, f'[{tag}] aba resumo')
+    await pg.click('.tab[data-tab=treino]'); check(pg.url.endswith('/treino'), f'[{tag}] aba treino fica no hash')
+    await shot('11b-aba-treino', False)
+    await pg.click('.tab[data-tab=anamnese]'); check(pg.url.endswith('/anamnese'), f'[{tag}] aba anamnese fica no hash')
     await pg.click('#impBtn'); await pg.fill('#csvText', csv); await asyncio.sleep(.3)
     await shot('09-importar-csv', False)
     await pg.click('#doImp'); await pg.wait_for_selector('.result')

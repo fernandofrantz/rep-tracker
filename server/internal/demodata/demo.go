@@ -93,7 +93,7 @@ func (s *Service) SeedDemo() error {
 		return err
 	}
 	res, err := s.db.Exec("INSERT INTO trainers(email, password_hash, name, cref, phone, created_at) VALUES (?,?,?,?,?,?)",
-		demoEmail, string(hash), "Personal Demo", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0)))
+		demoEmail, string(hash), "Carla Mendes", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0)))
 	if err != nil {
 		return err
 	}
