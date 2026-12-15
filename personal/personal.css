@@ -395,6 +395,7 @@ button.stat:hover{border-color:#3b413e}button.stat:active{transform:scale(.985)}
 .ai.loading .lbl{display:flex;align-items:center;gap:8px}
 .ai .lbl{text-transform:none;letter-spacing:0;font-size:12.5px}
 .hl{display:grid;gap:8px;margin-top:16px}
+.hl .ins span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 
 /* ---------- notificações ---------- */
 .bell{position:relative;margin-left:auto}

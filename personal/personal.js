@@ -96,10 +96,18 @@ if (IS_ALUNO) {
 }
 
 /* ---------- sheet ---------- */
-function openSheet(html, onMount) { const s = $('#sheet'); $('#sheetBody').innerHTML = html; s.hidden = false; document.body.style.overflow = 'hidden'; onMount && onMount($('#sheetBody')); const f = $('#sheetBody input, #sheetBody textarea, #sheetBody button'); f && f.focus({ preventScroll: true }); }
-function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; }
+let sheetRet = null;
+function openSheet(html, onMount) { sheetRet = document.activeElement; const s = $('#sheet'); $('#sheetBody').innerHTML = html; s.hidden = false; document.body.style.overflow = 'hidden'; onMount && onMount($('#sheetBody')); const f = $('#sheetBody input, #sheetBody textarea, #sheetBody button'); f && f.focus({ preventScroll: true }); }
+function closeSheet() { const s = $('#sheet'); if (!s || s.hidden) return; s.hidden = true; document.body.style.overflow = ''; if (sheetRet && document.contains(sheetRet)) sheetRet.focus({ preventScroll: true }); sheetRet = null; }
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); if (!e.target.closest('.menu')) $$('.menu-pop').forEach(m => m.remove()); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeSheet(); $('.menu-pop').forEach(m => m.remove()); }
+  if (e.key === 'Tab' && $('#sheet') && !$('#sheet').hidden) { // mantém o foco dentro do sheet
+    const f = $('#sheetBody a[href], #sheetBody button:not([disabled]), #sheetBody input, #sheetBody textarea, #sheetBody select').filter(x => x.offsetParent !== null);
+    if (!f.length) return; const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
 
 /* ---------- roteador ---------- */
 const app = $('#app');
