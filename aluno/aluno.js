@@ -14,6 +14,7 @@ const P = {
   arrow: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'
 };
 const ic = n => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>';
+const DIA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const first = n => String(n || '').trim().split(/\s+/)[0] || '';
 const initials = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -81,27 +82,41 @@ function streak(days) {
   return n;
 }
 
-function heatmap(days) {
-  const span = days.slice(-26 * 7);
+function heatmap(days, since) {
+  const span = days.slice(-20 * 7);
   if (!span.length) return '';
   const lastIdx = span.length - 1;
-  const d0 = new Date(span[0].date + 'T12:00:00');
-  const pad = d0.getDay();
-  let cells = '', months = '', lastM = -1;
-  const total = pad + span.length;
+  const pad = new Date(span[0].date + 'T12:00:00').getDay();
+  const total = pad + span.length, cols = Math.ceil(total / 7);
+  let cells = '', months = '', lastM = -1, lastCol = -9, sum = 0;
   for (let k = 0; k < total; k++) {
     if (k < pad) { cells += '<i class="c x"></i>'; continue; }
-    const d = span[k - pad], n = d.count || 0;
-    const lv = n === 0 ? '' : n === 1 ? ' l1' : n === 2 ? ' l2' : n <= 3 ? ' l3' : ' l4';
-    const col = Math.floor(k / 7);
-    const m = +d.date.slice(5, 7) - 1;
-    if (m !== lastM && (k % 7 === 0 || k === pad)) { if (col < Math.ceil(total / 7) - 1) months += '<span style="left:calc(' + col + ' * (var(--cs) + var(--cg)))">' + MES[m] + '</span>'; lastM = m; }
+    const d = span[k - pad], n = d.count || 0; sum += n;
+    const lv = n === 0 ? '' : n === 1 ? ' l1' : n === 2 ? ' l2' : n === 3 ? ' l3' : ' l4';
+    const col = Math.floor(k / 7), m = +d.date.slice(5, 7) - 1;
+    if (k % 7 === 0 || k === pad) { if (m !== lastM && col < cols - 1 && col - lastCol >= 3) { lastCol = col; months += '<span style="left:calc(' + col + ' * (var(--cs) + var(--cg)))">' + MES[m] + '</span>'; } lastM = m; }
     const dt = new Date(d.date + 'T12:00:00');
-    cells += '<i class="c' + lv + (k - pad === lastIdx ? ' today' : '') + '" style="--i:' + col + '" title="' + dt.getDate() + ' ' + MES[m] + ': ' + plural(n, 'registro', 'registros') + '"></i>';
+    const label = DIA[dt.getDay()] + ', ' + dt.getDate() + ' ' + MES[m] + ' · ' + (n ? plural(n, 'registro', 'registros') : 'sem registro');
+    const pre = since && d.date < since && !n ? ' pre' : '';
+    cells += '<i class="c' + lv + pre + (k - pad === lastIdx ? ' today' : '') + '" style="--c:' + col + '" data-tip="' + esc(label) + '" role="img" aria-label="' + esc(label) + '"></i>';
   }
-  return '<div class="heat-wrap"><div class="heat"><div class="heat-days"><span></span><span>seg</span><span></span><span>qua</span><span></span><span>sex</span><span></span></div>' +
-    '<div><div class="heat-months">' + months + '</div><div class="heat-grid">' + cells + '</div></div></div></div>' +
-    '<div class="legend">menos <i class="c"></i><i class="c l1"></i><i class="c l2"></i><i class="c l3"></i><i class="c l4"></i> mais</div>';
+  return '<div class="heat-wrap"><div class="heat" role="group" aria-label="' + plural(sum, 'registro', 'registros') + ' nas últimas 20 semanas"><div class="heat-days" aria-hidden="true"><span></span><span>seg</span><span></span><span>qua</span><span></span><span>sex</span><span></span></div>' +
+    '<div><div class="heat-months" aria-hidden="true">' + months + '</div><div class="heat-grid">' + cells + '</div></div></div></div>' +
+    '<div class="legend" aria-hidden="true">menos <i class="c"></i><i class="c l1"></i><i class="c l2"></i><i class="c l3"></i><i class="c l4"></i> mais</div>';
+}
+
+function bindHeat() {
+  const heat = $('.heat'); if (!heat) return;
+  let tip = null, timer;
+  heat.addEventListener('click', e => {
+    const c = e.target.closest('.c[data-tip]'); if (!c) return;
+    if (tip) tip.remove();
+    tip = document.createElement('div'); tip.className = 'tip'; tip.textContent = c.dataset.tip; heat.appendChild(tip);
+    const hb = heat.getBoundingClientRect(), cb = c.getBoundingClientRect();
+    tip.style.left = Math.min(Math.max(cb.left - hb.left + cb.width / 2, 70), hb.width - 70) + 'px';
+    tip.style.top = (cb.top - hb.top - 8) + 'px';
+    clearTimeout(timer); timer = setTimeout(() => { tip && tip.remove(); tip = null; }, 1500);
+  });
 }
 
 function exLine(e) {
@@ -121,7 +136,7 @@ function nextDayIndex(plan, events) {
 }
 
 function planCard(plan, suggested) {
-  if (!plan) return '<section class="card rise" style="--k:5"><div class="card-h"><div><span class="lbl">Ficha de treino</span><h2 style="margin-top:6px">Ainda sem ficha</h2></div></div><p class="mut" style="font-size:14px">Quando teu personal montar tua ficha, ela aparece aqui. Enquanto isso, dá pra registrar treino livre.</p></section>';
+  if (!plan) return '<section class="void rise" style="--k:5;margin-bottom:10px"><h2>Teu personal ainda não mandou treino</h2><p>Quando chegar, ele aparece aqui. Enquanto isso, dá pra registrar um treino livre.</p></section>';
   const day = plan.days[state.day] || { name: '', exercises: [] };
   const tabs = plan.days.length > 1 ? '<div class="tabs" role="tablist">' + plan.days.map((d, i) =>
     '<button class="tab" role="tab" data-day="' + i + '" aria-selected="' + (i === state.day) + '">' + esc(d.name) + (i === suggested ? '<span class="nx">hoje</span>' : '') + '</button>').join('') + '</div>' : '';
@@ -130,7 +145,7 @@ function planCard(plan, suggested) {
     return '<div class="ex' + (on ? ' on' : '') + '" data-ex="' + i + '"><button class="ex-row" type="button" aria-pressed="' + !!on + '"><span class="tick">' + ic('check') + '</span><span class="ex-t"><b>' + esc(e.name) + '</b><span>' + esc(exLine(e)) + '</span>' + (e.notes ? '<i>' + esc(e.notes) + '</i>' : '') + '</span></button>' +
       (on ? '<div class="ex-in"><label>Séries<input inputmode="numeric" data-f="sets_done" value="' + esc(on.sets_done) + '"></label><label>Reps<input inputmode="text" data-f="reps" value="' + esc(on.reps) + '"></label><label>Carga<input inputmode="decimal" data-f="load" value="' + esc(on.load) + '"></label></div>' : '') + '</div>';
   }).join('') : '<p class="empty">Esse dia ainda não tem exercícios.</p>';
-  return '<section class="card rise" style="--k:5" id="plan"><div class="card-h"><div><span class="lbl">Ficha ativa</span><h2 style="margin-top:6px">' + esc(plan.title) + '</h2></div></div>' +
+  return '<section class="card feat rise" style="--k:5" id="plan"><div class="card-h"><div><span class="lbl">Ficha ativa</span><h3 style="margin-top:6px;font-size:20px">' + esc(plan.title) + '</h3></div></div>' +
     (plan.notes ? '<p class="plan-notes">' + esc(plan.notes) + '</p>' : '') + tabs + '<div class="exs">' + exs + '</div></section>';
 }
 
@@ -143,6 +158,16 @@ function logCard(events) {
     const title = det.plan_day || 'Treino livre';
     const sub = ex.length ? ex.slice(0, 2).map(x => x.name + (x.load ? ' ' + x.load : '')).join(' · ') + (ex.length > 2 ? ' +' + (ex.length - 2) : '') : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return '<div class="log-i"><div class="log-d"><span class="num">' + d.getDate() + '</span><small>' + MES[d.getMonth()] + '</small></div><div class="log-t"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></div></div>';
+  }).join('') + '</div></section>';
+}
+
+function msgCard() {
+  const tr = state.me.trainer || {}, evs = ((state.me.activity || {}).events || []).filter(e => e.kind === 'load_change' && e.detail).slice(0, 3);
+  if (!evs.length) return '';
+  const nm = tr.name || 'Teu personal';
+  return '<section class="card rise" style="--k:6"><div class="card-h"><div><span class="lbl">Do teu personal</span></div></div><div class="msgs">' + evs.map(e => {
+    const d = e.detail, dt = new Date(e.at);
+    return '<div class="msg"><span class="ava">' + esc(initials(nm)) + '</span><div class="bub"><b>' + esc(first(nm)) + '</b> subiu a carga de <b>' + esc(d.exercise) + '</b>: ' + esc(d.old || '—') + ' → <span class="up">' + esc(d.new) + '</span><small>' + dt.getDate() + ' ' + MES[dt.getMonth()] + '</small></div></div>';
   }).join('') + '</div></section>';
 }
 
@@ -162,12 +187,13 @@ function render() {
     '<section class="kpis"><div class="kpi hero rise" style="--k:2"><span class="lbl">Treinos em 7 dias</span><span class="num">' + w7 + '</span><p>' + (w7 >= 3 ? 'Semana forte. Segue assim.' : w7 ? 'Bom ritmo, dá pra mais um.' : 'Bora começar a semana.') + '</p></div>' +
     '<div class="kpi rise" style="--k:3"><span class="lbl">Sequência</span><span class="num">' + st + '</span><p>' + (st === 1 ? 'dia seguido' : 'dias seguidos') + '</p></div>' +
     '<div class="kpi rise" style="--k:4"><span class="lbl">30 dias</span><span class="num">' + active + '</span><p>' + (active === 1 ? 'dia ativo' : 'dias ativos') + '</p></div></section>' +
-    '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Teu histórico</span><div class="sub">' + plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</div></div></div>' + heatmap(days) + '</section>' +
-    planCard(plan, suggested) + logCard(events) +
+    '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Teu histórico</span><div class="sub">' + plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</div></div></div>' + heatmap(days, (s.created_at || '').slice(0, 10)) + '</section>' +
+    planCard(plan, suggested) + msgCard() + logCard(events) +
     '<section class="card rise" style="--k:8"><div class="export"><span class="ico-wrap">' + ic('down') + '</span><div style="flex:1"><b>Baixar meu histórico</b><p>Tudo em JSON: fichas, treinos, anamnese. É teu.</p></div></div><button class="btn full" id="exp" style="margin-top:14px">' + ic('down') + ' Baixar</button></section>' +
     '</div>' +
     '<div class="dock" id="dock"><div class="in"><button class="btn pri full" id="reg">Registrar treino</button></div></div>';
   const hw = $('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
+  bindHeat();
   bind(plan);
   syncDock(plan);
 }
@@ -185,7 +211,7 @@ function bind(plan) {
     const i = +el.dataset.ex, e = plan.days[state.day].exercises[i];
     el.querySelector('.ex-row').onclick = () => {
       if (state.done[i]) delete state.done[i];
-      else state.done[i] = { name: e.name, sets_done: e.sets || '', reps: String(e.reps || '').split(/[-–]/).pop().trim(), load: e.load || '' };
+      else state.done[i] = { name: e.name, sets_done: e.sets || '', reps: /^\d+(\s*[-–]\s*\d+)?$/.test(String(e.reps || '').trim()) ? String(e.reps).split(/[-–]/).pop().trim() : '', load: e.load || '' };
       rerenderPlan(plan);
     };
     el.querySelectorAll('input').forEach(inp => inp.oninput = () => { state.done[i][inp.dataset.f] = inp.value; });
@@ -210,10 +236,11 @@ async function register(plan) {
     await api('/student/workout', { method: 'POST', body: day ? { plan_day: day.name, exercises_done } : {} });
     const n = exercises_done.length;
     const sh = document.createElement('div'); sh.className = 'sheet';
-    sh.innerHTML = '<div class="box"><div class="big-check">' + ic('check') + '</div><h2>Treino registrado</h2><p>' + (day ? esc(day.name) + (n ? ' · ' + plural(n, 'exercício', 'exercícios') : '') : 'Treino livre') + '. Já tá no teu histórico' + (state.me.trainer && state.me.trainer.name ? ' e ' + esc(first(state.me.trainer.name)) + ' vê também' : '') + '.</p><button class="btn pri full">Fechar</button></div>';
+    sh.innerHTML = '<div class="box"><div class="big-check">' + ic('check') + '</div><h2>Treino registrado</h2><p>' + (day ? esc(day.name) + (n ? ' · ' + plural(n, 'exercício', 'exercícios') : '') : 'Treino livre') + '. Já tá no teu histórico' + (state.me.trainer && state.me.trainer.name ? ' e ' + esc(first(state.me.trainer.name)) + ' vê também' : '') + '.</p><button class="btn full">Fechar</button></div>';
     document.body.appendChild(sh);
-    sh.querySelector('button').onclick = () => sh.remove();
-    sh.onclick = e => { if (e.target === sh) sh.remove(); };
+    const closeSheet = () => { sh.classList.add('out'); setTimeout(() => sh.remove(), 280); };
+    sh.querySelector('button').onclick = closeSheet;
+    sh.onclick = e => { if (e.target === sh) closeSheet(); };
     state.done = {};
     state.me = await api('/student/me');
     if (plan) state.day = nextDayIndex(state.me.active_plan || plan, state.me.activity.events) ;
@@ -237,13 +264,13 @@ async function exportJSON() {
 }
 
 async function viewHome() {
-  app.innerHTML = '<div class="wrap"><div class="skel" style="height:44px;width:60%"></div><div class="skel" style="height:170px"></div><div class="skel" style="height:190px"></div><div class="skel" style="height:260px"></div></div>';
+  app.innerHTML = '<div class="wrap"><div class="skel" style="height:44px;width:60%;border-radius:14px"></div><div class="skel"></div><div class="skel" style="height:170px"></div><div class="skel" style="height:260px"></div></div>';
   try {
     state.me = await api('/student/me');
     const plan = state.me.active_plan;
     if (plan && plan.days && plan.days.length) state.day = nextDayIndex(plan, (state.me.activity && state.me.activity.events) || []);
     render();
-  } catch (e) { if (localStorage.getItem(TK)) { app.innerHTML = '<div class="wrap"><p class="err">' + esc(e.message) + '</p></div>'; } }
+  } catch (e) { if (localStorage.getItem(TK)) { app.innerHTML = '<div class="wrap"><section class="void" style="margin-top:40px"><h2>Não deu pra carregar agora</h2><p>Confere a conexão e tenta de novo.</p><button class="btn pri" id="retry">Tentar de novo</button></section></div>'; $('#retry').onclick = viewHome; } }
 }
 
 const q = new URLSearchParams(location.search);
