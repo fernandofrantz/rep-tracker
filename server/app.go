@@ -57,6 +57,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/student/workout", a.studentAuth(a.studentWorkout))
 	mux.HandleFunc("GET /api/v1/student/me", a.studentAuth(a.studentMe))
 	mux.HandleFunc("GET /api/v1/student/export", a.studentAuth(a.studentExport))
+	mux.HandleFunc("GET /api/v1/student/anamnese", a.studentAuth(a.studentAnamneseGet))
+	mux.HandleFunc("POST /api/v1/student/anamnese", a.studentAuth(a.studentAnamnesePost))
 	// Fichas de treino
 	mux.HandleFunc("GET /api/v1/students/{id}/plans", a.auth(a.listPlans))
 	mux.HandleFunc("POST /api/v1/students/{id}/plans", a.auth(a.createPlan))
