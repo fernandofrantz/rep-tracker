@@ -30,6 +30,8 @@ type Service struct {
 	db    *sql.DB
 	now   func() time.Time
 	owner Owner
+
+	checkins CheckinSource // opcional (SetCheckins)
 }
 
 func New(db *sql.DB, now func() time.Time, owner Owner) *Service {
@@ -567,7 +569,9 @@ func (s *Service) StudentInsights(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ins := ComputeInsights(f, s.now())
+	per := map[int64][]Insight{f.ID: ComputeInsights(f, s.now())}
+	s.withCheckins([]*StudentFacts{f}, per)
+	ins := per[f.ID]
 	if ins == nil {
 		ins = []Insight{}
 	}
@@ -580,9 +584,14 @@ func (s *Service) AllInsights(w http.ResponseWriter, r *http.Request) {
 		httpx.Internal(w, err)
 		return
 	}
+	per := map[int64][]Insight{}
+	for _, f := range list {
+		per[f.ID] = ComputeInsights(f, s.now())
+	}
+	s.withCheckins(list, per)
 	all := []Insight{}
 	for _, f := range list {
-		all = append(all, ComputeInsights(f, s.now())...)
+		all = append(all, per[f.ID]...)
 	}
 	sortInsights(all)
 	httpx.WriteJSON(w, 200, map[string]any{"insights": all})
