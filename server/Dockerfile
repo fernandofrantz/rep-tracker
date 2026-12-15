@@ -12,6 +12,7 @@ WORKDIR /app
 COPY --from=build /out/rep-server /app/rep-server
 COPY personal/ /site/personal/
 COPY aluno/ /site/aluno/
+# Produção: REP_DB_DRIVER=postgres e REP_DATABASE_URL vindo de um Secret. Migrações: rode a imagem com -migrate-only num Job.
 ENV REP_ADDR=:8787 REP_DB=/data/rep.db REP_ROOT=/site
 VOLUME ["/data"]
 EXPOSE 8787

@@ -1,6 +1,6 @@
 # Servidor da visão do personal (Go)
 
-Backend da visão do treinador (personal) do rep-tracker. Go puro (`net/http` com rotas do Go 1.22+), SQLite sem CGO (`modernc.org/sqlite`), senhas com bcrypt e tokens Bearer aleatórios.
+Backend da visão do treinador (personal) do rep-tracker. Go puro (`net/http` com rotas do Go 1.22+), Postgres via `pgx/v5` (produção) e SQLite sem CGO (`modernc.org/sqlite`, dev e testes), senhas com bcrypt e tokens Bearer aleatórios.
 
 ## Como rodar
 
@@ -10,8 +10,10 @@ cd server && go run ./cmd/server
 ```
 
 - Sobe em http://localhost:8787 e serve a raiz do repo como site estático (ex.: http://localhost:8787/personal/).
-- Banco em `server/data/rep.db` (fora do git). Para começar do zero, apague `server/data/`.
-- Flags: `-addr :8787`, `-db data/rep.db`, `-root ..`, `-seed-demo`. Também por env: `REP_ADDR`, `REP_DB`, `REP_ROOT`, `REP_SEED_DEMO`, `REP_LOG_LEVEL`.
+- Banco padrão: SQLite em `server/data/rep.db` (fora do git). Para começar do zero, apague `server/data/`.
+- Postgres: `REP_DB_DRIVER=postgres REP_DATABASE_URL='postgres://rep:rep@localhost:5433/rep?sslmode=disable' ./bin/rep-server -seed-demo`. Migrações em `server/migrations/` rodam sozinhas ao subir (ou só elas com `-migrate-only`). Detalhes em docs/arquitetura-backend.md.
+- Testes contra Postgres: `REP_TEST_DATABASE_URL='postgres://rep:rep@localhost:5433/rep_test?sslmode=disable' go test ./...`
+- Flags: `-addr :8787`, `-db-driver sqlite|postgres`, `-database-url`, `-db data/rep.db`, `-db-max-conns 10`, `-root ..`, `-seed-demo`, `-migrate-only`. Também por env: `REP_ADDR`, `REP_DB_DRIVER`, `REP_DATABASE_URL`, `REP_DB`, `REP_DB_MAX_CONNS`, `REP_ROOT`, `REP_SEED_DEMO`, `REP_MIGRATE_ONLY`, `REP_LOG_LEVEL`.
 - Saúde: `/healthz` e `/readyz`. Arquitetura: docs/arquitetura-backend.md.
 - Testes: `cd server && go test ./...`
 - Demonstração da API inteira com curl (servidor rodando): `./demo.sh`
