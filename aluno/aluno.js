@@ -272,13 +272,14 @@ function bind(plan) {
     el.querySelector('.ex-row').onclick = () => {
       if (state.done[i]) delete state.done[i];
       else state.done[i] = { name: e.name, sets_done: e.sets || '', reps: /^\d+(\s*[-–]\s*\d+)?$/.test(String(e.reps || '').trim()) ? String(e.reps).split(/[-–]/).pop().trim() : '', load: e.load || '' };
+      if (state.done[i] && window.AL.ex) window.AL.ex.ping();
       rerenderPlan(plan);
     };
     el.querySelectorAll('input').forEach(inp => inp.oninput = () => { state.done[i][inp.dataset.f] = inp.value; if (inp.dataset.f === 'load') { const pr = el.querySelector('.pr'); if (pr) pr.hidden = !window.AL.isPR(e.name, inp.value); } });
   });
   $('#reg').onclick = () => primary(plan);
   const q = $('#quick'); if (q) q.onclick = () => register(plan, false);
-  const dc = $('#discard'); if (dc) dc.onclick = async () => { if (!confirm('Descartar esse treino sem registrar?')) return; window.AL.ex.session = null; try { localStorage.removeItem('rt_' + state.me.student.id + '_session'); } catch {} rerenderTrain(); };
+  const dc = $('#discard'); if (dc) dc.onclick = async () => { if (!confirm('Descartar esse treino sem registrar?')) return; dc.disabled = true; try { await window.AL.ex.cancel(); state.done = {}; rerenderTrain(); toast('Treino descartado.'); } catch (e) { toast(e.message); dc.disabled = false; } };
   document.querySelectorAll('[data-rest]').forEach(b => b.onclick = () => window.AL.ex.rest(+b.dataset.rest));
   $('#exp').onclick = exportJSON;
 }
@@ -296,7 +297,7 @@ async function primary(plan) {
   const X = window.AL.ex, b = $('#reg');
   if (X.session) return register(plan, true);
   b.disabled = true;
-  try { await X.start(); rerenderTrain(); }
+  try { await X.start(); rerenderTrain(); if (X.prevClosed) { X.prevClosed = false; toast('Teu treino anterior foi encerrado automaticamente'); } }
   catch (e) { toast(e.message); b.disabled = false; }
 }
 
