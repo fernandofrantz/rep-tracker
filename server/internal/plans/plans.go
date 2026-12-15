@@ -36,6 +36,7 @@ type Service struct {
 	now      func() time.Time
 	owner    Owner
 	activity Activity
+	videos   VideoLookup
 }
 
 func New(db *sql.DB, now func() time.Time, owner Owner, act Activity) *Service {
@@ -96,6 +97,11 @@ type Exercise struct {
 	Load  FlexString `json:"load"`
 	RestS FlexInt    `json:"rest_s"`
 	Notes string     `json:"notes"`
+
+	ExerciseID     *int64 `json:"exercise_id,omitempty"`     // só leitura
+	VideoURL       string `json:"video_url,omitempty"`       // só leitura
+	VideoThumb     string `json:"video_thumb,omitempty"`     // só leitura
+	VideoRequested bool   `json:"video_requested,omitempty"` // só leitura (o aluno já pediu vídeo)
 }
 
 type PlanDay struct {
@@ -143,6 +149,7 @@ func cleanDays(days []PlanDay) ([]PlanDay, string) {
 		d.Exercises = ex
 		out = append(out, d)
 	}
+	stripVideos(out)
 	return out, ""
 }
 
@@ -205,7 +212,7 @@ func (s *Service) ListPlans(w http.ResponseWriter, r *http.Request) {
 		httpx.Internal(w, err)
 		return
 	}
-	httpx.WriteJSON(w, 200, list)
+	httpx.WriteJSON(w, 200, s.withVideosList(list))
 }
 
 func (s *Service) CreatePlan(w http.ResponseWriter, r *http.Request) {
@@ -251,7 +258,7 @@ func (s *Service) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		httpx.Internal(w, err)
 		return
 	}
-	httpx.WriteJSON(w, 201, p)
+	httpx.WriteJSON(w, 201, s.withVideos(p, false))
 }
 
 // ownedPlan devolve a ficha se o aluno dela pertence ao treinador logado.
@@ -274,7 +281,7 @@ func (s *Service) OwnedPlan(w http.ResponseWriter, r *http.Request) (*Plan, bool
 
 func (s *Service) GetPlan(w http.ResponseWriter, r *http.Request) {
 	if p, ok := s.OwnedPlan(w, r); ok {
-		httpx.WriteJSON(w, 200, p)
+		httpx.WriteJSON(w, 200, s.withVideos(p, false))
 	}
 }
 
@@ -325,7 +332,7 @@ func (s *Service) PutPlan(w http.ResponseWriter, r *http.Request) {
 		httpx.Internal(w, err)
 		return
 	}
-	httpx.WriteJSON(w, 200, np)
+	httpx.WriteJSON(w, 200, s.withVideos(np, false))
 }
 
 func (s *Service) DeletePlan(w http.ResponseWriter, r *http.Request) {
@@ -342,18 +349,8 @@ func (s *Service) DeletePlan(w http.ResponseWriter, r *http.Request) {
 
 // ---------- lado do aluno (token do aluno) ----------
 
-type StudentProfile struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Email     string `json:"email"`
-	Phone     string `json:"phone"`
-	Goal      string `json:"goal"`
-	Birthdate string `json:"birthdate"`
-	CreatedAt string `json:"created_at"`
-}
-
-func (svc *Service) StudentProfile(id int64) (*StudentProfile, map[string]any, error) {
-	prof := &StudentProfile{}
+func (svc *Service) StudentProfile(id int64) (*students.StudentProfile, map[string]any, error) {
+	prof := &students.StudentProfile{}
 	var tName, tEmail, tCref string
 	err := svc.db.QueryRow(`SELECT s.id, s.name, s.email, s.phone, s.goal, s.birthdate, s.created_at, t.name, t.email, t.cref
 		FROM students s JOIN trainers t ON t.id = s.trainer_id WHERE s.id = ?`, id).
@@ -395,7 +392,7 @@ func (s *Service) StudentMe(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, 200, map[string]any{
 		"student":     prof,
 		"trainer":     trainer,
-		"active_plan": plan,
+		"active_plan": s.withVideos(plan, true),
 		"activity":    act,
 		"stats":       map[string]int{"workouts_total": total, "workouts_last_7d": last7},
 	})
@@ -494,8 +491,14 @@ func (s *Service) StudentExport(w http.ResponseWriter, r *http.Request) {
 		"student":     prof,
 		"trainer":     trainer,
 		"anamnese":    an,
-		"plans":       plans,
-		"events":      events,
+		"plans": func() []Plan {
+			o := make([]Plan, len(plans))
+			for i := range plans {
+				o[i] = *s.withVideos(&plans[i], true)
+			}
+			return o
+		}(),
+		"events": events,
 	})
 }
 
@@ -583,5 +586,5 @@ func (s *Service) PatchPlanExercise(w http.ResponseWriter, r *http.Request) {
 		httpx.Internal(w, err)
 		return
 	}
-	httpx.WriteJSON(w, 200, np)
+	httpx.WriteJSON(w, 200, s.withVideos(np, false))
 }

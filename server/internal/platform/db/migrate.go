@@ -104,15 +104,23 @@ func splitStatements(body string) []string {
 	return out
 }
 
-// sqliteLegacyFixups cobre bancos SQLite criados antes das migrações versionadas (coluna events.detail).
+// sqliteLegacyFixups adiciona colunas que o SQLite não sabe criar com IF NOT EXISTS
+// (bancos criados antes das migrações versionadas, e as colunas de vídeo de exercises).
 func sqliteLegacyFixups(ctx context.Context, conn *sql.Conn) error {
-	var n int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('events') WHERE name = 'detail'").Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		_, err := conn.ExecContext(ctx, "ALTER TABLE events ADD COLUMN detail TEXT")
-		return err
+	for _, c := range []struct{ table, col, def string }{
+		{"events", "detail", "TEXT"},
+		{"exercises", "video_url", "TEXT NOT NULL DEFAULT ''"},
+		{"exercises", "video_thumb", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		var n int
+		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.col).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := conn.ExecContext(ctx, "ALTER TABLE "+c.table+" ADD COLUMN "+c.col+" "+c.def); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

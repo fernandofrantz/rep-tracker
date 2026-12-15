@@ -19,6 +19,8 @@ import (
 	"rep-tracker/server/internal/plans"
 	"rep-tracker/server/internal/platform/db"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/progression"
+	"rep-tracker/server/internal/reports"
 	"rep-tracker/server/internal/students"
 )
 
@@ -27,6 +29,8 @@ type App struct {
 	DB   *sql.DB
 	root string
 	Demo *demodata.Service
+
+	videos *exercises.Service
 }
 
 // NewApp abre o SQLite em dbPath e serve root como site estático (atalho de dev).
@@ -41,6 +45,10 @@ func Open(ctx context.Context, o db.Options, root string) (*App, error) {
 		return nil, err
 	}
 	if err := exercises.Seed(d); err != nil {
+		d.Close()
+		return nil, err
+	}
+	if err := exercises.MigrateVideos(d); err != nil {
 		d.Close()
 		return nil, err
 	}
@@ -95,6 +103,20 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/exercises", au.Trainer(ex.ListExercises))
 	mux.HandleFunc("GET /api/v1/exercises/grupos", au.Trainer(ex.ListGrupos))
 	mux.HandleFunc("POST /api/v1/exercises", au.Trainer(ex.CreateExercise))
+	mux.HandleFunc("PATCH /api/v1/exercises/{id}", au.Trainer(ex.PatchExercise))
+	mux.HandleFunc("POST /api/v1/student/exercises/{id}/pedir-video", au.Student(ex.PedirVideo))
+	a.videos = ex
+	pl.SetVideos(func(id int64, forStudent bool, names []string) map[string]plans.VideoInfo {
+		src := ex.TrainerVideos(id, names)
+		if forStudent {
+			src = ex.PlanVideos(id, names)
+		}
+		out := make(map[string]plans.VideoInfo, len(src))
+		for n, v := range src {
+			out[n] = plans.VideoInfo{ExerciseID: v.ExerciseID, URL: v.URL, Thumb: v.Thumb, Requested: v.Requested}
+		}
+		return out
+	})
 
 	mux.HandleFunc("GET /api/v1/dev/outbox", au.OptionalTrainer(inv.Outbox))
 	mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", au.OptionalTrainer(ac.Seed))
@@ -107,6 +129,11 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/forms/import-link", au.Trainer(fm.FormsImportLink))
 	mux.HandleFunc("GET /api/v1/forms/template", au.Trainer(fm.FormsTemplate))
 	mux.HandleFunc("POST /api/v1/forms/template/default", au.Trainer(fm.FormsDefault))
+
+	pr := progression.New(a.DB, time.Now, st)
+	rp := reports.New(a.DB, time.Now, in)
+	mux.HandleFunc("GET /api/v1/students/{id}/sugestoes-carga", au.Trainer(pr.Suggestions))
+	mux.HandleFunc("GET /api/v1/relatorio-semanal", au.Trainer(rp.Weekly))
 
 	a.registerDomains(mux) // domínios novos (domains.go)
 

@@ -96,9 +96,9 @@ x.loadCheckin = async () => {
   const r = await call('/student/checkin').catch(() => ({ live: false }));
   x.live.checkin = r.live;
   let c = null;
-  if (r.live && r.data) { const d = Array.isArray(r.data) ? r.data[0] : (r.data.checkin || r.data.latest || (r.data.mood != null ? r.data : null)); if (d) c = d; }
+  if (r.live && r.data) { const d = Array.isArray(r.data) ? r.data[0] : (r.data.checkin || r.data.latest || (r.data.mood != null || r.data.humor != null ? r.data : null)); if (d) c = d; }
   if (!c) c = lsGet('checkin', null);
-  if (c) { const at = c.at || c.created_at || c.date; c = { mood: c.mood, energy: c.energy, pain: !!c.pain, note: c.note || '', at }; if (!at || String(at).slice(0, 10) !== today()) { if (!(at && new Date(at).toDateString() === new Date().toDateString())) c = null; } }
+  if (c) { const at = c.at || c.created_at || c.date; c = { mood: c.humor ?? c.mood, energy: c.energia ?? c.energy, pain: !!(c.dor ?? c.pain), note: c.nota ?? c.note ?? '', at }; if (!at || String(at).slice(0, 10) !== today()) { if (!(at && new Date(at).toDateString() === new Date().toDateString())) c = null; } }
   x.checkin = c;
 };
 let draft = { mood: 0, energy: 0, pain: false, note: '' };
@@ -129,7 +129,7 @@ AL.bindCheckin = () => {
   $('#ciSave').onclick = async ev => {
     if (!draft.mood || !draft.energy) return toast('Marca o humor e a energia de 1 a 5.');
     const b = ev.currentTarget; b.disabled = true;
-    const body = { mood: draft.mood, energy: draft.energy, pain: draft.pain, note: draft.note.trim() };
+    const body = { humor: draft.mood, energia: draft.energy, dor: draft.pain, nota: draft.note.trim() };
     try {
       const r = await call('/student/checkin', { method: 'POST', body });
       if (!r.live) lsSet('checkin', { ...body, at: new Date().toISOString() });
@@ -145,7 +145,7 @@ x.session = null; x.kind = 'strength';
 const normSession = d => {
   if (!d) return null; d = d.session || d; if (d.active === false || (!d.id && !d.started_at)) return null;
   const started = d.started_at || d.start || d.start_at;
-  return { id: d.id, started_at: started, ended_at: d.ended_at || d.finished_at || null, kind: d.kind || d.type || 'strength', auto: !!(d.auto_closed || d.closed_automatically || d.status === 'auto_closed' || /auto/i.test(d.closed_reason || d.end_reason || '')), duration_s: d.duration_s ?? (d.duration_min != null ? d.duration_min * 60 : d.duration_minutes != null ? d.duration_minutes * 60 : null), status: d.status };
+  return { id: d.id, started_at: started, ended_at: d.ended_at || d.finished_at || null, kind: d.tipo || d.kind || d.type || 'strength', auto: !!(d.auto_encerrada || d.auto_closed || d.closed_automatically || d.status === 'auto_closed' || /auto/i.test(d.closed_reason || d.end_reason || '')), duracao_min: d.duracao_min ?? null, duration_s: d.duration_s ?? (d.duration_min != null ? d.duration_min * 60 : d.duration_minutes != null ? d.duration_minutes * 60 : null), status: d.status };
 };
 x.loadSession = async () => {
   const r = await call('/student/sessions/active').catch(() => ({ live: false }));
@@ -154,9 +154,17 @@ x.loadSession = async () => {
   x.autoClosed = null;
   if (x.session && x.session.ended_at) { if (x.session.auto && Date.now() - new Date(x.session.ended_at) < 36e5 * 36) x.autoClosed = x.session; x.session = null; }
   if (x.session) x.kind = /cardio/i.test(x.session.kind) ? 'cardio' : 'strength';
+  // Sem sessão aberta: se a última terminou sozinha há pouco, avisa "encerrado automaticamente".
+  if (r.live && !x.session) {
+    const h = await call('/student/sessions?days=3').catch(() => ({ live: false }));
+    const list = (h.live && h.data && h.data.sessions) || [];
+    const last = list[0];
+    if (last && last.auto_encerrada && last.ended_at && Date.now() - new Date(last.ended_at) < 36e5 * 36 && !lsGet('auto_seen_' + last.id, false)) x.autoClosed = { id: last.id };
+  }
 };
 x.start = async () => {
-  const ctx = AL.ctx(), body = { kind: x.kind === 'cardio' ? 'cardio' : 'forca', plan_day: x.kind === 'strength' && ctx.day ? ctx.day.name : '' };
+  const ctx = AL.ctx(), body = { tipo: x.kind === 'cardio' ? 'cardio' : 'musculacao' };
+  if (x.kind === 'strength' && ctx.day) { body.day = ctx.day.name; if (ctx.plan && ctx.plan.id) body.plan_id = ctx.plan.id; }
   const r = await call('/student/sessions/start', { method: 'POST', body });
   x.session = r.live ? normSession(r.data) || { id: null, started_at: new Date().toISOString(), kind: x.kind } : { id: 'local', started_at: new Date().toISOString(), kind: x.kind };
   if (!r.live) lsSet('session', x.session);
@@ -164,10 +172,21 @@ x.start = async () => {
 x.finish = async payload => {
   const s = x.session, secs = s ? (Date.now() - new Date(s.started_at)) / 1000 : 0;
   const ok = s && secs > 0 && secs <= MAX_OK_S;
-  const body = { ...payload }; if (s && s.id && s.id !== 'local') body.session_id = s.id; if (ok) body.duration_s = Math.round(secs); else body.duration_unreliable = true;
-  const r = await call('/student/sessions/finish', { method: 'POST', body });
+  if (x.live.sessions && s && s.id && s.id !== 'local') {
+    const body = {};
+    if (payload.kind === 'cardio') { body.modality = payload.modality; body.minutes = payload.minutes; if (payload.distance_km) body.distance_km = +payload.distance_km; }
+    else if (payload.exercises_done) body.exercises_done = payload.exercises_done;
+    let data = null;
+    try { data = await api('/student/sessions/' + s.id + '/finish', { method: 'POST', body }); }
+    catch (e) { if (!(e.status === 400 && /encerrada/.test(e.message))) throw e; }
+    x.session = null;
+    const sess = data && data.session;
+    const dm = sess && sess.duracao_min;
+    return { live: true, data: sess ? { auto_closed: !!sess.auto_encerrada } : null, secs: ok && dm != null ? dm * 60 : (ok ? Math.round(secs) : null) };
+  }
+  const r = { live: false };
   x.session = null; lsSet('session', null);
-  return { live: r.live, data: r.data, secs: ok ? Math.round(secs) : null };
+  return { live: r.live, data: null, secs: ok ? Math.round(secs) : null };
 };
 const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' : '') + String(m).padStart(h ? 2 : 1, '0') + ':' + String(s % 60).padStart(2, '0'); };
 x.clock = clock;

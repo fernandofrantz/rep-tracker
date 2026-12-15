@@ -63,8 +63,8 @@ type evt struct {
 	Inc   bool // load_change com carga maior (ficha alterada pelo personal)
 }
 
-// studentFacts junta o que as regras precisam saber de um aluno.
-type studentFacts struct {
+// StudentFacts junta o que as regras precisam saber de um aluno.
+type StudentFacts struct {
 	ID        int64
 	Name      string
 	CreatedAt time.Time
@@ -135,7 +135,7 @@ func parseLoads(detail string) []exLoad {
 	return out
 }
 
-func (f *studentFacts) workouts() []time.Time {
+func (f *StudentFacts) Workouts() []time.Time {
 	var out []time.Time
 	for _, e := range f.Events {
 		if e.Kind == "workout" {
@@ -145,7 +145,7 @@ func (f *studentFacts) workouts() []time.Time {
 	return out
 }
 
-func (f *studentFacts) logins() []time.Time {
+func (f *StudentFacts) Logins() []time.Time {
 	var out []time.Time
 	for _, e := range f.Events {
 		if e.Kind == "login" {
@@ -191,8 +191,8 @@ func adherence(w []time.Time, goal int, now time.Time) int {
 	return min(pct, 100)
 }
 
-func computeSummary(f *studentFacts, now time.Time) Summary {
-	w, l := f.workouts(), f.logins()
+func ComputeSummary(f *StudentFacts, now time.Time) Summary {
+	w, l := f.Workouts(), f.Logins()
 	s := Summary{StudentID: f.ID, Name: f.Name, AlunoDesde: fmtOut(f.CreatedAt), TreinosRealizados: len(w), MetaSemanal: f.Goal}
 	if s.MetaSemanal <= 0 {
 		s.MetaSemanal = 4
@@ -225,7 +225,7 @@ func computeSummary(f *studentFacts, now time.Time) Summary {
 	return s
 }
 
-func statusOf(f *studentFacts, w, l []time.Time, adh int, now time.Time) string {
+func statusOf(f *StudentFacts, w, l []time.Time, adh int, now time.Time) string {
 	if len(l) == 0 && len(w) == 0 {
 		return "pendente"
 	}
@@ -273,13 +273,13 @@ func anamneseFlags(ans []students.Answer) []students.Answer {
 }
 
 // computeInsights aplica todas as regras. Pura: só depende de f e now.
-func computeInsights(f *studentFacts, now time.Time) []Insight {
+func ComputeInsights(f *StudentFacts, now time.Time) []Insight {
 	var out []Insight
 	add := func(kind, sev, title, detail string, at time.Time) {
 		out = append(out, Insight{StudentID: f.ID, StudentName: f.Name, Kind: kind, Severity: sev, Title: title, Detail: detail, At: fmtOut(at)})
 	}
 	sort.Slice(f.Events, func(i, j int) bool { return f.Events[i].At.Before(f.Events[j].At) })
-	w, l := f.workouts(), f.logins()
+	w, l := f.Workouts(), f.Logins()
 	goal := f.Goal
 	if goal <= 0 {
 		goal = 4
@@ -483,14 +483,14 @@ func sortInsights(out []Insight) {
 
 // ---------- carregar dados ----------
 
-func (s *Service) LoadFacts(where string, args ...any) ([]*studentFacts, error) {
+func (s *Service) LoadFacts(where string, args ...any) ([]*StudentFacts, error) {
 	rows, err := s.db.Query("SELECT id, name, created_at FROM students "+where, args...)
 	if err != nil {
 		return nil, err
 	}
-	var list []*studentFacts
+	var list []*StudentFacts
 	for rows.Next() {
-		f := &studentFacts{}
+		f := &StudentFacts{}
 		var c string
 		if err := rows.Scan(&f.ID, &f.Name, &c); err != nil {
 			rows.Close()
@@ -547,7 +547,7 @@ func (s *Service) LoadFacts(where string, args ...any) ([]*studentFacts, error) 
 	return list, nil
 }
 
-func (s *Service) factsOne(w http.ResponseWriter, r *http.Request) (*studentFacts, bool) {
+func (s *Service) factsOne(w http.ResponseWriter, r *http.Request) (*StudentFacts, bool) {
 	sid, ok := s.owner.OwnedStudent(w, r, "id")
 	if !ok {
 		return nil, false
@@ -567,7 +567,7 @@ func (s *Service) StudentInsights(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ins := computeInsights(f, s.now())
+	ins := ComputeInsights(f, s.now())
 	if ins == nil {
 		ins = []Insight{}
 	}
@@ -582,7 +582,7 @@ func (s *Service) AllInsights(w http.ResponseWriter, r *http.Request) {
 	}
 	all := []Insight{}
 	for _, f := range list {
-		all = append(all, computeInsights(f, s.now())...)
+		all = append(all, ComputeInsights(f, s.now())...)
 	}
 	sortInsights(all)
 	httpx.WriteJSON(w, 200, map[string]any{"insights": all})
@@ -593,7 +593,7 @@ func (s *Service) StudentSummary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	httpx.WriteJSON(w, 200, computeSummary(f, s.now()))
+	httpx.WriteJSON(w, 200, ComputeSummary(f, s.now()))
 }
 
 func initials(name string) string {
@@ -643,9 +643,9 @@ func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
 	}
 	var rs []row
 	for _, f := range list {
-		s := computeSummary(f, now)
+		s := ComputeSummary(f, now)
 		alerts := 0
-		for _, in := range computeInsights(f, now) {
+		for _, in := range ComputeInsights(f, now) {
 			if in.Severity != "good" {
 				alerts++
 			}
@@ -683,7 +683,7 @@ func (s *Service) AiInsights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	stats := map[string]any{"resumo": computeSummary(f, now), "insights": computeInsights(f, now)}
+	stats := map[string]any{"resumo": ComputeSummary(f, now), "insights": ComputeInsights(f, now)}
 	b, _ := json.Marshal(stats)
 	prompt := "Você é assistente de um personal trainer brasileiro. Com base nestes dados do aluno (JSON), escreva em português do Brasil, em até 6 linhas curtas, uma análise prática: como ele está, riscos e 2 ações concretas para o personal. Sem markdown pesado, sem inventar dados. Não use ferramentas, só responda.\n\n" + string(b)
 	txt, err := ai.Run(r.Context(), prompt, 60*time.Second)
@@ -705,4 +705,16 @@ func (s *Service) AiInsights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true, "fonte": "deepseek", "texto": txt})
+}
+
+// Until devolve uma cópia dos fatos só com os eventos anteriores a t.
+func (f *StudentFacts) Until(t time.Time) *StudentFacts {
+	c := *f
+	c.Events = nil
+	for _, e := range f.Events {
+		if e.At.Before(t) {
+			c.Events = append(c.Events, e)
+		}
+	}
+	return &c
 }

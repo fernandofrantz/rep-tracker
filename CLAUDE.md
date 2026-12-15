@@ -21,8 +21,8 @@
 **Estado:** go build, go vet, go test ./... e staticcheck verdes nos pacotes do refactor. :8787 roda server/bin/rep-server.
 
 **Ainda falta / próximos passos:**
-- Unificar platform/* e kit (duas bases compartilhadas hoje).
-- forms importa plans só pelo tipo StudentProfile; mover o tipo para students.
-- Sugestões de carga (GET /students/{id}/sugestoes-carga) e relatório semanal (GET /relatorio-semanal) não foram feitos: a refatoração virou prioridade.
+- Unificar platform/* e kit (duas bases compartilhadas hoje). **Não feito na rodada das 19:18**: o worker de bodymetrics/checkin/sessions/notify ainda não terminou (bodymetrics, checkin e sessions nunca foram commitados; há mudanças não commitadas em kit, notify e app/domains.go). Refazer a checagem antes de mesclar.
+- (feito) StudentProfile agora fica em internal/students/profile.go; forms não importa mais plans.
+- (feito) internal/progression (GET /api/v1/students/{id}/sugestoes-carga) e internal/reports (GET /api/v1/relatorio-semanal[?ia=1]). As rotas estão ligadas em internal/app/app.go, mas app.go e plans/plans.go também têm mudanças não commitadas do worker de vídeos; foram deixados sem commit para não incluir o trabalho dele.
 - SQLite limita réplicas; migrar para Postgres antes de escalar.
 - Build da imagem Docker não testado (sem docker na máquina).

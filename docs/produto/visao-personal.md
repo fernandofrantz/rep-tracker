@@ -113,15 +113,15 @@ Anamnese tem dado de saúde (lesões, medicamentos, doenças): **dado pessoal se
 
 ## Dores do MFit Personal e como este produto resolve
 
-O fundador usa o MFit Personal hoje e descreveu três dores concretas. Elas guiam o que foi priorizado depois do primeiro MVP:
+O fundador usa o MFit Personal hoje e descreveu três dores concretas. Elas guiam o que foi priorizado depois do primeiro MVP. A coluna da direita separa o que **já funciona** do que **ainda é plano** (conferido por QA em 15/12/2026).
 
-| Dor no MFit Personal | Como este produto resolve |
-|---|---|
-| **O cronômetro do treino nunca para.** Já apareceu um treino com 50.000 minutos, porque o aluno esquece de finalizar. | A sessão de treino **fecha sozinha**: o servidor encerra por inatividade ou limite de duração e marca o treino como "encerrado automaticamente". A duração nunca passa de um teto razoável, então estatística e heatmap não são contaminados por um treino esquecido. |
-| **O peso é mandado na mão toda semana.** O aluno manda foto da balança ou mensagem no WhatsApp e o personal digita em outro lugar. | O aluno registra **peso e medidas** no app, com data, e o personal vê a curva no perfil. Há também **check-in semanal** (peso, como se sentiu, sono, dor) que o app lembra o aluno de fazer. O personal para de cobrar e de transcrever. |
-| **Não existe notificação.** O personal só descobre que o aluno sumiu quando vai olhar. | **Notificações** para o personal por SSE (sino dentro do app, em tempo real) e web push (com o app fechado): aluno concluiu treino, mandou check-in, bateu recorde, ou parou de treinar. Para o aluno: lembrete de treino e de check-in. |
+| Dor no MFit Personal | Como este produto resolve | Estado |
+|---|---|---|
+| **O cronômetro do treino nunca para.** Já apareceu um treino com 50.000 minutos, porque o aluno esquece de finalizar. | A sessão de treino tem início e fim no servidor e **fecha sozinha**: 2 h sem atividade, teto de 3 h ou quando o aluno começa outra sessão. O fim vale a última atividade + 10 min (nunca "agora"), então a duração nunca passa do teto. A sessão fica marcada como encerrada automaticamente, com o motivo. Cardio aceita no máximo 600 min. | Funciona (regras testadas em Go; o fechamento por tempo só foi exercitado nos testes unitários, não em relógio real) |
+| **O peso é mandado na mão toda semana.** O aluno manda foto da balança ou mensagem no WhatsApp e o personal digita em outro lugar. | O aluno registra **peso e medidas** no app, com data (peso entre 20 e 400 kg, gordura entre 2 e 75%), e o servidor calcula IMC e variação. O personal vê a curva e a variação no perfil. O **check-in** (humor, energia, dor e nota) vai pelo mesmo caminho e marca alerta quando humor ≤ 2 ou há dor. | Funciona no servidor e no app do aluno. A curva de peso no perfil do personal tem bug (ver QA) |
+| **Não existe notificação.** O personal só descobre que o aluno sumiu quando vai olhar. | **Notificações** para o personal: sino dentro do app em tempo real (SSE) e web push com o app fechado (VAPID, só a biblioteca padrão do Go). Hoje disparam: peso registrado e check-in (prioridade alta quando há dor ou humor baixo). | Parcial: SSE depende de correção no servidor, push não foi exercitado de ponta a ponta; falta avisar "treino concluído", "recorde" e "parou de treinar", e lembretes para o aluno |
 
-Tudo isso mantém a tese central: o dado do treino e do corpo pertence ao aluno e sobrevive à troca de personal. Os eventos são separados por tipo (**força** e **cardio** têm modalidade, minutos e distância próprias), para não somar tudo como "minutos de treino".
+Tudo isso mantém a tese central: o dado do treino e do corpo pertence ao aluno e sobrevive à troca de personal. Os treinos são separados por tipo (**musculação** e **cardio** têm modalidade, minutos e distância próprias), para não somar tudo como "minutos de treino".
 
 ## Próximos passos
 

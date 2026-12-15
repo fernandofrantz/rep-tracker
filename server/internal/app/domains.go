@@ -1,9 +1,8 @@
 package app
 
-// Liga os domínios novos, que expõem Register(ctx, mux, deps).
-// Nesta branch (personal-view-postgres) só o notify está commitado; bodymetrics, checkin e sessions
-// ainda estavam sem commit em personal-view quando a branch saiu. No merge, fica a versão de personal-view
-// deste arquivo (ver HANDOFF no CLAUDE.md).
+// Liga os domínios autocontidos (notify, bodymetrics, checkin, sessions). Cada
+// um expõe Register(ctx, mux, deps) com Deps feito de interfaces de kit; nenhum
+// importa outro. Daqui sai o grafo: app -> domínio -> kit.
 
 import (
 	"context"
@@ -11,15 +10,43 @@ import (
 	"net/http"
 	"time"
 
+	"rep-tracker/server/internal/activity"
+	"rep-tracker/server/internal/bodymetrics"
+	"rep-tracker/server/internal/checkin"
 	"rep-tracker/server/internal/kit"
 	"rep-tracker/server/internal/notify"
+	"rep-tracker/server/internal/sessions"
 )
+
+// workoutLogger reaproveita a mesma gravação de POST /student/workout
+// (activity.AddEventDetail, kind "workout"), então heatmap e insights contam a sessão.
+type workoutLogger struct{ ac *activity.Service }
+
+func (w workoutLogger) LogWorkout(_ context.Context, studentID int64, at time.Time, detail map[string]any) error {
+	return w.ac.AddEventDetail(studentID, "workout", at, detail)
+}
 
 // registerDomains registra os domínios novos. Um domínio que falha ao iniciar é logado e não derruba o servidor.
 func (a *App) registerDomains(mux *http.ServeMux) {
 	ctx := context.Background()
 	auth := kit.TokenAuth{DB: a.DB}
-	if _, err := notify.Register(ctx, mux, notify.Deps{DB: a.DB, Auth: auth, Now: time.Now, DataDir: "data"}); err != nil {
+	now := time.Now
+	events := kit.SQLActivity{DB: a.DB}
+	var notifier kit.Notifier = kit.NopNotifier{}
+	if n, err := notify.Register(ctx, mux, notify.Deps{DB: a.DB, Auth: auth, Now: now, DataDir: kit.DataDir(ctx, a.DB)}); err != nil {
 		slog.Error("notify não iniciou", "err", err)
+	} else {
+		notifier = n
+	}
+	if _, err := bodymetrics.Register(ctx, mux, bodymetrics.Deps{DB: a.DB, Auth: auth, Notifier: notifier, Activity: events, Anamnese: bodymetrics.SQLAnamnese{DB: a.DB}, Now: now}); err != nil {
+		slog.Error("bodymetrics não iniciou", "err", err)
+	}
+	if _, err := checkin.Register(ctx, mux, checkin.Deps{DB: a.DB, Auth: auth, Notifier: notifier, Activity: events, Now: now}); err != nil {
+		slog.Error("checkin não iniciou", "err", err)
+	}
+	if s, err := sessions.Register(ctx, mux, sessions.Deps{DB: a.DB, Auth: auth, Workout: workoutLogger{activity.New(a.DB, now, nil)}, Now: now}); err != nil {
+		slog.Error("sessions não iniciou", "err", err)
+	} else {
+		go s.Run(ctx, time.Minute) // zelador: fecha treino esquecido mesmo sem ninguém abrir o app
 	}
 }

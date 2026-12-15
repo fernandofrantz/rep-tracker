@@ -228,7 +228,7 @@ func (s *Service) seedDemoEvents(sid int64, st demoStory, today, now time.Time, 
 				if e.base > 0 {
 					load = fmtKg(e.base+e.inc*float64(k)) + " kg"
 				}
-				done = append(done, map[string]any{"name": e.name, "sets_done": 3, "reps": "10", "load": load})
+				done = append(done, map[string]any{"name": e.name, "sets_done": 3, "reps": demoReps(st, e.name, k, ago, rng), "load": load})
 			}
 			if err := ins("workout", at, map[string]any{"plan_day": day.name, "exercises_done": done}); err != nil {
 				return err
@@ -302,4 +302,23 @@ func fmtKg(f float64) string {
 		return strconv.Itoa(int(f))
 	}
 	return strings.ReplaceAll(strconv.FormatFloat(f, 'f', 1, 64), ".", ",")
+}
+
+// demoReps varia as reps registradas para as sugestões de carga terem casos diferentes.
+func demoReps(st demoStory, ex string, k, ago int, rng *rand.Rand) string {
+	switch st.name {
+	case "Pedro Silva":
+		// fecha o ciclo de carga no topo da faixa (8-12) antes de subir
+		if ago <= 28 {
+			return "12"
+		}
+		return strconv.Itoa(8 + (ago/4)%4)
+	case "Lucas Santos":
+		return "12"
+	case "Camila Ferreira":
+		if ex == "Supino reto" && 12 <= ago && ago <= 55 {
+			return "6" // não completa o mínimo: sugestão de baixar
+		}
+	}
+	return strconv.Itoa(9 + rng.IntN(3))
 }
