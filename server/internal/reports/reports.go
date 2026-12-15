@@ -76,7 +76,7 @@ func (s *Service) build(trainerID int64) (*Report, error) {
 	nextStart := thisStart.AddDate(0, 0, 7)
 	// Semana em andamento: a semana passada é cortada no mesmo ponto (mesmo dia e hora).
 	lastCut := lastStart.Add(now.Sub(thisStart))
-	if now.Weekday() == time.Sunday {
+	if now.In(clock.Loc).Weekday() == time.Sunday {
 		lastCut = thisStart // domingo: semana completa, compara com a semana passada inteira
 	}
 	facts, err := s.ins.LoadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", trainerID)

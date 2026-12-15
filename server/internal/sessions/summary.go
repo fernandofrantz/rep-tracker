@@ -35,6 +35,16 @@ func WeekStart(t time.Time) time.Time {
 	return d.AddDate(0, 0, -off)
 }
 
+// countsInSummary aplica ao resumo semanal a mesma regra da linha do tempo:
+// não contam a sessão substituída quando o aluno começou outra (nova_sessao)
+// nem a musculação encerrada sozinha sem nenhum exercício registrado.
+func countsInSummary(s Session) bool {
+	if s.Motivo == MotivoNovaSessao {
+		return false
+	}
+	return !(s.Tipo == Musculacao && s.AutoEncerrada && !hasExercises(s.ExercisesDone))
+}
+
 // minutes de uma sessão encerrada: cardio usa os minutos informados se houver.
 func minutes(s Session) int {
 	if s.Tipo == Cardio && s.Minutes != nil {
@@ -62,6 +72,9 @@ func Summarize(list []Session, now time.Time, n int) ([]Week, Totals) {
 		i := int(WeekStart(t).Sub(first).Hours()+12) / (24 * 7)
 		if i < 0 || i >= n {
 			continue
+		}
+		if !countsInSummary(s) {
+			continue // substituída por outra sessão ou esquecida sem nada registrado
 		}
 		w, m := &weeks[i], minutes(s)
 		if s.AutoEncerrada {
