@@ -34,7 +34,36 @@ Consequências já refletidas no desenho, mesmo no protótipo:
 2. **Registrar aluno** → nome, e-mail, objetivo. O servidor cria o aluno, gera um código de convite e coloca um e-mail de convite na *outbox* (nada sai de verdade).
 3. **Aluno** → `/personal/aluno.html` → entra com e-mail + código. Cada login vira um evento. O aluno também pode registrar um treino, que vira outro evento.
 4. **Perfil do aluno** (visão do personal): primeiro e último acesso, treinos no mês, heatmap, timeline, anamnese.
-5. **Anamnese**: o personal já tem o formulário no Google Forms. Exporta as respostas em CSV (Planilha → Arquivo → Baixar → CSV), cola ou sobe o arquivo no perfil do aluno; o sistema lê as colunas e mostra pergunta → resposta. Exemplo: `exemplo-anamnese-forms.csv`.
+5. **Anamnese**: o personal já tem o formulário no Google Forms. Exporta as respostas em CSV (Planilha → Arquivo → Baixar → CSV), cola ou sobe o arquivo no perfil do aluno; o sistema lê as colunas e mostra pergunta → resposta, na ordem do formulário. Exemplo: `exemplo-anamnese-forms.csv` (estrutura do formulário real, seção abaixo).
+
+## O formulário real de anamnese
+
+O primeiro formulário usado como referência é o Google Forms do próprio fundador (consultoria de musculação). Ele tem **11 seções** e **49 perguntas** (fora os títulos de seção e o texto da declaração):
+
+| # | Seção | O que pergunta |
+|---|---|---|
+| 1 | Identificação | nome, nascimento, telefone/WhatsApp, profissão, sexo, altura, peso |
+| 2 | Seus objetivos | objetivos (caixas de seleção), objetivo específico, motivo |
+| 3 | Histórico de treinamento | pratica hoje, nível, tempo de musculação, já teve personal, exercícios que gosta e evita |
+| 4 | Histórico de saúde | condições diagnosticadas, acompanhamento médico, medicamentos, cirurgias, lesões, restrições médicas |
+| 5 | Dores e limitações | dor atual, região (caixas), intensidade 0–10, descrição |
+| 6 | Sua rotina de treinamento | dias por semana, dias preferidos, tempo por treino, local, detalhes da rotina |
+| 7 | Estrutura disponível | equipamentos (caixas) |
+| 8 | Estilo de vida | sono (horas e qualidade 1–5), estresse 1–5, rotina profissional, outras atividades |
+| 9 | Suas principais dificuldades | dificuldades (caixas), o que mais atrapalhou |
+| 10 | Expectativas com a consultoria | expectativas, informação extra, comprometimento 1–10 |
+| 11 | Declaração e consentimento | confirmação de veracidade e consentimento de uso (duas caixas de seleção) |
+
+Tipos presentes: texto curto, parágrafo, data, múltipla escolha, caixas de seleção e escala. O formulário **não pergunta e-mail**: o Forms só exporta a coluna "Endereço de e-mail" se a coleta de e-mails estiver ligada. Para casar a resposta com o aluno, o importador deve usar o e-mail (se a coluna existir) e, na falta dele, o nome completo.
+
+Como o Google Forms exporta o CSV (e o que o importador deve esperar):
+
+- A primeira coluna é "Carimbo de data/hora"; depois vem "Endereço de e-mail" (se ligado) e **uma coluna por pergunta, com o texto exato da pergunta**. Títulos de seção não viram coluna.
+- Caixas de seleção viram **uma célula** com as opções marcadas separadas por ", " (vírgula e espaço). Respostas livres também têm vírgula, então o parser precisa respeitar aspas.
+- Pergunta sem resposta vira célula vazia. Escalas viram o número como texto.
+- O arquivo vem em UTF-8 (às vezes com BOM) e as células entre aspas.
+
+O arquivo `exemplo-anamnese-forms.csv` segue essa estrutura (51 colunas: carimbo, e-mail e as 49 perguntas) com três pessoas fictícias: Marina, Rafael e Luciana.
 
 ## Modelo de dados (SQLite local)
 
