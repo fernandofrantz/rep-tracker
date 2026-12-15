@@ -1,0 +1,132 @@
+// Package app é a raiz de composição: abre o banco, cria os serviços de cada domínio e liga as rotas.
+package app
+
+import (
+	"database/sql"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"rep-tracker/server/internal/activity"
+	"rep-tracker/server/internal/auth"
+	"rep-tracker/server/internal/demodata"
+	"rep-tracker/server/internal/exercises"
+	"rep-tracker/server/internal/forms"
+	"rep-tracker/server/internal/insights"
+	"rep-tracker/server/internal/invites"
+	"rep-tracker/server/internal/plans"
+	"rep-tracker/server/internal/platform/db"
+	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/students"
+)
+
+// App junta o banco e o handler HTTP.
+type App struct {
+	DB   *sql.DB
+	root string
+	Demo *demodata.Service
+}
+
+// NewApp abre o banco em dbPath e serve root como site estático.
+func NewApp(dbPath, root string) (*App, error) {
+	d, err := db.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := exercises.Seed(d); err != nil {
+		d.Close()
+		return nil, err
+	}
+	fm := forms.New(d, time.Now, nil, nil)
+	return &App{DB: d, root: root, Demo: demodata.New(d, time.Now, fm)}, nil
+}
+
+func (a *App) Close() error { return a.DB.Close() }
+
+// Handler monta o roteador. Domínios novos entram aqui com o seu Register(mux, deps).
+func (a *App) Handler() http.Handler {
+	now := time.Now
+	au := auth.New(a.DB, now)
+	inv := invites.New(a.DB, now)
+	st := students.New(a.DB, now, nil, au, inv)
+	ac := activity.New(a.DB, now, st)
+	// students precisa de activity, que precisa de students: fecha o ciclo aqui.
+	st.SetEvents(ac)
+	pl := plans.New(a.DB, now, st, ac)
+	ex := exercises.New(a.DB)
+	fm := forms.New(a.DB, now, pl, ac)
+	in := insights.New(a.DB, now, st)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/auth/signup", au.Signup)
+	mux.HandleFunc("POST /api/v1/auth/login", au.Login)
+	mux.HandleFunc("GET /api/v1/me", au.Trainer(au.GetMe))
+	mux.HandleFunc("PUT /api/v1/me", au.Trainer(au.PutMe))
+
+	mux.HandleFunc("GET /api/v1/students", au.Trainer(st.ListStudents))
+	mux.HandleFunc("POST /api/v1/students", au.Trainer(st.CreateStudent))
+	mux.HandleFunc("GET /api/v1/students/{id}", au.Trainer(st.GetStudent))
+	mux.HandleFunc("GET /api/v1/students/{id}/activity", au.Trainer(ac.Activity))
+	mux.HandleFunc("PUT /api/v1/students/{id}/anamnese", au.Trainer(st.PutAnamnese))
+	mux.HandleFunc("POST /api/v1/anamnese/import", au.Trainer(st.ImportAnamnese))
+
+	mux.HandleFunc("POST /api/v1/student/login", st.StudentLogin)
+	mux.HandleFunc("POST /api/v1/student/workout", au.Student(pl.StudentWorkout))
+	mux.HandleFunc("GET /api/v1/student/me", au.Student(pl.StudentMe))
+	mux.HandleFunc("GET /api/v1/student/export", au.Student(pl.StudentExport))
+	mux.HandleFunc("GET /api/v1/student/anamnese", au.Student(fm.StudentAnamneseGet))
+	mux.HandleFunc("POST /api/v1/student/anamnese", au.Student(fm.StudentAnamnesePost))
+
+	mux.HandleFunc("GET /api/v1/students/{id}/plans", au.Trainer(pl.ListPlans))
+	mux.HandleFunc("POST /api/v1/students/{id}/plans", au.Trainer(pl.CreatePlan))
+	mux.HandleFunc("GET /api/v1/plans/{id}", au.Trainer(pl.GetPlan))
+	mux.HandleFunc("PUT /api/v1/plans/{id}", au.Trainer(pl.PutPlan))
+	mux.HandleFunc("DELETE /api/v1/plans/{id}", au.Trainer(pl.DeletePlan))
+	mux.HandleFunc("PATCH /api/v1/plans/{id}/exercises", au.Trainer(pl.PatchPlanExercise))
+	mux.HandleFunc("PATCH /api/v1/plans/{id}/exercises/{idx}", au.Trainer(pl.PatchPlanExercise))
+
+	mux.HandleFunc("GET /api/v1/exercises", au.Trainer(ex.ListExercises))
+	mux.HandleFunc("GET /api/v1/exercises/grupos", au.Trainer(ex.ListGrupos))
+	mux.HandleFunc("POST /api/v1/exercises", au.Trainer(ex.CreateExercise))
+
+	mux.HandleFunc("GET /api/v1/dev/outbox", au.OptionalTrainer(inv.Outbox))
+	mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", au.OptionalTrainer(ac.Seed))
+
+	mux.HandleFunc("GET /api/v1/students/{id}/insights", au.Trainer(in.StudentInsights))
+	mux.HandleFunc("GET /api/v1/insights", au.Trainer(in.AllInsights))
+	mux.HandleFunc("GET /api/v1/students/{id}/summary", au.Trainer(in.StudentSummary))
+	mux.HandleFunc("GET /api/v1/crm", au.Trainer(in.CRM))
+	mux.HandleFunc("POST /api/v1/students/{id}/insights/ai", au.Trainer(in.AiInsights))
+	mux.HandleFunc("POST /api/v1/forms/import-link", au.Trainer(fm.FormsImportLink))
+	mux.HandleFunc("GET /api/v1/forms/template", au.Trainer(fm.FormsTemplate))
+	mux.HandleFunc("POST /api/v1/forms/template/default", au.Trainer(fm.FormsDefault))
+
+	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteJSON(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteJSON(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if err := a.DB.PingContext(r.Context()); err != nil {
+			httpx.WriteJSON(w, 503, map[string]any{"ok": false, "error": "banco indisponível"})
+			return
+		}
+		httpx.WriteJSON(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteErr(w, 404, "rota não encontrada")
+	})
+	static := http.FileServer(http.Dir(a.root))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		p := path.Clean("/" + r.URL.Path)
+		if p == "/server" || strings.HasPrefix(p, "/server/") || strings.HasPrefix(p, "/.git") || strings.HasPrefix(p, "/.env") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		static.ServeHTTP(w, r)
+	})
+	return httpx.Log(httpx.CORS(mux))
+}

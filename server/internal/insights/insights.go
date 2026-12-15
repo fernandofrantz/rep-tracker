@@ -1,24 +1,43 @@
-package main
-
-// Motor de insights da visão do personal: regras determinísticas sobre os
-// eventos do aluno (entradas e treinos com cargas). Tudo em pt-BR.
+// Package insights calcula insights, resumo e CRM do personal e pede resumos à IA local.
+package insights
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"net/http"
-	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"rep-tracker/server/internal/auth"
+	"rep-tracker/server/internal/platform/ai"
+	"rep-tracker/server/internal/platform/clock"
+	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/students"
 )
+
+// Owner diz se um aluno pertence ao treinador logado.
+type Owner interface {
+	OwnedStudent(w http.ResponseWriter, r *http.Request, param string) (int64, bool)
+}
+
+type Service struct {
+	db    *sql.DB
+	now   func() time.Time
+	owner Owner
+}
+
+func New(db *sql.DB, now func() time.Time, owner Owner) *Service {
+	return &Service{db: db, now: now, owner: owner}
+}
+
+// Motor de insights da visão do personal: regras determinísticas sobre os
+// eventos do aluno (entradas e treinos com cargas). Tudo em pt-BR.
 
 type Insight struct {
 	StudentID   int64  `json:"student_id"`
@@ -51,7 +70,7 @@ type studentFacts struct {
 	CreatedAt time.Time
 	Goal      int // treinos por semana esperados
 	Events    []evt
-	Answers   []Answer
+	Answers   []students.Answer
 }
 
 type Summary struct {
@@ -147,9 +166,9 @@ func countBetween(ts []time.Time, from, to time.Time) int {
 }
 
 func weekStart(t time.Time) time.Time {
-	t = t.In(loc)
+	t = t.In(clock.Loc)
 	wd := (int(t.Weekday()) + 6) % 7 // segunda = 0
-	d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+	d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, clock.Loc)
 	return d.AddDate(0, 0, -wd)
 }
 
@@ -160,7 +179,7 @@ func fmtKg(f float64) string {
 	return strings.ReplaceAll(strconv.FormatFloat(f, 'f', 1, 64), ".", ",")
 }
 
-func fmtOut(t time.Time) string { return t.In(loc).Format(time.RFC3339) }
+func fmtOut(t time.Time) string { return t.In(clock.Loc).Format(time.RFC3339) }
 
 // adherence: treinos nos últimos 30 dias sobre a meta do período, de 0 a 100.
 func adherence(w []time.Time, goal int, now time.Time) int {
@@ -235,14 +254,14 @@ func statusOf(f *studentFacts, w, l []time.Time, adh int, now time.Time) string 
 // red flags: "Sim" em perguntas de saúde ou dor da anamnese.
 var flagWords = []string{"condicao de saude", "acompanhamento medico", "medicamento", "cirurgia", "lesao", "restricao", "dor", "desconforto", "doenca", "cardiac", "pressao"}
 
-func anamneseFlags(ans []Answer) []Answer {
-	var out []Answer
+func anamneseFlags(ans []students.Answer) []students.Answer {
+	var out []students.Answer
 	for _, a := range ans {
-		v := fold(a.Answer)
+		v := students.Fold(a.Answer)
 		if !strings.HasPrefix(v, "sim") {
 			continue
 		}
-		q := fold(a.Question)
+		q := students.Fold(a.Question)
 		for _, k := range flagWords {
 			if strings.Contains(q, k) {
 				out = append(out, a)
@@ -331,7 +350,7 @@ func computeInsights(f *studentFacts, now time.Time) []Insight {
 		gap := now.Sub(lastW)
 		before := countBetween(w, lastW.Add(-28*day), lastW.Add(time.Second))
 		if gap >= 7*day && before >= 6 {
-			add("stopped", "bad", fmt.Sprintf("Parou de treinar há %d dias", int(gap/day)), fmt.Sprintf("Vinha regular (%d treinos nas 4 semanas antes) e não registra treino desde %s.", before, lastW.In(loc).Format("02/01")), lastW)
+			add("stopped", "bad", fmt.Sprintf("Parou de treinar há %d dias", int(gap/day)), fmt.Sprintf("Vinha regular (%d treinos nas 4 semanas antes) e não registra treino desde %s.", before, lastW.In(clock.Loc).Format("02/01")), lastW)
 		}
 	}
 
@@ -340,7 +359,7 @@ func computeInsights(f *studentFacts, now time.Time) []Insight {
 		g := w[i].Sub(w[i-1])
 		if g >= 14*day {
 			if now.Sub(w[i]) <= 30*day && len(w)-i >= 2 && now.Sub(w[len(w)-1]) < 7*day {
-				add("returning", "good", fmt.Sprintf("Voltou a treinar depois de %d dias parado", int(g/day)), fmt.Sprintf("Retomou em %s e já são %d treinos desde a volta.", w[i].In(loc).Format("02/01"), len(w)-i), w[i])
+				add("returning", "good", fmt.Sprintf("Voltou a treinar depois de %d dias parado", int(g/day)), fmt.Sprintf("Retomou em %s e já são %d treinos desde a volta.", w[i].In(clock.Loc).Format("02/01"), len(w)-i), w[i])
 			}
 			break
 		}
@@ -363,7 +382,7 @@ func computeInsights(f *studentFacts, now time.Time) []Insight {
 		}
 		inc := false
 		for _, x := range e.Loads {
-			key := fold(x.Name)
+			key := students.Fold(x.Name)
 			series[x.Name] = append(series[x.Name], pt{e.At, x.Kg})
 			if p, ok := lastKg[key]; ok && x.Kg > p {
 				inc = true
@@ -464,8 +483,8 @@ func sortInsights(out []Insight) {
 
 // ---------- carregar dados ----------
 
-func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
-	rows, err := a.db.Query("SELECT id, name, created_at FROM students "+where, args...)
+func (s *Service) LoadFacts(where string, args ...any) ([]*studentFacts, error) {
+	rows, err := s.db.Query("SELECT id, name, created_at FROM students "+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -477,12 +496,12 @@ func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
 			rows.Close()
 			return nil, err
 		}
-		f.CreatedAt = parseTS(c)
+		f.CreatedAt = clock.ParseTS(c)
 		list = append(list, f)
 	}
 	rows.Close()
 	for _, f := range list {
-		er, err := a.db.Query("SELECT at, kind, COALESCE(detail,'') FROM events WHERE student_id = ? ORDER BY at", f.ID)
+		er, err := s.db.Query("SELECT at, kind, COALESCE(detail,'') FROM events WHERE student_id = ? ORDER BY at", f.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -492,7 +511,7 @@ func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
 				er.Close()
 				return nil, err
 			}
-			e := evt{At: parseTS(at), Kind: kind}
+			e := evt{At: clock.ParseTS(at), Kind: kind}
 			if kind == "workout" {
 				e.Loads = parseLoads(det)
 			}
@@ -509,7 +528,7 @@ func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
 		}
 		er.Close()
 		var raw string
-		err = a.db.QueryRow("SELECT answers_json FROM anamneses WHERE student_id = ?", f.ID).Scan(&raw)
+		err = s.db.QueryRow("SELECT answers_json FROM anamneses WHERE student_id = ?", f.ID).Scan(&raw)
 		if err == nil {
 			_ = json.Unmarshal([]byte(raw), &f.Answers)
 		} else if !errors.Is(err, sql.ErrNoRows) {
@@ -518,7 +537,7 @@ func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
 		// Meta semanal: dias da ficha ativa (2 a 6), senão 4.
 		f.Goal = 4
 		var days string
-		if a.db.QueryRow("SELECT days_json FROM plans WHERE student_id = ? AND active = 1 ORDER BY id DESC LIMIT 1", f.ID).Scan(&days) == nil {
+		if s.db.QueryRow("SELECT days_json FROM plans WHERE student_id = ? AND active = 1 ORDER BY id DESC LIMIT 1", f.ID).Scan(&days) == nil {
 			var d []json.RawMessage
 			if json.Unmarshal([]byte(days), &d) == nil && len(d) >= 2 && len(d) <= 6 {
 				f.Goal = len(d)
@@ -528,14 +547,14 @@ func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
 	return list, nil
 }
 
-func (a *App) factsOne(w http.ResponseWriter, r *http.Request) (*studentFacts, bool) {
-	s, ok := a.ownedStudent(w, r, "id")
+func (s *Service) factsOne(w http.ResponseWriter, r *http.Request) (*studentFacts, bool) {
+	sid, ok := s.owner.OwnedStudent(w, r, "id")
 	if !ok {
 		return nil, false
 	}
-	list, err := a.loadFacts("WHERE id = ?", s.ID)
+	list, err := s.LoadFacts("WHERE id = ?", sid)
 	if err != nil || len(list) == 0 {
-		internal(w, fmt.Errorf("carregar aluno: %v", err))
+		httpx.Internal(w, fmt.Errorf("carregar aluno: %v", err))
 		return nil, false
 	}
 	return list[0], true
@@ -543,51 +562,38 @@ func (a *App) factsOne(w http.ResponseWriter, r *http.Request) (*studentFacts, b
 
 // ---------- rotas ----------
 
-// registerInsights registra as rotas de insights, CRM, IA e Forms (uma linha no Handler).
-func (a *App) registerInsights(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/students/{id}/insights", a.auth(a.studentInsights))
-	mux.HandleFunc("GET /api/v1/insights", a.auth(a.allInsights))
-	mux.HandleFunc("GET /api/v1/students/{id}/summary", a.auth(a.studentSummary))
-	mux.HandleFunc("GET /api/v1/crm", a.auth(a.crm))
-	mux.HandleFunc("POST /api/v1/students/{id}/insights/ai", a.auth(a.aiInsights))
-	mux.HandleFunc("POST /api/v1/forms/import-link", a.auth(a.formsImportLink))
-	mux.HandleFunc("GET /api/v1/forms/template", a.auth(a.formsTemplate))
-	mux.HandleFunc("POST /api/v1/forms/template/default", a.auth(a.formsDefault))
-	a.maybeSeedDemo()
-}
-
-func (a *App) studentInsights(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.factsOne(w, r)
+func (s *Service) StudentInsights(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.factsOne(w, r)
 	if !ok {
 		return
 	}
-	ins := computeInsights(f, a.now())
+	ins := computeInsights(f, s.now())
 	if ins == nil {
 		ins = []Insight{}
 	}
-	writeJSON(w, 200, map[string]any{"insights": ins})
+	httpx.WriteJSON(w, 200, map[string]any{"insights": ins})
 }
 
-func (a *App) allInsights(w http.ResponseWriter, r *http.Request) {
-	list, err := a.loadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", trainerID(r))
+func (s *Service) AllInsights(w http.ResponseWriter, r *http.Request) {
+	list, err := s.LoadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", auth.TrainerID(r))
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	all := []Insight{}
 	for _, f := range list {
-		all = append(all, computeInsights(f, a.now())...)
+		all = append(all, computeInsights(f, s.now())...)
 	}
 	sortInsights(all)
-	writeJSON(w, 200, map[string]any{"insights": all})
+	httpx.WriteJSON(w, 200, map[string]any{"insights": all})
 }
 
-func (a *App) studentSummary(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.factsOne(w, r)
+func (s *Service) StudentSummary(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.factsOne(w, r)
 	if !ok {
 		return
 	}
-	writeJSON(w, 200, computeSummary(f, a.now()))
+	httpx.WriteJSON(w, 200, computeSummary(f, s.now()))
 }
 
 func initials(name string) string {
@@ -609,8 +615,8 @@ func lastAccessLabel(last *string, now time.Time) string {
 	if err != nil {
 		return ""
 	}
-	y1, m1, d1 := t.In(loc).Date()
-	y2, m2, d2 := now.In(loc).Date()
+	y1, m1, d1 := t.In(clock.Loc).Date()
+	y2, m2, d2 := now.In(clock.Loc).Date()
 	days := int(time.Date(y2, m2, d2, 0, 0, 0, 0, time.UTC).Sub(time.Date(y1, m1, d1, 0, 0, 0, 0, time.UTC)) / day)
 	switch days {
 	case 0:
@@ -621,13 +627,13 @@ func lastAccessLabel(last *string, now time.Time) string {
 	return fmt.Sprintf("Há %d dias", days)
 }
 
-func (a *App) crm(w http.ResponseWriter, r *http.Request) {
-	list, err := a.loadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", trainerID(r))
+func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
+	list, err := s.LoadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", auth.TrainerID(r))
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
-	now := a.now()
+	now := s.now()
 	counts := map[string]int{"ativos": 0, "em_risco": 0, "pendencias": 0, "inativos": 0}
 	rows := []map[string]any{}
 	order := map[string]int{"atencao": 0, "inativo": 1, "pendente": 2, "em_dia": 3}
@@ -666,47 +672,21 @@ func (a *App) crm(w http.ResponseWriter, r *http.Request) {
 			"aderencia_pct": x.s.AderenciaPct, "status": x.s.Status, "alertas": x.alerts,
 		})
 	}
-	writeJSON(w, 200, map[string]any{"counts": counts, "students": rows})
+	httpx.WriteJSON(w, 200, map[string]any{"counts": counts, "students": rows})
 }
 
 // ---------- IA local (DeepSeek grátis via opencode) ----------
 
-var ocAnsiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
-
-// runOpencode roda o DeepSeek local; devolve o texto limpo.
-func runOpencode(ctx context.Context, prompt string, timeout time.Duration) (string, error) {
-	bin := os.Getenv("OPENCODE_BIN")
-	if bin == "" {
-		bin = os.Getenv("HOME") + "/.opencode/bin/opencode"
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "run", "-m", "opencode/deepseek-v4.1-flash-free", prompt)
-	cmd.Dir = os.TempDir()
-	out, err := cmd.Output()
-	if ctx.Err() != nil {
-		return "", errors.New("a IA demorou demais para responder")
-	}
-	if err != nil {
-		return "", fmt.Errorf("opencode falhou: %v", err)
-	}
-	txt := strings.TrimSpace(ocAnsiRe.ReplaceAllString(string(out), ""))
-	if txt == "" {
-		return "", errors.New("a IA não respondeu nada")
-	}
-	return txt, nil
-}
-
-func (a *App) aiInsights(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.factsOne(w, r)
+func (s *Service) AiInsights(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.factsOne(w, r)
 	if !ok {
 		return
 	}
-	now := a.now()
+	now := s.now()
 	stats := map[string]any{"resumo": computeSummary(f, now), "insights": computeInsights(f, now)}
 	b, _ := json.Marshal(stats)
 	prompt := "Você é assistente de um personal trainer brasileiro. Com base nestes dados do aluno (JSON), escreva em português do Brasil, em até 6 linhas curtas, uma análise prática: como ele está, riscos e 2 ações concretas para o personal. Sem markdown pesado, sem inventar dados. Não use ferramentas, só responda.\n\n" + string(b)
-	txt, err := runOpencode(r.Context(), prompt, 60*time.Second)
+	txt, err := ai.Run(r.Context(), prompt, 60*time.Second)
 	if err != nil {
 		// Plano B: texto montado com as regras, para a tela nunca ficar vazia.
 		ins, _ := stats["insights"].([]Insight)
@@ -721,8 +701,8 @@ func (a *App) aiInsights(w http.ResponseWriter, r *http.Request) {
 		if len(parts) > 0 {
 			txt = f.Name + ": " + strings.Join(parts, "; ") + "."
 		}
-		writeJSON(w, 200, map[string]any{"ok": false, "fonte": "regras", "texto": txt, "error": err.Error(), "erro": err.Error()})
+		httpx.WriteJSON(w, 200, map[string]any{"ok": false, "fonte": "regras", "texto": txt, "error": err.Error(), "erro": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "fonte": "deepseek", "texto": txt})
+	httpx.WriteJSON(w, 200, map[string]any{"ok": true, "fonte": "deepseek", "texto": txt})
 }

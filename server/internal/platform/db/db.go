@@ -1,8 +1,8 @@
-package main
+// Package db abre o SQLite e garante o schema base.
+package db
 
 import (
 	"database/sql"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -74,32 +74,7 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 `
 
-// Horário de exibição: o produto é brasileiro; os dias do heatmap seguem São Paulo.
-var loc = func() *time.Location {
-	l, err := time.LoadLocation("America/Sao_Paulo")
-	if err != nil {
-		return time.FixedZone("BRT", -3*3600)
-	}
-	return l
-}()
-
-// Tudo é gravado em UTC, RFC3339 com nanos fixos para ordenar como texto.
-const tsLayout = "2006-01-02T15:04:05.000000000Z"
-
-func ts(t time.Time) string { return t.UTC().Format(tsLayout) }
-
-func parseTS(s string) time.Time {
-	t, err := time.Parse(tsLayout, s)
-	if err != nil {
-		t, _ = time.Parse(time.RFC3339Nano, s)
-	}
-	return t
-}
-
-// Formato de saída da API: RFC3339 no fuso de São Paulo.
-func outTS(s string) string { return parseTS(s).In(loc).Format(time.RFC3339) }
-
-func openDB(path string) (*sql.DB, error) {
+func Open(path string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, err
@@ -120,10 +95,6 @@ func openDB(path string) (*sql.DB, error) {
 			db.Close()
 			return nil, err
 		}
-	}
-	if err := seedExercises(db); err != nil {
-		db.Close()
-		return nil, err
 	}
 	return db, nil
 }

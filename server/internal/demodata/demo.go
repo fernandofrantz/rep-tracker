@@ -1,35 +1,42 @@
-package main
-
-// Banco de demonstração rico: -seed-demo cria o treinador demo@personal.com
-// (senha segredo1) com ~8 alunos e histórias diferentes ao longo de 4-6 meses.
+// Package demodata cria o banco de demonstração (-seed-demo): treinador demo@personal.com com alunos de histórias diferentes.
+package demodata
 
 import (
-	"flag"
+	"database/sql"
+	"encoding/json"
 	"fmt"
-	"log"
+	"math"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"time"
 
-	"encoding/json"
-
 	"golang.org/x/crypto/bcrypt"
+
+	"rep-tracker/server/internal/forms"
+	"rep-tracker/server/internal/platform/clock"
+	"rep-tracker/server/internal/students"
 )
 
-var seedDemoFlag = flag.Bool("seed-demo", false, "recria o treinador demo@personal.com (senha segredo1) com alunos de exemplo")
+const day = 24 * time.Hour
+
+// Templates grava o modelo de anamnese do treinador.
+type Templates interface {
+	SaveTemplate(trainer int64, t *forms.FormTemplate) error
+	EnsureTable() error
+}
+
+type Service struct {
+	db        *sql.DB
+	now       func() time.Time
+	templates Templates
+}
+
+func New(db *sql.DB, now func() time.Time, t Templates) *Service {
+	return &Service{db: db, now: now, templates: t}
+}
 
 const demoEmail, demoPassword = "demo@personal.com", "segredo1"
-
-func (a *App) maybeSeedDemo() {
-	if !*seedDemoFlag {
-		return
-	}
-	if err := a.seedDemo(); err != nil {
-		log.Printf("seed-demo falhou: %v", err)
-		return
-	}
-	log.Printf("seed-demo: treinador %s / %s recriado com alunos de exemplo", demoEmail, demoPassword)
-}
 
 type demoEx struct {
 	name      string
@@ -76,43 +83,43 @@ func demoStories() []demoStory {
 	}
 }
 
-func (a *App) seedDemo() error {
-	now := a.now()
-	if _, err := a.db.Exec("DELETE FROM trainers WHERE email = ?", demoEmail); err != nil {
+func (s *Service) SeedDemo() error {
+	now := s.now()
+	if _, err := s.db.Exec("DELETE FROM trainers WHERE email = ?", demoEmail); err != nil {
 		return err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(demoPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	res, err := a.db.Exec("INSERT INTO trainers(email, password_hash, name, cref, phone, created_at) VALUES (?,?,?,?,?,?)",
-		demoEmail, string(hash), "Personal Demo", "000000-G/RS", "(51) 90000-0000", ts(now.AddDate(0, -7, 0)))
+	res, err := s.db.Exec("INSERT INTO trainers(email, password_hash, name, cref, phone, created_at) VALUES (?,?,?,?,?,?)",
+		demoEmail, string(hash), "Personal Demo", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0)))
 	if err != nil {
 		return err
 	}
 	tid, _ := res.LastInsertId()
-	tmpl, err := defaultTemplate()
+	tmpl, err := forms.DefaultTemplate()
 	if err != nil {
 		return err
 	}
-	if err := a.saveTemplate(tid, tmpl); err != nil {
+	if err := s.templates.SaveTemplate(tid, tmpl); err != nil {
 		return err
 	}
-	today := time.Date(now.In(loc).Year(), now.In(loc).Month(), now.In(loc).Day(), 0, 0, 0, 0, loc)
+	today := time.Date(now.In(clock.Loc).Year(), now.In(clock.Loc).Month(), now.In(clock.Loc).Day(), 0, 0, 0, 0, clock.Loc)
 	for i, st := range demoStories() {
 		rng := rand.New(rand.NewPCG(42, uint64(i+1)))
 		created := today.AddDate(0, 0, -(st.startAgo + 2)).Add(10 * time.Hour)
 		if st.never {
 			created = today.AddDate(0, 0, -st.createdAgo).Add(15 * time.Hour)
 		}
-		res, err := a.db.Exec("INSERT INTO students(trainer_id, name, email, phone, goal, invite_code, created_at) VALUES (?,?,?,?,?,?,?)",
-			tid, st.name, st.email, "(51) 9"+fmt.Sprintf("%04d-%04d", 8000+i*37, 1000+i*111), st.goal, inviteCode(), ts(created))
+		res, err := s.db.Exec("INSERT INTO students(trainer_id, name, email, phone, goal, invite_code, created_at) VALUES (?,?,?,?,?,?,?)",
+			tid, st.name, st.email, "(51) 9"+fmt.Sprintf("%04d-%04d", 8000+i*37, 1000+i*111), st.goal, students.InviteCode(), clock.TS(created))
 		if err != nil {
 			return err
 		}
 		sid, _ := res.LastInsertId()
-		a.db.Exec("INSERT INTO outbox(trainer_id, to_email, subject, body, created_at) VALUES (?,?,?,?,?)",
-			tid, st.email, "Seu personal te convidou para o rep-tracker", "Convite de demonstração para "+st.name, ts(created))
+		s.db.Exec("INSERT INTO outbox(trainer_id, to_email, subject, body, created_at) VALUES (?,?,?,?,?)",
+			tid, st.email, "Seu personal te convidou para o rep-tracker", "Convite de demonstração para "+st.name, clock.TS(created))
 		// Ficha ativa com tantos dias quanto a meta semanal.
 		nd := len(st.weekdays)
 		if st.planDays > 0 {
@@ -134,22 +141,22 @@ func (a *App) seedDemo() error {
 			days = append(days, map[string]any{"name": demoDays[d].name, "exercises": exs})
 		}
 		dj, _ := json.Marshal(days)
-		a.db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?)",
-			sid, tid, "Ficha "+st.goal, "Gerada para a demonstração", string(dj), ts(created), ts(created))
+		s.db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?)",
+			sid, tid, "Ficha "+st.goal, "Gerada para a demonstração", string(dj), clock.TS(created), clock.TS(created))
 		if st.never {
 			continue
 		}
-		if err := a.saveDemoAnamnese(sid, st, tmpl, created.Add(26*time.Hour)); err != nil {
+		if err := s.saveDemoAnamnese(sid, st, tmpl, created.Add(26*time.Hour)); err != nil {
 			return err
 		}
-		if err := a.seedDemoEvents(sid, st, today, now, rng, nd); err != nil {
+		if err := s.seedDemoEvents(sid, st, today, now, rng, nd); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (a *App) seedDemoEvents(sid int64, st demoStory, today, now time.Time, rng *rand.Rand, nd int) error {
+func (s *Service) seedDemoEvents(sid int64, st demoStory, today, now time.Time, rng *rand.Rand, nd int) error {
 	isDay := map[int]bool{}
 	for _, w := range st.weekdays {
 		isDay[w] = true
@@ -162,7 +169,7 @@ func (a *App) seedDemoEvents(sid int64, st demoStory, today, now time.Time, rng 
 		}
 		return int(d.Sub(start) / (time.Duration(st.incEvery) * day))
 	}
-	tx, err := a.db.Begin()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -173,7 +180,7 @@ func (a *App) seedDemoEvents(sid int64, st demoStory, today, now time.Time, rng 
 			b, _ := json.Marshal(detail)
 			d = string(b)
 		}
-		_, err := tx.Exec("INSERT INTO events(student_id, kind, at, detail) VALUES (?,?,?,?)", sid, kind, ts(at), d)
+		_, err := tx.Exec("INSERT INTO events(student_id, kind, at, detail) VALUES (?,?,?,?)", sid, kind, clock.TS(at), d)
 		return err
 	}
 	for ago := st.startAgo; ago >= 0; ago-- {
@@ -237,12 +244,12 @@ func (a *App) seedDemoEvents(sid int64, st demoStory, today, now time.Time, rng 
 }
 
 // saveDemoAnamnese responde o formulário real com respostas plausíveis.
-func (a *App) saveDemoAnamnese(sid int64, st demoStory, t *FormTemplate, at time.Time) error {
-	var ans []Answer
+func (s *Service) saveDemoAnamnese(sid int64, st demoStory, t *forms.FormTemplate, at time.Time) error {
+	var ans []students.Answer
 	for si, sec := range t.Sections {
-		health := strings.Contains(fold(sec.Title), "saude") || strings.Contains(fold(sec.Title), "dor")
+		health := strings.Contains(students.Fold(sec.Title), "saude") || strings.Contains(students.Fold(sec.Title), "dor")
 		for _, q := range sec.Questions {
-			fq := fold(q.Question)
+			fq := students.Fold(q.Question)
 			v := ""
 			switch {
 			case strings.Contains(fq, "nome"):
@@ -266,7 +273,7 @@ func (a *App) saveDemoAnamnese(sid int64, st demoStory, t *FormTemplate, at time
 			case strings.Contains(fq, "regiao") && st.flags:
 				v = "Lombar, Joelho direito"
 				for _, o := range q.Options {
-					if strings.Contains(fold(o), "lombar") {
+					if strings.Contains(students.Fold(o), "lombar") {
 						v = o
 					}
 				}
@@ -279,13 +286,20 @@ func (a *App) saveDemoAnamnese(sid int64, st demoStory, t *FormTemplate, at time
 			default:
 				v = "Sem observações"
 			}
-			ans = append(ans, Answer{Question: q.Question, Answer: v})
+			ans = append(ans, students.Answer{Question: q.Question, Answer: v})
 		}
 	}
 	raw, _ := json.Marshal(ans)
-	if _, err := a.db.Exec("INSERT OR REPLACE INTO anamneses(student_id, answers_json, source, imported_at) VALUES (?,?,?,?)", sid, string(raw), "google_forms", ts(at)); err != nil {
+	if _, err := s.db.Exec("INSERT OR REPLACE INTO anamneses(student_id, answers_json, source, imported_at) VALUES (?,?,?,?)", sid, string(raw), "google_forms", clock.TS(at)); err != nil {
 		return err
 	}
-	_, err := a.db.Exec("INSERT INTO events(student_id, kind, at) VALUES (?,?,?)", sid, "anamnese", ts(at))
+	_, err := s.db.Exec("INSERT INTO events(student_id, kind, at) VALUES (?,?,?)", sid, "anamnese", clock.TS(at))
 	return err
+}
+
+func fmtKg(f float64) string {
+	if f == math.Trunc(f) {
+		return strconv.Itoa(int(f))
+	}
+	return strings.ReplaceAll(strconv.FormatFloat(f, 'f', 1, 64), ".", ",")
 }

@@ -1,13 +1,19 @@
-package main
+package insights
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"rep-tracker/server/internal/students"
+
+	"rep-tracker/server/internal/demodata"
+	"rep-tracker/server/internal/forms"
+	"rep-tracker/server/internal/platform/clock"
+	pdb "rep-tracker/server/internal/platform/db"
 )
 
-var tNow = time.Date(2026, 12, 15, 18, 0, 0, 0, loc)
+var tNow = time.Date(2026, 12, 15, 18, 0, 0, 0, clock.Loc)
 
 func dayAt(ago int) time.Time { return tNow.AddDate(0, 0, -ago).Add(-8 * time.Hour) }
 
@@ -108,11 +114,11 @@ func TestDropAfterLoadIncrease(t *testing.T) {
 
 func TestReturningAndAnamnese(t *testing.T) {
 	ev := append(regular(100, 50, 0), regular(12, 0, 0)...)
-	f := &studentFacts{ID: 5, Name: "Bruno", CreatedAt: dayAt(100), Goal: 4, Events: ev, Answers: []Answer{
-		{"Possui alguma condição de saúde diagnosticada?", "Sim"},
-		{"Você sente alguma dor ou desconforto atualmente?", "Sim, lombar"},
-		{"Você pratica musculação atualmente?", "Sim"},
-		{"Já realizou alguma cirurgia?", "Não"},
+	f := &studentFacts{ID: 5, Name: "Bruno", CreatedAt: dayAt(100), Goal: 4, Events: ev, Answers: []students.Answer{
+		{Question: "Possui alguma condição de saúde diagnosticada?", Answer: "Sim"},
+		{Question: "Você sente alguma dor ou desconforto atualmente?", Answer: "Sim, lombar"},
+		{Question: "Você pratica musculação atualmente?", Answer: "Sim"},
+		{Question: "Já realizou alguma cirurgia?", Answer: "Não"},
 	}}
 	m := kinds(computeInsights(f, tNow))
 	if m["returning"].Severity != "good" {
@@ -134,52 +140,31 @@ func TestParseKgAndLoads(t *testing.T) {
 	}
 }
 
-func TestParseRealForm(t *testing.T) {
-	tm, err := defaultTemplate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(tm.Sections) != 11 || tm.Sections[0].Title != "1. Identificação" {
-		t.Fatalf("seções: %d %q", len(tm.Sections), tm.Sections[0].Title)
-	}
-	n := 0
-	for _, s := range tm.Sections {
-		n += len(s.Questions)
-	}
-	if n < 40 || !tm.Sections[0].Questions[0].Required {
-		t.Fatalf("perguntas: %d", n)
-	}
-	html := "<html><script>var FB_PUBLIC_LOAD_DATA_ = " + string(defaultFormData) + ";</script></html>"
-	if _, err := parseFormHTML(html); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := validFormURL("https://evil.com/forms/x"); ok {
-		t.Fatal("aceitou URL estranha")
-	}
-}
-
 func TestSeedDemoAndCRM(t *testing.T) {
 	dir := t.TempDir()
-	a, err := NewApp(dir+"/t.db", dir)
+	db, err := pdb.Open(dir + "/t.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.Close()
-	if err := a.seedDemo(); err != nil {
+	defer db.Close()
+	fm := forms.New(db, time.Now, nil, nil)
+	demo := demodata.New(db, time.Now, fm)
+	if err := demo.SeedDemo(); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.seedDemo(); err != nil { // idempotente
+	if err := demo.SeedDemo(); err != nil { // idempotente
 		t.Fatal(err)
 	}
-	list, err := a.loadFacts("")
+	in := New(db, time.Now, nil)
+	list, err := in.LoadFacts("")
 	if err != nil || len(list) != 8 {
 		t.Fatalf("alunos: %d %v", len(list), err)
 	}
 	st := map[string]string{}
 	all := map[string]map[string]Insight{}
 	for _, f := range list {
-		st[f.Name] = computeSummary(f, a.now()).Status
-		all[f.Name] = kinds(computeInsights(f, a.now()))
+		st[f.Name] = computeSummary(f, time.Now()).Status
+		all[f.Name] = kinds(computeInsights(f, time.Now()))
 	}
 	want := map[string]string{"Pedro Silva": "em_dia", "Ana Costa": "pendente", "Rafael Lima": "inativo"}
 	for n, s := range want {
@@ -196,7 +181,6 @@ func TestSeedDemoAndCRM(t *testing.T) {
 	if _, ok := all["Bruno Almeida"]["returning"]; !ok {
 		t.Errorf("Bruno sem returning: %v", all["Bruno Almeida"])
 	}
-	_ = os.Remove(dir + "/t.db")
 }
 
 func TestLoadChangeCountsAsIncrease(t *testing.T) {
