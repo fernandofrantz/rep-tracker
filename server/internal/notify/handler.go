@@ -80,11 +80,7 @@ func (s *Service) markAllRead(w http.ResponseWriter, r *http.Request, tid int64)
 // stream é Server-Sent Events: "event: notificacao" a cada nova, "event: ping" a cada 25 s.
 // EventSource não manda cabeçalho, então o token vai em ?token=.
 func (s *Service) stream(w http.ResponseWriter, r *http.Request, tid int64) {
-	fl, ok := w.(http.Flusher)
-	if !ok {
-		kit.WriteErr(w, 500, "streaming não suportado")
-		return
-	}
+	fl := http.NewResponseController(w) // atravessa middlewares com Unwrap
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-cache")
@@ -93,7 +89,10 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, tid int64) {
 	defer cancel()
 	unread, _ := s.store.unread(r.Context(), tid)
 	fmt.Fprintf(w, "retry: 5000\nevent: ola\ndata: {\"nao_lidas\":%d}\n\n", unread)
-	fl.Flush()
+	if err := fl.Flush(); err != nil {
+		kit.WriteErr(w, 500, "streaming não suportado")
+		return
+	}
 	tick := time.NewTicker(25 * time.Second)
 	defer tick.Stop()
 	for {
@@ -102,11 +101,11 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, tid int64) {
 			return
 		case <-tick.C:
 			fmt.Fprint(w, "event: ping\ndata: {}\n\n")
-			fl.Flush()
+			_ = fl.Flush()
 		case n := <-ch:
 			b, _ := json.Marshal(n)
 			fmt.Fprintf(w, "id: %d\nevent: notificacao\ndata: %s\n\n", n.ID, b)
-			fl.Flush()
+			_ = fl.Flush()
 		}
 	}
 }
