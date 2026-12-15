@@ -162,6 +162,7 @@ function planCard(plan, suggested) {
   const exs = day.exercises.length ? day.exercises.map((e, i) => {
     const on = state.done[i], last = X ? window.AL.lastLine(e.name) : '';
     return '<div class="ex' + (on ? ' on' : '') + '" data-ex="' + i + '"><button class="ex-row" type="button" aria-pressed="' + !!on + '"><span class="tick">' + ic('check') + '</span><span class="ex-t"><b>' + esc(e.name) + '</b><span>' + esc(exLine(e)) + '</span>' + (e.notes ? '<i>' + esc(e.notes) + '</i>' : '') + (last ? '<i class="last">' + esc(last) + '</i>' : '') + '</span></button>' +
+      (window.AL.videoBtn ? '<div class="vid-row">' + window.AL.videoBtn(e) + '</div>' : '') +
       (on ? '<div class="ex-in"><label>Séries<input inputmode="numeric" data-f="sets_done" value="' + esc(on.sets_done) + '"></label><label>Reps<input inputmode="text" data-f="reps" value="' + esc(on.reps) + '"></label><label>Carga<input inputmode="decimal" data-f="load" value="' + esc(on.load) + '"></label></div><div class="ex-act">' + (e.rest_s ? '<button type="button" class="btn sm" data-rest="' + e.rest_s + '">' + ic('timer') + ' Descansar ' + e.rest_s + 's</button>' : '') + '<span class="chip acc pr" ' + (X && window.AL.isPR(e.name, on.load) ? '' : 'hidden') + '>' + ic('trophy') + ' Novo recorde</span></div>' : '') + '</div>';
   }).join('') : '<p class="empty">Esse dia ainda não tem exercícios.</p>';
   return '<section class="card feat rise" style="--k:5" id="plan"><div class="card-h"><div><span class="lbl">Ficha ativa</span><h3 style="margin-top:6px;font-size:20px">' + esc(plan.title) + '</h3></div></div>' +
@@ -176,10 +177,10 @@ function logCard(events) {
     const d = new Date(e.at), det = e.detail || {};
     const ex = (det.exercises_done || []), cardio = det.kind === 'cardio';
     const title = cardio ? 'Cardio' + (det.modality ? ' · ' + det.modality : '') : (det.plan_day || 'Treino livre');
-    const dur = X && det.duration_s ? X.humanDur(det.duration_s) : null;
+    const dur = X ? X.humanDur(det.duration_s ?? (det.duracao_min != null ? det.duracao_min * 60 : null)) : null;
     let sub = cardio ? [det.minutes ? det.minutes + ' min' : '', det.distance_km ? String(det.distance_km).replace('.', ',') + ' km' : ''].filter(Boolean).join(' · ') : ex.length ? ex.slice(0, 2).map(x => x.name + (x.load ? ' ' + x.load + (/^[d.,]+$/.test(String(x.load)) ? ' kg' : '') : '')).join(' · ') + (ex.length > 2 ? ' +' + (ex.length - 2) : '') : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     if (dur && !cardio) sub += ' · ' + dur;
-    const auto = det.auto_closed || det.closed_automatically;
+    const auto = det.auto_encerrada || det.auto_closed || det.closed_automatically;
     return '<div class="log-i"><div class="log-d"><span class="num">' + d.getDate() + '</span><small>' + MES[d.getMonth()] + '</small></div><div class="log-t"><b>' + esc(title) + '</b><span>' + esc(sub || '—') + '</span>' + (auto ? '<span class="chip" style="margin-top:6px">encerrado automaticamente</span>' : '') + '</div></div>';
   }).join('') + '</div></section>';
 }
@@ -248,8 +249,9 @@ function bindExtras() {
   if (window.AL.bindCheckin) window.AL.bindCheckin();
   if (window.AL.bindMetrics) window.AL.bindMetrics();
   window.AL.bindKind();
-  const ok = $('#autoOk'); if (ok) ok.onclick = () => { X.autoClosed = null; rerenderTrain(); };
+  const ok = $('#autoOk'); if (ok) ok.onclick = () => { if (X.autoClosed && X.autoClosed.id) { try { localStorage.setItem('rt_' + state.me.student.id + '_auto_seen_' + X.autoClosed.id, 'true'); } catch {} } X.autoClosed = null; rerenderTrain(); };
   X.startTick();
+  if (window.AL.bindVideos) window.AL.bindVideos();
 }
 
 function rerenderTrain() {
@@ -287,6 +289,7 @@ function rerenderPlan(plan) {
   const tmp = document.createElement('div'); tmp.innerHTML = planCard(plan, nextDayIndex(plan, events));
   const nu = tmp.firstChild; nu.classList.remove('rise'); old.replaceWith(nu);
   bind(plan); syncDock(plan);
+  if (window.AL.bindVideos) window.AL.bindVideos();
 }
 
 async function primary(plan) {
