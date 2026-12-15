@@ -41,6 +41,8 @@ Erros sempre como `{"error": "mensagem em pt-BR"}`. CORS liberado. Rotas do trei
 | `GET /plans/{id}` / `PUT /plans/{id}` / `DELETE /plans/{id}` | Lê, altera (só os campos enviados) ou apaga uma ficha |
 | `GET /student/me` | Token do aluno: `{student, trainer:{name,cref}, active_plan, activity:{days,events}, stats:{workouts_total, workouts_last_7d}}` |
 | `POST /student/workout` | Token do aluno: registra treino. Corpo opcional `{plan_day, exercises_done:[{name, sets_done, reps, load}]}`; o detalhe aparece como `detail` no evento |
+| `GET /student/anamnese` | Token do aluno: `{template, answers, done, source, answered_at, prefill}`. O `template` é o modelo do treinador (`/forms/template`) ou, sem modelo, o padrão embutido (11 seções, 49 perguntas) |
+| `POST /student/anamnese` `{answers:[{question,answer}]}` | Aluno envia a anamnese. Valida as obrigatórias (400 com `missing`), ignora perguntas que não estão no modelo e grava como o `PUT /students/{id}/anamnese` (`source: "aluno"`). Evento `anamnese` com `detail {source:"aluno", answered}` |
 | `GET /student/export` | Token do aluno: baixa todo o histórico dele em JSON (`rep-tracker-export/v1`: perfil, anamnese, fichas, eventos). Portabilidade: o histórico é do aluno |
 | `GET /dev/outbox` | E-mails falsos enviados (com token: só os do treinador) |
 | `POST /dev/seed/{studentId}?days=90` | Gera ~90 dias de entradas e treinos falsos para o heatmap |

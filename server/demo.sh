@@ -53,3 +53,7 @@ echo "== exercício privado"; curl -s -X POST $B/exercises -H "$H" -d '{"name":"
 echo "== treinador sobe a carga do 1º exercício do Treino A"; curl -s -X PATCH $B/plans/$PLANID/exercises -H "$H" -d '{"day":0,"idx":0,"load":"45 kg"}' | J 'd["days"][0]["exercises"][0]'
 curl -s "$B/students/$SID/activity?days=1" -H "$H" | J '[e for e in d["events"] if e["kind"]=="load_change"][0]'
 
+
+echo "== aluno: modelo de anamnese (seções) e envio"
+curl -s $B/student/anamnese -H "Authorization: Bearer $STOK" | J '(d["done"], len(d["template"]["sections"]), sum(len(s["questions"]) for s in d["template"]["sections"]), d["prefill"]["name"])'
+echo "-- envio incompleto (400 com as obrigatórias que faltam)"; curl -s -X POST $B/student/anamnese -H "Authorization: Bearer $STOK" -d '{"answers":[{"question":"Nome completo","answer":"Marina"}]}' | J 'd["error"][:90]'
