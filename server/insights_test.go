@@ -198,3 +198,22 @@ func TestSeedDemoAndCRM(t *testing.T) {
 	}
 	_ = os.Remove(dir + "/t.db")
 }
+
+func TestLoadChangeCountsAsIncrease(t *testing.T) {
+	var ev []evt
+	for ago := 120; ago >= 0; ago-- {
+		cyc := (120 - ago) % 28
+		if cyc == 0 && ago != 120 {
+			ev = append(ev, evt{At: dayAt(ago).Add(-time.Hour), Kind: "load_change", Inc: true})
+		}
+		wd := tNow.AddDate(0, 0, -ago).Weekday()
+		train := (wd == time.Monday || wd == time.Tuesday || wd == time.Thursday || wd == time.Friday) && !(cyc > 0 && cyc < 10)
+		if train {
+			ev = append(ev, evt{At: dayAt(ago), Kind: "workout"})
+		}
+	}
+	f := &studentFacts{ID: 9, Name: "Leo", CreatedAt: dayAt(125), Goal: 4, Events: ev}
+	if _, ok := kinds(computeInsights(f, tNow))["drop_after_load"]; !ok {
+		t.Fatal("load_change devia contar como aumento de carga")
+	}
+}

@@ -41,6 +41,7 @@ type evt struct {
 	At    time.Time
 	Kind  string
 	Loads []exLoad
+	Inc   bool // load_change com carga maior (ficha alterada pelo personal)
 }
 
 // studentFacts junta o que as regras precisam saber de um aluno.
@@ -354,6 +355,9 @@ func computeInsights(f *studentFacts, now time.Time) []Insight {
 	var increases []time.Time
 	lastKg := map[string]float64{}
 	for _, e := range f.Events {
+		if e.Kind == "load_change" && e.Inc && (len(increases) == 0 || e.At.Sub(increases[len(increases)-1]) >= 10*day) {
+			increases = append(increases, e.At)
+		}
 		if e.Kind != "workout" {
 			continue
 		}
@@ -491,6 +495,15 @@ func (a *App) loadFacts(where string, args ...any) ([]*studentFacts, error) {
 			e := evt{At: parseTS(at), Kind: kind}
 			if kind == "workout" {
 				e.Loads = parseLoads(det)
+			}
+			if kind == "load_change" {
+				var d struct {
+					Old json.RawMessage "json:\"old\""
+					New json.RawMessage "json:\"new\""
+				}
+				if json.Unmarshal([]byte(det), &d) == nil {
+					e.Inc = parseKg(d.New) > parseKg(d.Old) && parseKg(d.Old) > 0
+				}
 			}
 			f.Events = append(f.Events, e)
 		}
@@ -695,8 +708,21 @@ func (a *App) aiInsights(w http.ResponseWriter, r *http.Request) {
 	prompt := "Você é assistente de um personal trainer brasileiro. Com base nestes dados do aluno (JSON), escreva em português do Brasil, em até 6 linhas curtas, uma análise prática: como ele está, riscos e 2 ações concretas para o personal. Sem markdown pesado, sem inventar dados. Não use ferramentas, só responda.\n\n" + string(b)
 	txt, err := runOpencode(r.Context(), prompt, 60*time.Second)
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"ok": false, "texto": "", "error": err.Error()})
+		// Plano B: texto montado com as regras, para a tela nunca ficar vazia.
+		ins, _ := stats["insights"].([]Insight)
+		parts := []string{}
+		for i, x := range ins {
+			if i == 5 {
+				break
+			}
+			parts = append(parts, x.Title)
+		}
+		txt = f.Name + ": sem dados suficientes ainda."
+		if len(parts) > 0 {
+			txt = f.Name + ": " + strings.Join(parts, "; ") + "."
+		}
+		writeJSON(w, 200, map[string]any{"ok": false, "fonte": "regras", "texto": txt, "error": err.Error(), "erro": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "texto": txt})
+	writeJSON(w, 200, map[string]any{"ok": true, "fonte": "deepseek", "texto": txt})
 }
