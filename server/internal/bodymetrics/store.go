@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 const schema = `

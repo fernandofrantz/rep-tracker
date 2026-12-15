@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Deps são as dependências do domínio.

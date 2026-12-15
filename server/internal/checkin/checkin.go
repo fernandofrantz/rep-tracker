@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Input é o corpo de POST /student/checkin.

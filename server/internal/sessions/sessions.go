@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Tipo da sessão.

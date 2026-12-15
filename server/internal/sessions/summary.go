@@ -3,7 +3,7 @@ package sessions
 import (
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Week é o total de uma semana (segunda a domingo, fuso de São Paulo).

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Deps do domínio: só interfaces e um relógio.

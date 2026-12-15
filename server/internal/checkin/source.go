@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Record é um check-in como outras partes do sistema o leem (insights).

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"rep-tracker/server/internal/kit"
-	"rep-tracker/server/internal/kit/kittest"
+	"rep-tracker/server/internal/platform/kit"
+	"rep-tracker/server/internal/platform/kit/kittest"
 )
 
 type logCall struct {

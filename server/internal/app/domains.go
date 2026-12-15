@@ -14,8 +14,8 @@ import (
 	"rep-tracker/server/internal/bodymetrics"
 	"rep-tracker/server/internal/checkin"
 	"rep-tracker/server/internal/insights"
-	"rep-tracker/server/internal/kit"
 	"rep-tracker/server/internal/notify"
+	"rep-tracker/server/internal/platform/kit"
 	"rep-tracker/server/internal/sessions"
 )
 

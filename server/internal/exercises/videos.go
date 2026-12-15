@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"rep-tracker/server/internal/auth"
-	"rep-tracker/server/internal/kit"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Vídeo de teste (placeholder gerado com ffmpeg, servido localmente) só no Leg press 45°.

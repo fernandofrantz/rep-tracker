@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Register monta o serviço e pendura as rotas. O zelador (Run) é ligado pelo main.

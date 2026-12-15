@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"rep-tracker/server/internal/kit"
+	"rep-tracker/server/internal/platform/kit"
 )
 
 // Register monta o serviço e pendura as rotas. Devolve o serviço para o main
