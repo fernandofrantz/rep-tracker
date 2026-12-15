@@ -94,7 +94,7 @@ async def run(p, w, h, tag):
     await shot('13b-editar-anamnese-saude', False)
     await pg.click('#saveAn'); await asyncio.sleep(1.2)
     txt = await pg.inner_text('#anCard')
-    check('Prefere treinar cedo' in txt, f'[{tag}] edição manual salva')
+    check('Prefere treinar cedo' in await pg.inner_text('#anCard') or await pg.locator('.qa-a:has-text("Prefere treinar cedo")').count() > 0, f'[{tag}] edição manual salva')
     check('condição de saúde' in await pg.inner_text('.alert'), f'[{tag}] alerta atualiza com o novo "Sim"')
     check(await pg.locator('.tl-ev').count() > 3, f'[{tag}] linha do tempo com eventos')
     await pg.goto(BASE + '#/'); await pg.wait_for_selector('.crm-row'); await shot('14-painel-final')

@@ -49,6 +49,7 @@ button{cursor:pointer}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--mut);white-space:nowrap}
 .chip.acc{background:var(--acc-soft);border-color:#c6f43233;color:var(--acc)}
 .chip.warn{background:#ffd23f14;border-color:#ffd23f2e;color:var(--carb)}
+.chip.bad{background:#ff5a5a14;border-color:#ff5a5a40;color:var(--bad)}
 .chip.dash{background:transparent;border-style:dashed;color:var(--faint)}
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 .dot.live{background:var(--acc);animation:pulse 2s infinite}
@@ -390,6 +391,9 @@ button.stat:hover{border-color:#3b413e}button.stat:active{transform:scale(.985)}
 .lib-new:hover{color:var(--acc)}
 .field select{width:100%;min-height:50px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
 
+.ai.loading .lbl{display:flex;align-items:center;gap:8px}
+.ai .lbl{text-transform:none;letter-spacing:0;font-size:12.5px}
+.hl{display:grid;gap:8px;margin-top:16px}
 /* ---------- desktop ---------- */
 @media (min-width:760px){
   .shell{padding-left:32px;padding-right:32px}

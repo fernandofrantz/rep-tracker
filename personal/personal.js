@@ -119,7 +119,7 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 function vError(e) {
-  app.innerHTML = '<div class="shell">' + topbar() + '<div class="empty rise" style="margin-top:30px"><h3>Não conseguimos carregar agora.</h3><p>' + esc(e.message) + '</p><button class="btn pri" id="retry">Tentar de novo</button></div></div>';
+  app.innerHTML = '<div class="shell">' + topbar() + '<div class="empty rise" style="margin-top:30px"><h3>Não deu pra carregar agora</h3><p>Confere a conexão e tenta de novo.</p><p class="small faint">' + esc(e.message) + '</p><button class="btn pri" id="retry">Tentar de novo</button></div></div>';
   bindTop(); $('#retry').onclick = route;
 }
 
@@ -195,9 +195,10 @@ async function vOnboarding(first) {
 
 /* ---------- painel (CRM de alunos) ---------- */
 const optional = p => api(p).catch(() => null);
+const arr = (x, k) => Array.isArray(x) ? x : (x && Array.isArray(x[k]) ? x[k] : null);
 const ADH = p => p == null ? '' : p >= 75 ? 'good' : p >= 50 ? 'mid' : 'low';
 function statusOf(s, sum, ins) {
-  const bad = (ins || []).find(x => x.severity === 'bad');
+  const bad = (ins || []).find(x => x.severity === 'bad' && x.kind !== 'anamnese_flag');
   if (!s.last_seen_at && !(sum && sum.ultimo_acesso)) return { k: 'pend', t: 'Pendente', d: 'Nunca acessou' };
   if (bad) return { k: 'risk', t: 'Em risco', d: bad.title };
   const last = parseD((sum && sum.ultimo_acesso) || s.last_seen_at); const idle = last ? (Date.now() - last) / 864e5 : 99;
@@ -205,27 +206,33 @@ function statusOf(s, sum, ins) {
   if (sum && sum.status === 'inativo') return { k: 'off', t: 'Inativo', d: '' };
   return { k: 'ok', t: 'Em dia', d: '' };
 }
+const SRV_ST = { em_dia: { k: 'ok', t: 'Em dia' }, atencao: { k: 'risk', t: 'Atenção' }, inativo: { k: 'off', t: 'Inativo' }, pendente: { k: 'pend', t: 'Pendente' } };
+function statusFromSrv(code, ins) { const b = SRV_ST[code]; if (!b) return null; const why = (ins || []).find(x => x.severity !== 'good' && x.kind !== 'anamnese_flag'); return { ...b, d: b.k === 'pend' ? 'Nunca acessou' : why ? why.title : b.k === 'off' ? '14+ dias sem treino' : '' }; }
 const ST_CHIP = { ok: 'acc', risk: 'bad', pend: 'warn', off: '' };
 let crmFilter = 'todos';
 async function vDash() {
   app.innerHTML = '<div class="shell">' + topbar() + '<div class="hello"><span class="lbl">&nbsp;</span><h1>&nbsp;</h1></div><div class="list" style="margin-top:30px"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div>';
   bindTop();
   const my = navId;
-  const [m, list, insAll] = await Promise.all([api('/me').catch(() => me), api('/students'), optional('/insights')]);
+  const [m, list, insAll, crm] = await Promise.all([api('/me').catch(() => me), api('/students'), optional('/insights'), optional('/crm')]);
   if (my !== navId) return;
   me = { ...me, ...(m || {}) }; localStorage.setItem(ME, JSON.stringify(me));
   if (!me.name) { location.replace('#/bem-vindo'); return; }
   const st = Array.isArray(list) ? list : (list && list.students) || [];
-  const sums = await Promise.all(st.slice(0, 40).map(s => optional('/students/' + encodeURIComponent(s.id) + '/summary')));
+  const crmRows = crm && Array.isArray(crm.students) ? new Map(crm.students.map(x => [String(x.id), x])) : null;
+  const sums = crmRows ? [] : await Promise.all(st.slice(0, 40).map(s => optional('/students/' + encodeURIComponent(s.id) + '/summary')));
   if (my !== navId) return;
-  const ins = Array.isArray(insAll) ? insAll : [];
-  const rows = st.map((s, i) => { const sum = sums[i] || null; const mine = ins.filter(x => String(x.student_id) === String(s.id)); return { s, sum, ins: mine, st: statusOf(s, sum, mine), adh: sum && typeof sum.aderencia_mensal_pct === 'number' && (sum.treinos_realizados || s.total_logins) ? Math.round(sum.aderencia_mensal_pct) : null }; });
-  const cnt = k => rows.filter(r => r.st.k === k).length;
-  const pend = rows.filter(r => r.st.k === 'pend' || !r.s.has_anamnese).length;
+  const ins = arr(insAll, 'insights') || [];
+  const rows0 = st.map((s, i) => { const sum = sums[i] || null; const mine = ins.filter(x => String(x.student_id) === String(s.id)); return { s, sum, ins: mine, st: statusOf(s, sum, mine), adh: sum && typeof sum.aderencia_mensal_pct === 'number' && (sum.treinos_realizados || s.total_logins) ? Math.round(sum.aderencia_mensal_pct) : (!sum && s.total_logins ? Math.min(100, Math.round((s.logins_last_7d || 0) / 3 * 100)) : null) }; });
+  const rows = rows0.map(r => { const c = crmRows && crmRows.get(String(r.s.id)); if (!c) return r; return { ...r, st: statusFromSrv(c.status, r.ins) || r.st, adh: c.status === 'pendente' || c.aderencia_pct == null ? null : Math.round(c.aderencia_pct), label: c.ultimo_acesso_label, nAlerts: c.alertas }; });
+  const cnt0 = k => rows.filter(r => r.st.k === k).length;
+  const cnt = k => crm && crm.counts ? ({ ok: crm.counts.ativos, risk: crm.counts.em_risco, pend: crm.counts.pendencias }[k] ?? cnt0(k)) : cnt0(k);
+  const pend = crm && crm.counts ? crm.counts.pendencias : rows.filter(r => r.st.k === 'pend' || !r.s.has_anamnese).length;
   const now = new Date(); const dia = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   const hr = now.getHours(); const greet = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   // alertas: insights do servidor (bad/warn) ou, sem eles, regras simples da lista
-  let alerts = ins.filter(x => x.severity !== 'good').slice(0, 8).map(x => ({ sev: x.severity, id: x.student_id, name: x.student_name, t: x.title }));
+  const seen = new Set();
+  let alerts = ins.filter(x => x.severity !== 'good').filter(x => !seen.has(x.student_id) && seen.add(x.student_id)).slice(0, 8).map(x => ({ sev: x.severity, id: x.student_id, name: x.student_name, t: x.title }));
   if (!insAll) alerts = rows.filter(r => r.st.k === 'risk' || r.st.k === 'pend').map(r => ({ sev: r.st.k === 'risk' ? 'bad' : 'pend', id: r.s.id, name: r.s.name, t: r.st.d }));
   app.innerHTML = '<div class="shell">' + topbar() +
     '<section class="hello rise"><span class="lbl">' + esc(dia) + '</span><h1>' + greet + ', <em>' + esc(firstName(me.name)) + '.</em></h1></section>' +
@@ -235,16 +242,16 @@ async function vDash() {
     '<button class="stat rise" data-f="pend" style="--k:3"><span class="lbl">Pendências</span><span class="num' + (pend ? ' warn' : '') + '">' + pend + '</span><span class="cap">convite ou anamnese</span></button></section>' +
     (alerts.length ? '<section class="alerts rise" style="--k:4" aria-label="Alertas"><span class="lbl">Pra olhar hoje</span><div class="alert-row">' + alerts.map(a => '<a class="achip ' + (a.sev === 'bad' ? 'bad' : a.sev === 'pend' ? 'warn' : 'mid') + '" href="#/aluno/' + encodeURIComponent(a.id) + '"><span class="dot"></span><b>' + esc(firstName(a.name)) + '</b><span>' + esc(a.t) + '</span></a>').join('') + '</div></section>' : '') +
     '<div class="sec-h rise" style="--k:4"><h2>Meus alunos</h2><a class="btn pri sm" href="#/novo" id="newBtn">' + ic('plus') + 'Registrar aluno</a></div>' +
-    (st.length ? '<div class="filters rise" style="--k:5" role="group" aria-label="Filtro">' + [['todos', 'Todos', st.length], ['risco', 'Em risco', cnt('risk')], ['pend', 'Pendentes', pend], ['ativos', 'Em dia', cnt('ok')]].map(f => '<button class="fchip" data-f="' + f[0] + '" aria-pressed="' + (crmFilter === f[0]) + '">' + f[1] + ' <span>' + f[2] + '</span></button>').join('') + '</div>' : '') +
+    (st.length ? '<div class="filters rise" style="--k:5" role="group" aria-label="Filtro">' + [['todos', 'Todos', st.length], ['risco', 'Em risco', cnt('risk')], ['pend', 'Pendentes', pend], ['ativos', 'Ativos', cnt('ok')]].map(f => '<button class="fchip" data-f="' + f[0] + '" aria-pressed="' + (crmFilter === f[0]) + '">' + f[1] + ' <span>' + f[2] + '</span></button>').join('') + '</div>' : '') +
     (st.length > 4 ? '<label class="search rise" style="--k:5">' + ic('search') + '<input id="q" type="search" placeholder="Buscar por nome ou código" aria-label="Buscar aluno"></label>' : '') +
     '<div class="crm" id="list"></div>' +
     '<section class="quick rise" style="--k:7"><a class="qcard" href="#/biblioteca"><span class="tl-ic">' + ic('workout') + '</span><div><b>Biblioteca de exercícios</b><span>Global + os teus</span></div>' + ic('chev') + '</a><a class="qcard" href="#/anamnese"><span class="tl-ic">' + ic('anamnese') + '</span><div><b>Configure sua anamnese</b><span>Google Forms, modelo pronto</span></div>' + ic('chev') + '</a></section></div>';
   bindTop();
-  const order = { risk: 0, pend: 1, ok: 2, off: 3 };
+  const order = { risk: 0, off: 1, pend: 2, ok: 3 };
   const sorted = rows.slice().sort((a, b) => order[a.st.k] - order[b.st.k] || (parseD(b.s.last_seen_at) || 0) - (parseD(a.s.last_seen_at) || 0));
   const draw = () => {
     const q = ($('#q') && $('#q').value.trim().toLowerCase()) || '';
-    const f = sorted.filter(r => crmFilter === 'todos' || (crmFilter === 'risco' && r.st.k === 'risk') || (crmFilter === 'pend' && (r.st.k === 'pend' || !r.s.has_anamnese)) || (crmFilter === 'ativos' && r.st.k === 'ok'))
+    const f = sorted.filter(r => crmFilter === 'todos' || (crmFilter === 'risco' && (r.st.k === 'risk' || r.st.k === 'off')) || (crmFilter === 'pend' && (r.st.k === 'pend' || (!crm && !r.s.has_anamnese))) || (crmFilter === 'ativos' && (r.st.k === 'ok' || (crm && r.st.k === 'risk'))))
       .filter(r => !q || (r.s.name + ' ' + r.s.email + ' ' + (r.s.invite_code || '')).toLowerCase().includes(q));
     $('#list').innerHTML = !st.length
       ? '<div class="empty rise" style="--k:5"><h3>Nenhum aluno por aqui ainda</h3><p>Manda o convite e acompanha os treinos dele daqui.</p><a class="btn pri" href="#/novo">' + ic('plus') + 'Convidar aluno</a></div>'
@@ -264,11 +271,12 @@ function crmRow(r, i) {
   const s = r.s, st = r.st, adh = r.adh;
   const chips = [];
   if (!s.has_anamnese && st.k !== 'pend') chips.push('<span class="chip warn"><span class="dot"></span>Anamnese pendente</span>');
+  const hf = r.ins.find(x => x.kind === 'anamnese_flag'); if (hf) chips.unshift('<span class="chip bad" title="' + esc(hf.detail || '') + '"><span class="dot"></span>Saúde: atenção</span>');
   const extra = r.ins.filter(x => x.severity === 'good').slice(0, 1).map(x => '<span class="chip acc">' + esc(x.title) + '</span>');
   chips.push(...extra);
   return '<a class="crm-row rise' + (st.k === 'risk' ? ' risk' : '') + '" style="--k:' + Math.min(i + 6, 14) + '" href="#/aluno/' + encodeURIComponent(s.id) + '">' + ava(s.name, s.email) +
     '<div class="crm-main"><div class="crm-top"><span class="st-name">' + esc(s.name) + '</span><span class="status ' + st.k + '"><span class="dot"></span>' + st.t + '</span></div>' +
-    '<div class="st-sub">Último acesso: ' + esc(lastAccess((r.sum && r.sum.ultimo_acesso) || s.last_seen_at)) + (st.k === 'risk' && st.d ? ' · <span class="bad-t">' + esc(st.d) + '</span>' : '') + '</div>' +
+    '<div class="st-sub">Último acesso: ' + esc(r.label || lastAccess((r.sum && r.sum.ultimo_acesso) || s.last_seen_at)) + ((st.k === 'risk' || st.k === 'off') && st.d ? ' · <span class="bad-t">' + esc(st.d) + '</span>' : '') + '</div>' +
     '<div class="adh"><span class="adh-bar"><i class="' + ADH(adh) + '" style="width:' + (adh == null ? 0 : Math.max(3, Math.min(100, adh))) + '%"></i></span><span class="adh-t">' + (adh == null ? '—' : adh + '%') + '</span></div>' +
     '<div class="st-sub small">' + (adh == null ? 'Sem dados de aderência ainda' : adh + '% de aderência ao treino') + (r.s.logins_last_7d ? ' · ' + plural(r.s.logins_last_7d, 'login', 'logins') + ' em 7 dias' : '') + '</div>' +
     (chips.length ? '<div class="st-meta">' + chips.slice(0, 3).join('') + '</div>' : '') + '</div></a>';
@@ -327,20 +335,23 @@ const dmy = v => { const d = parseD(v); return d ? String(d.getDate()).padStart(
 async function vStudent(id) {
   const my = navId; const enc = encodeURIComponent(id);
   app.innerHTML = '<div class="shell">' + topbar() + '<div class="skel" style="height:320px;margin-top:20px"></div><div class="skel" style="height:160px;margin-top:12px"></div></div>'; bindTop();
-  const [d, act, sum, ins, plans] = await Promise.all([api('/students/' + enc), api('/students/' + enc + '/activity?days=365').catch(() => ({ days: [], events: [] })), optional('/students/' + enc + '/summary'), optional('/students/' + enc + '/insights'), optional('/students/' + enc + '/plans'), loadSchema()]);
+  let [d, act, sum, ins, plans] = await Promise.all([api('/students/' + enc), api('/students/' + enc + '/activity?days=365').catch(() => ({ days: [], events: [] })), optional('/students/' + enc + '/summary'), optional('/students/' + enc + '/insights'), optional('/students/' + enc + '/plans'), loadSchema()]);
   if (my !== navId) return;
+  ins = arr(ins, 'insights');
   const s = d.student || d, an = d.anamnese;
   const days = act.days || [], events = (act.events || []).slice().sort((a, b) => parseD(b.at) - parseD(a.at));
   const total = days.reduce((t, x) => t + (x.count || 0), 0);
   const n7 = s.logins_last_7d || 0;
   const firstLogin = events.filter(e => e.kind === 'login').map(e => e.at).sort()[0];
   const workouts = sum ? sum.treinos_realizados : events.filter(e => e.kind === 'workout').length;
-  const adh = sum && typeof sum.aderencia_mensal_pct === 'number' && (workouts || s.total_logins) ? Math.round(sum.aderencia_mensal_pct) : null;
+  const w30 = events.filter(e => e.kind === 'workout' && Date.now() - parseD(e.at) < 30 * 864e5).length;
+  const adh = sum && typeof sum.aderencia_mensal_pct === 'number' && (workouts || s.total_logins) ? Math.round(sum.aderencia_mensal_pct) : (!sum && workouts ? Math.min(100, Math.round(w30 / (3 * 30 / 7) * 100)) : null);
   const ult = (sum && sum.ultimo_acesso) || s.last_seen_at, pri = (sum && sum.primeiro_acesso) || firstLogin;
-  const st = statusOf(s, sum, ins || []);
+  const st = (sum && statusFromSrv(sum.status, ins)) || statusOf(s, sum, ins || []);
   const stLbl = st.k === 'ok' ? 'Ativo' : st.t;
+  const meta = sum && sum.meta_semanal, tps = sum && sum.treinos_por_semana;
   const a = age(s.birthdate);
-  const pl = Array.isArray(plans) ? plans : (plans && plans.plans) || [];
+  const pl = arr(plans, 'plans') || [];
   const MENU = [['workout', 'Treinos', pl.length ? plural(pl.length, 'ficha', 'fichas') : 'Nenhuma ficha', 'plansCard'], ['anamnese', 'Anamneses', an ? 'Respondida' : 'Pendente', 'anCard'], ['chart', 'Avaliações físicas', 'Em breve', ''], ['camera', 'Fotos de evolução', 'Em breve', ''], ['history', 'Histórico de atividades', plural(events.length, 'evento', 'eventos'), 'tlCard'], ['note', 'Anotações', 'Em breve', '']];
   app.innerHTML = '<div class="shell">' + topbar() + '<a class="back" href="#/">' + ic('back') + 'Meus alunos</a>' +
     '<div class="prof-grid"><div class="prof-col">' +
@@ -349,8 +360,8 @@ async function vStudent(id) {
     '<div class="menu"><button class="iconbtn" id="moreBtn" aria-label="Mais ações">' + ic('dots') + '</button></div></div>' +
     '<div class="pc-stats"><div><span class="lbl">Último acesso</span><b>' + esc(lastAccess(ult)) + '</b></div><div><span class="lbl">Primeiro acesso</span><b>' + esc(pri ? dmy(pri) : '—') + '</b></div>' +
     '<div><span class="lbl">Treinos realizados</span><span class="num">' + (workouts || 0) + '</span></div><div><span class="lbl">Aderência mensal</span><span class="num adh-' + (ADH(adh) || 'none') + '">' + (adh == null ? '—' : adh + '%') + '</span></div></div>' +
-    '<p class="pc-7d">Entrou <b>' + plural(n7, 'vez', 'vezes') + '</b> nos últimos 7 dias' + (s.total_logins ? ' · ' + s.total_logins + ' no total' : '') + '</p>' +
-    '<div class="pc-sep"></div><div class="panel-h"><div><h2>Frequência de treino</h2><div class="sub">' + (total ? plural(total, 'registro', 'registros') + ' no último ano' : 'Último ano') + '</div></div></div>' +
+    '<p class="pc-7d">Entrou <b>' + plural(n7, 'vez', 'vezes') + '</b> nos últimos 7 dias' + (tps != null && meta ? ' · treina <b>' + String(Math.round(tps * 10) / 10).replace('.', ',') + 'x</b> por semana (meta ' + meta + 'x)' : '') + '</p>' +
+    pcHighlights(ins) + '<div class="pc-sep"></div><div class="panel-h"><div><h2>Frequência de treino</h2><div class="sub">' + (total ? plural(total, 'registro', 'registros') + ' no último ano' : 'Último ano') + '</div></div></div>' +
     (total ? heatmap(days) + '<p class="small faint" style="margin:8px 0 0">Cada quadrado é um dia, como o gráfico de contribuições do GitHub.</p>' : '<div class="empty slim"><h3>Ainda sem treinos registrados</h3><p>Assim que ele treinar, os dias aparecem aqui.</p></div>') +
     '<div class="pc-sep"></div><nav class="pmenu">' + MENU.map(m => '<button data-to="' + m[3] + '"' + (m[3] ? '' : ' data-soon="1"') + '><span class="pm-ic">' + ic(m[0]) + '</span><span class="pm-t">' + m[1] + '</span><span class="pm-s">' + m[2] + '</span>' + ic('chev') + '</button>').join('') + '</nav></section>' +
     '<div id="flags"></div>' +
@@ -372,17 +383,23 @@ async function vStudent(id) {
     $('#seedBtn').onclick = async () => { toast('Gerando atividade…'); try { await api('/dev/seed/' + enc + '?days=365', { method: 'POST', body: {} }); toast('Atividade de demo gerada'); await vStudent(id); } catch (err) { toast(err.message); } };
   };
 }
+const KPRIO = { drop_after_load: 0, stopped: 1, anamnese_flag: 2, load_then_absent: 0, streak: 3, load_progress: 4, returning: 4 };
+function pcHighlights(ins) {
+  const l = (Array.isArray(ins) ? ins : []).slice().sort((a, b) => ({ bad: 0, warn: 1, good: 2 }[a.severity] - { bad: 0, warn: 1, good: 2 }[b.severity]) || ((KPRIO[a.kind] ?? 5) - (KPRIO[b.kind] ?? 5))).slice(0, 2);
+  if (!l.length) return '';
+  return '<div class="hl">' + l.map(x => '<div class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b>' + (x.detail ? '<span>' + esc(x.detail) + '</span>' : '') + '</div></div>').join('') + '</div>';
+}
 function drawInsights(s, ins) {
   const box = $('#insCard'); const list = Array.isArray(ins) ? ins : [];
   const sevOrder = { bad: 0, warn: 1, good: 2 };
-  box.innerHTML = '<div class="panel-h"><div><h2>Insights</h2><div class="sub">' + (ins ? 'O que os dados dizem sobre ' + esc(firstName(s.name)) : 'Aparecem quando o servidor de insights estiver ligado') + '</div></div><button class="btn sm" id="aiBtn">' + ic('spark') + 'Resumo por IA</button></div>' +
+  box.innerHTML = '<div class="panel-h"><div><h2>Insights</h2><div class="sub">' + (ins ? 'O que os dados dizem sobre ' + esc(firstName(s.name)) : 'Aparecem quando o servidor de insights estiver ligado') + '</div></div><button class="btn sm" id="aiBtn">' + ic('spark') + 'Resumo com IA</button></div>' +
     '<div id="aiOut"></div>' +
     (list.length ? '<div class="ins-list">' + list.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).map(x => '<div class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b><span>' + esc(x.detail || '') + '</span></div></div>').join('') + '</div>'
       : '<p class="mut" style="margin:0">Nada pra destacar ainda. Com alguns treinos registrados, aparecem sequências, quedas de frequência e progressão de carga.</p>');
   $('#aiBtn').onclick = async e => {
-    const b = e.currentTarget; busy(b, true, 'Pensando…');
-    $('#aiOut').innerHTML = '<div class="skel" style="height:72px;margin-bottom:12px"></div>';
-    try { const r = await api('/students/' + encodeURIComponent(s.id) + '/insights/ai', { method: 'POST', body: {} }); $('#aiOut').innerHTML = '<div class="ai"><span class="lbl">' + (r.fonte === 'deepseek' ? 'Resumo por IA · DeepSeek' : 'Resumo automático') + '</span><p>' + esc(r.texto || '') + '</p></div>'; }
+    const b = e.currentTarget; busy(b, true, 'Lendo o histórico…');
+    $('#aiOut').innerHTML = '<div class="ai loading"><span class="lbl"><span class="dot live"></span> A IA está lendo treinos, cargas e anamnese · ~10 s</span><div class="skel" style="height:14px;margin-top:12px;border-radius:7px"></div><div class="skel" style="height:14px;margin-top:8px;width:80%;border-radius:7px"></div><div class="skel" style="height:14px;margin-top:8px;width:60%;border-radius:7px"></div></div>';
+    try { const r = await api('/students/' + encodeURIComponent(s.id) + '/insights/ai', { method: 'POST', body: {} }); $('#aiOut').innerHTML = '<div class="ai"><span class="lbl">' + (r.fonte === 'deepseek' ? 'Resumo com IA · fonte: DeepSeek' : 'Resumo automático · fonte: regras (a IA não respondeu)') + '</span><p>' + esc(r.texto || '') + '</p></div>'; }
     catch (x) { $('#aiOut').innerHTML = '<p class="err" style="margin-bottom:12px">Não deu pra gerar o resumo agora. ' + esc(x.message) + '</p>'; }
     busy(b, false);
   };
@@ -443,11 +460,11 @@ const picked = (q, ans) => { if (!ans) return []; const s = q.opcoes.filter(o =>
 function redFlags(g) {
   const out = [];
   g.secs.filter(s => HEALTH.test(s.titulo)).forEach(s => s.itens.forEach((q, i) => {
-    if (q.tipo === 'múltipla escolha' && /^sim$/i.test(q.resposta)) {
+    if ((q.tipo === 'múltipla escolha' || q.tipo === 'lista suspensa') && /^sim\b/i.test(q.resposta)) {
       const nx = s.itens[i + 1]; const det = nx && nx.tipo === 'parágrafo' && nx.resposta ? nx.resposta : '';
       out.push({ lvl: 'bad', t: q.pergunta.replace(/\?$/, ''), d: det });
     }
-    if (q.tipo === 'escala' && /dor/i.test(q.pergunta) && Number(q.resposta) > 0) { const v = Number(q.resposta); out.push({ lvl: v >= 7 ? 'bad' : 'warn', t: 'Intensidade da dor: ' + v + '/10', d: '', v }); }
+    if (/^escala/.test(q.tipo) && /dor/i.test(q.pergunta) && Number(q.resposta) > 0) { const v = Number(q.resposta); out.push({ lvl: v >= 7 ? 'bad' : 'warn', t: 'Intensidade da dor: ' + v + '/10', d: '', v }); }
     if (q.tipo === 'caixas de seleção' && /regi[aã]o/i.test(q.pergunta) && q.resposta) out.push({ lvl: 'warn', t: 'Onde dói: ' + picked(q, q.resposta).join(', '), d: '' });
   }));
   return out;
@@ -463,7 +480,7 @@ function drawFlags(an) {
 function ansHtml(q, health) {
   const a = q.resposta;
   if (q.tipo === 'caixas de seleção') return '<div class="qa-chips">' + picked(q, a).map(o => '<span class="chip">' + esc(o) + '</span>').join('') + '</div>';
-  if (q.tipo === 'escala') { const max = Number(q.opcoes[q.opcoes.length - 1]) || 10, v = Number(a); const pain = /dor/i.test(q.pergunta); return '<div class="scale"><span class="num">' + esc(a) + '<small>/' + max + '</small></span><span class="bar"><i class="' + (pain ? (v >= 7 ? 'bad' : v >= 4 ? 'warn' : '') : '') + '" style="width:' + Math.max(4, v / max * 100) + '%"></i></span></div>'; }
+  if (/^escala/.test(q.tipo)) { const max = Number(q.opcoes[q.opcoes.length - 1]) || 10, v = Number(a); const pain = /dor/i.test(q.pergunta); return '<div class="scale"><span class="num">' + esc(a) + '<small>/' + max + '</small></span><span class="bar"><i class="' + (pain ? (v >= 7 ? 'bad' : v >= 4 ? 'warn' : '') : '') + '" style="width:' + Math.max(4, v / max * 100) + '%"></i></span></div>'; }
   if (health && q.tipo === 'múltipla escolha' && /^sim$/i.test(a)) return '<span class="qa-a yes">Sim</span>';
   return '<span class="qa-a">' + esc(a) + '</span>';
 }
@@ -478,7 +495,7 @@ function drawAnamnese(s, an) {
       g.secs.concat(g.outras.length ? [{ titulo: 'Outras respostas', itens: g.outras }] : []).map(sec => {
         const it = sec.itens.filter(q => q.resposta); if (!it.length) return '';
         const health = HEALTH.test(sec.titulo);
-        return '<details class="an-sec' + (health ? ' health' : '') + '" open><summary><span>' + esc(sec.titulo.replace(/^(\d+)\.\s*/, '')) + '</span><span class="small faint">' + (sec.titulo.match(/^\d+/) ? sec.titulo.match(/^\d+/)[0].padStart(2, '0') : '··') + '</span></summary><div class="qa">' +
+        return '<details class="an-sec' + (health ? ' health' : '') + '"' + (health || /^1\./.test(sec.titulo) ? ' open' : '') + '><summary><span>' + esc(sec.titulo.replace(/^(\d+)\.\s*/, '')) + '</span><span class="small faint">' + (sec.titulo.match(/^\d+/) ? sec.titulo.match(/^\d+/)[0].padStart(2, '0') : '··') + '</span></summary><div class="qa">' +
           it.map(q => '<div class="qa-i"><span class="qa-q">' + esc(q.pergunta) + '</span>' + ansHtml(q, health) + '</div>').join('') + '</div></details>';
       }).join('')
       : '<div class="empty" style="padding:28px 18px"><h3>Sem anamnese ainda.</h3><p>Importe as respostas do Google Forms (CSV) ou preencha à mão.</p></div>');
@@ -535,9 +552,9 @@ function fieldHtml(q, id) {
   const lab = '<span class="eq-l">' + esc(q.pergunta) + req + '</span>';
   if (q.tipo === 'parágrafo') return '<label class="ef">' + lab + '<textarea data-q="' + id + '" rows="1">' + esc(a) + '</textarea></label>';
   if (q.tipo === 'data') return '<label class="ef">' + lab + '<input type="date" data-q="' + id + '" value="' + esc(toISO(a)) + '"></label>';
-  if (q.tipo === 'múltipla escolha' || q.tipo === 'escala' || q.tipo === 'caixas de seleção') {
+  if (q.tipo === 'múltipla escolha' || q.tipo === 'lista suspensa' || /^escala/.test(q.tipo) || q.tipo === 'caixas de seleção') {
     const multi = q.tipo === 'caixas de seleção'; const sel = multi ? picked(q, a) : [a];
-    return '<fieldset class="ef" data-q="' + id + '" data-t="' + (multi ? 'multi' : 'one') + '"><legend class="eq-l">' + esc(q.pergunta) + req + '</legend><div class="opts' + (q.tipo === 'escala' ? ' scale-opts' : '') + '">' +
+    return '<fieldset class="ef" data-q="' + id + '" data-t="' + (multi ? 'multi' : 'one') + '"><legend class="eq-l">' + esc(q.pergunta) + req + '</legend><div class="opts' + (/^escala/.test(q.tipo) ? ' scale-opts' : '') + '">' +
       q.opcoes.map(o => '<label class="opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q' + id + '" value="' + esc(o) + '"' + (sel.includes(o) ? ' checked' : '') + '><span>' + esc(o) + '</span></label>').join('') + '</div></fieldset>';
   }
   return '<label class="ef">' + lab + '<input data-q="' + id + '" value="' + esc(a) + '"></label>';
@@ -581,7 +598,7 @@ async function vForms() {
   const OPTS = [['newform', 'Criar do zero', 'Monte seu próprio formulário.', 'soon'], ['link', 'Importar formulário existente', 'Google Forms ou outra plataforma compatível.', 'link'], ['upload', 'Importar PDF ou imagem', 'IA identifica as perguntas e monta o formulário para revisão.', 'soon'], ['template', 'Usar modelo pronto', 'Comece com uma anamnese padrão editável.', 'tpl']];
   app.innerHTML = '<div class="shell">' + topbar() + '<div class="narrow"><a class="back" href="#/">' + ic('back') + 'Meus alunos</a>' +
     '<div class="page-h rise"><h1>Configure sua <em>anamnese</em></h1><p>Use o formulário que você já tem. A gente se adapta a você, não o contrário.</p></div>' +
-    '<section class="card hero-card rise" style="--k:1"><span class="lbl">Em uso agora</span><h2 style="margin:8px 0 4px;font-size:20px">' + esc(formTpl ? formTpl.title || 'Formulário importado' : 'Modelo padrão de anamnese') + '</h2><p class="mut small" style="margin:0">' + plural(SCHEMA.secoes.length, 'seção', 'seções') + ' · ' + plural(nq, 'pergunta', 'perguntas') + (formTpl ? ' · importado ' + (formTpl.fonte === 'deepseek' ? 'com IA' : 'do link') + (formTpl.imported_at ? ' em ' + esc(fmtDate(parseD(formTpl.imported_at))) : '') : '') + '</p>' +
+    '<section class="card hero-card rise" style="--k:1"><span class="lbl">Em uso agora</span><h2 style="margin:8px 0 4px;font-size:20px">' + esc(formTpl ? formTpl.title || 'Formulário importado' : 'Nenhum formulário configurado') + '</h2><p class="mut small" style="margin:0">' + plural(SCHEMA.secoes.length, 'seção', 'seções') + ' · ' + plural(nq, 'pergunta', 'perguntas') + (formTpl ? ' · ' + ({ ia: 'lido com IA', parser: 'importado do link', modelo: 'modelo pronto' }[formTpl.source || formTpl.fonte] || 'importado') + ((formTpl.updated_at || formTpl.imported_at) ? ' em ' + esc(fmtDate(parseD(formTpl.updated_at || formTpl.imported_at))) : '') : ' · ainda não configurado') + '</p>' +
     '<div class="sec-chips">' + SCHEMA.secoes.map(s => '<span class="chip">' + esc(s.titulo) + '</span>').join('') + '</div></section>' +
     '<div class="opts-list">' + OPTS.map((o, i) => '<button class="opt-row rise" style="--k:' + (i + 2) + '" data-o="' + o[3] + '"><span class="pm-ic">' + ic(o[0]) + '</span><span class="or-t"><b>' + o[1] + (o[3] === 'soon' ? ' <span class="chip dash">em breve</span>' : '') + '</b><span>' + o[2] + '</span></span>' + ic('chev') + '</button>').join('') + '</div>' +
     '<p class="small faint rise" style="--k:7;margin-top:16px">As respostas dos alunos entram pelo CSV do Google Forms, no perfil de cada aluno (Importar CSV).</p></div></div>';
@@ -589,7 +606,8 @@ async function vForms() {
   $$('.opt-row').forEach(b => b.onclick = () => {
     const o = b.dataset.o;
     if (o === 'soon') return toast('Em breve');
-    if (o === 'tpl') return openSheet('<h2>Modelo pronto</h2><p class="hint">Anamnese padrão com ' + plural((window.ANAMNESE_SCHEMA || { secoes: [] }).secoes.reduce((t, s) => t + s.perguntas.length, 0), 'pergunta', 'perguntas') + '. É usada sempre que você não importou um formulário próprio, e dá pra editar as respostas de cada aluno.</p>' + (window.ANAMNESE_SCHEMA || { secoes: [] }).secoes.map(s => '<div class="tpl-sec"><b>' + esc(s.titulo) + '</b><span>' + esc(s.perguntas.slice(0, 3).map(q => q.pergunta).join(' · ')) + (s.perguntas.length > 3 ? ' · +' + (s.perguntas.length - 3) : '') + '</span></div>').join('') + '<div class="actions sheet-foot"><button class="btn pri" data-close>Fechar</button></div>');
+    if (o === 'tpl') return useDefaultTpl(b);
+    if (o === 'tplOld') return openSheet('<h2>Modelo pronto</h2><p class="hint">Anamnese padrão com ' + plural((window.ANAMNESE_SCHEMA || { secoes: [] }).secoes.reduce((t, s) => t + s.perguntas.length, 0), 'pergunta', 'perguntas') + '. É usada sempre que você não importou um formulário próprio, e dá pra editar as respostas de cada aluno.</p>' + (window.ANAMNESE_SCHEMA || { secoes: [] }).secoes.map(s => '<div class="tpl-sec"><b>' + esc(s.titulo) + '</b><span>' + esc(s.perguntas.slice(0, 3).map(q => q.pergunta).join(' · ')) + (s.perguntas.length > 3 ? ' · +' + (s.perguntas.length - 3) : '') + '</span></div>').join('') + '<div class="actions sheet-foot"><button class="btn pri" data-close>Fechar</button></div>');
     openSheet('<h2>Importar do Google Forms</h2><p class="hint">Cola o link do formulário (docs.google.com/forms ou forms.gle). A gente lê só as perguntas; as respostas vêm depois pelo CSV.</p><div class="form"><label class="field"><span class="lbl">Link do formulário</span><input id="fUrl" type="url" inputmode="url" placeholder="https://forms.gle/…"></label><p class="err" id="fErr" hidden></p><div id="fRes"></div><div class="actions"><button class="btn ghost" data-close>Cancelar</button><button class="btn pri" id="fGo">Importar perguntas</button></div></div>', root => {
       $('#fGo', root).onclick = async e => {
         const btn = e.currentTarget, url = $('#fUrl', root).value.trim(), err = $('#fErr', root); err.hidden = true;
@@ -606,6 +624,11 @@ async function vForms() {
   });
 }
 
+async function useDefaultTpl(b) {
+  b.disabled = true; toast('Aplicando o modelo pronto…');
+  try { await api('/forms/template/default', { method: 'POST', body: {} }); toast('Modelo pronto em uso'); route(); }
+  catch (x) { b.disabled = false; toast(x.message); }
+}
 /* ---------- biblioteca de exercícios ---------- */
 let libGroup = '';
 async function vLib() {
