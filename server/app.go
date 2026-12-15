@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -116,7 +117,9 @@ func logMW(next http.Handler) http.Handler {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
 }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {
@@ -492,7 +495,7 @@ func (a *App) sendInvite(t *Trainer, name, email, code string, r *http.Request) 
 	body := "Oi, " + name + "!\n\n" + who + " te cadastrou como aluno no rep-tracker.\n" +
 		"Seu histórico de treinos é seu: ele fica com você mesmo se trocar de personal.\n\n" +
 		"Para entrar, use este e-mail (" + email + ") e o código de convite: " + code + "\n" +
-		"Acesse: http://" + host + "/personal/?convite=" + code + "\n"
+		"Acesse: http://" + host + "/personal/aluno.html?convite=" + code + "&email=" + url.QueryEscape(email) + "\n"
 	if _, err := a.db.Exec("INSERT INTO outbox(trainer_id, to_email, subject, body, created_at) VALUES (?,?,?,?,?)",
 		t.ID, email, subject, body, ts(a.now())); err != nil {
 		log.Printf("outbox: %v", err)
