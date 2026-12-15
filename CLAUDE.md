@@ -20,7 +20,7 @@
 - Testes: `dbtest.Open/Options` e `kittest.DB` usam SQLite temporário, ou um schema Postgres novo por teste com `REP_TEST_DATABASE_URL`.
 - Docs: seção "Banco: Postgres desde já" e "Kubernetes com Postgres" em docs/arquitetura-backend.md. Script `server/scripts/pg-dev.sh` sobe o Postgres local (porta 5433, rep/rep).
 
-**Verificado:** go build, go vet e go test ./... verdes em SQLite e em Postgres. `-seed-demo` + `demo.sh` inteiros contra Postgres na :8798 (a :8788 já estava ocupada por outro rep-server), mais peso, check-in, sessões, notificações e pedido de vídeo, sem nenhum ERROR no log.
+**Verificado:** go build, go vet e go test ./... verdes em SQLite e em Postgres. `-seed-demo` + `demo.sh` inteiros contra Postgres na :8798 (a :8788 já estava ocupada por outro rep-server), mais peso, check-in, sessões, notificações e pedido de vídeo, sem nenhum ERROR no log. Depois do último merge, o seed da demo no Postgres cria 12 alunos, 4 check-ins e 24 pesagens.
 
 **Regras pra quem mexer no banco daqui pra frente:**
 - Tabela/coluna nova = arquivo novo em `migrations/postgres` E `migrations/sqlite` com o mesmo número. Nunca `CREATE TABLE`/`ALTER` no código. No SQLite, coluna nova em tabela existente vai em `sqliteLegacyFixups` (migrate.go), porque ele não tem `ADD COLUMN IF NOT EXISTS`.
@@ -36,7 +36,6 @@
 6. Sem push. A :8787 pode continuar em SQLite (padrão) até decidirem trocar.
 
 **Falta:**
-- O seed dos domínios novos (`demodata/domains_seed.go`) ainda não está ligado em personal-view, então a demo não tem pesagens nem check-ins.
 - Campos *_json ainda são TEXT (JSONB fica pra uma migração futura).
 - `kit.DataDir` usa pragma do SQLite; no Postgres cai em "data" (VAPID em server/data). Em k8s, as chaves VAPID devem vir de um Secret.
 - Imagem Docker não testada (sem docker na máquina).
