@@ -11,7 +11,11 @@ const P = {
   down: '<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>',
   bolt: '<path d="M13 3L5 13.5h6L10 21l9-11.5h-6L13 3z"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
-  arrow: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'
+  arrow: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  clip: '<rect x="6" y="4" width="12" height="17" rx="2.5"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h4"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/>'
 };
 const ic = n => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>';
 const DIA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -40,13 +44,24 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 /* ---------- login ---------- */
+function previewGrid() {
+  // Prévia ilustrativa (não são dados reais): mostra como o histórico fica.
+  const lv = ['', 'a', 'b', 'c2', 'd'];
+  let cells = '';
+  for (let c = 0; c < 18; c++) for (let r = 0; r < 4; r++) { const x = (c * 7 + r * 13 + c * r * 3) % 11; const k = x < 4 ? 0 : x < 6 ? 1 : x < 8 ? 2 : x < 10 ? 3 : 4; cells += '<i class="' + lv[Math.min(4, k + (c > 9 ? 1 : 0) * (k ? 1 : 0))] + '"></i>'; }
+  return '<div class="prev rise" style="--k:3" aria-hidden="true"><div class="prev-cap"><b>Teu histórico</b><span>cada quadrado é um dia</span></div>' + cells + '</div>';
+}
+
 function viewLogin(err) {
   document.title = 'Entrar · rep-tracker';
   const q = new URLSearchParams(location.search);
   app.innerHTML = '<div class="hero-glow"></div><section class="login">' +
     '<div><div class="brand rise"><span class="mark">' + ic('bolt') + '</span>rep-tracker</div>' +
     '<h1 class="rise" style="--k:1">Teu treino.<br><em>Teu histórico.</em></h1>' +
-    '<p class="lead rise" style="--k:2">Entra com o e-mail e o código de convite que teu personal te mandou.</p></div>' +
+    '<p class="lead rise" style="--k:2">Entra com o e-mail e o código de convite que teu personal te mandou.</p>' +
+    previewGrid() +
+    '<div class="perks rise" style="--k:4"><div class="perk"><span class="ico-wrap">' + ic('clip') + '</span><span><b>Ficha por dia</b> e registro de treino em 2 toques</span></div>' +
+    '<div class="perk"><span class="ico-wrap">' + ic('chart') + '</span><span><b>Tua evolução</b> de carga e frequência, semana a semana</span></div></div></div>' +
     '<form id="lf" class="rise" style="--k:3" novalidate>' +
     '<label class="field"><span class="lbl">E-mail</span><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" required></label>' +
     '<label class="field"><span class="lbl">Código de convite</span><input id="cd" class="code" maxlength="6" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="······" required></label>' +
@@ -73,7 +88,7 @@ function viewLogin(err) {
 }
 
 /* ---------- home ---------- */
-let state = { me: null, day: 0, done: {} };
+let state = { me: null, day: 0, done: {}, an: null };
 
 function streak(days) {
   let i = days.length - 1, n = 0;
@@ -187,13 +202,15 @@ function render() {
     '<section class="kpis"><div class="kpi hero rise" style="--k:2"><span class="lbl">Treinos em 7 dias</span><span class="num">' + w7 + '</span><p>' + (w7 >= 3 ? 'Semana forte. Segue assim.' : w7 ? 'Bom ritmo, dá pra mais um.' : 'Bora começar a semana.') + '</p></div>' +
     '<div class="kpi rise" style="--k:3"><span class="lbl">Sequência</span><span class="num">' + st + '</span><p>' + (st === 1 ? 'dia seguido' : 'dias seguidos') + '</p></div>' +
     '<div class="kpi rise" style="--k:4"><span class="lbl">30 dias</span><span class="num">' + active + '</span><p>' + (active === 1 ? 'dia ativo' : 'dias ativos') + '</p></div></section>' +
+    (window.AL.anamneseCard ? window.AL.anamneseCard() : '') +
     '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Teu histórico</span><div class="sub">' + plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</div></div></div>' + heatmap(days, (s.created_at || '').slice(0, 10)) + '</section>' +
-    planCard(plan, suggested) + msgCard() + logCard(events) +
+    planCard(plan, suggested) + msgCard() + (window.AL.evolucaoCard ? window.AL.evolucaoCard(me) : '') + logCard(events) +
     '<section class="card rise" style="--k:8"><div class="export"><span class="ico-wrap">' + ic('down') + '</span><div style="flex:1"><b>Baixar meu histórico</b><p>Tudo em JSON: fichas, treinos, anamnese. É teu.</p></div></div><button class="btn full" id="exp" style="margin-top:14px">' + ic('down') + ' Baixar</button></section>' +
     '</div>' +
     '<div class="dock" id="dock"><div class="in"><button class="btn pri full" id="reg">Registrar treino</button></div></div>';
   const hw = $('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
   bindHeat();
+  if (window.AL.bindAnamnese) window.AL.bindAnamnese();
   bind(plan);
   syncDock(plan);
 }
@@ -267,14 +284,21 @@ async function viewHome() {
   app.innerHTML = '<div class="wrap"><div class="skel" style="height:44px;width:60%;border-radius:14px"></div><div class="skel"></div><div class="skel" style="height:170px"></div><div class="skel" style="height:260px"></div></div>';
   try {
     state.me = await api('/student/me');
+    state.an = await api('/student/anamnese').catch(() => null);
     const plan = state.me.active_plan;
     if (plan && plan.days && plan.days.length) state.day = nextDayIndex(plan, (state.me.activity && state.me.activity.events) || []);
     render();
   } catch (e) { if (localStorage.getItem(TK)) { app.innerHTML = '<div class="wrap"><section class="void" style="margin-top:40px"><h2>Não deu pra carregar agora</h2><p>Confere a conexão e tenta de novo.</p><button class="btn pri" id="retry">Tentar de novo</button></section></div>'; $('#retry').onclick = viewHome; } }
 }
 
+window.AL = { $, esc, ic, api, toast, plural, first, initials, MES, state, reload: viewHome };
+Object.defineProperty(window.AL, 'state', { get: () => state });
+
+function boot() {
 const q = new URLSearchParams(location.search);
 if (q.get('codigo')) { localStorage.removeItem(TK); viewLogin(); }
 else if (localStorage.getItem(TK)) viewHome();
 else viewLogin();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
