@@ -23,6 +23,7 @@ const (
 	MotivoLimite      = "limite_3h"
 	MotivoNovaSessao  = "nova_sessao"
 	MotivoManual      = "manual"
+	MotivoDescartada  = "descartada" // aluno tocou em Descartar: não conta como treino
 )
 
 // CapEnd limita um fim proposto: nunca passa da última atividade + Grace nem

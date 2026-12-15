@@ -433,6 +433,25 @@ func (s *Service) Finish(ctx context.Context, st kit.Student, id int64, in Finis
 	return c.out(), err
 }
 
+// Cancel descarta a sessão aberta ("Descartar" no app): fecha sem gravar
+// treino na linha do tempo e some do histórico e do resumo.
+func (s *Service) Cancel(ctx context.Context, st kit.Student, id int64) (Session, error) {
+	r, err := s.get(ctx, st.ID, id)
+	if err != nil {
+		return Session{}, err
+	}
+	if r.ended != nil {
+		return Session{}, validationError("essa sessão já foi encerrada")
+	}
+	end := s.p.CapEnd(r.started, r.last, s.deps.Now())
+	if _, err := s.deps.DB.ExecContext(ctx, "UPDATE workout_sessions SET ended_at = ?, motivo = ? WHERE id = ? AND ended_at IS NULL",
+		kit.TS(end), MotivoDescartada, id); err != nil {
+		return Session{}, err
+	}
+	r.ended, r.motivo = &end, MotivoDescartada
+	return r.out(), nil
+}
+
 // Active devolve a sessão aberta (depois de fechar as esquecidas) ou nil.
 func (s *Service) Active(ctx context.Context, studentID int64) (*Session, error) {
 	if _, err := s.CloseStale(ctx, studentID); err != nil {
@@ -452,7 +471,7 @@ func (s *Service) History(ctx context.Context, studentID int64, since time.Time,
 		return nil, err
 	}
 	rows, err := s.deps.DB.QueryContext(ctx, "SELECT "+cols+` FROM workout_sessions
-		WHERE student_id = ? AND ended_at IS NOT NULL AND started_at >= ? ORDER BY started_at DESC LIMIT ?`, studentID, kit.TS(since), limit)
+		WHERE student_id = ? AND ended_at IS NOT NULL AND motivo != 'descartada' AND started_at >= ? ORDER BY started_at DESC LIMIT ?`, studentID, kit.TS(since), limit)
 	if err != nil {
 		return nil, err
 	}

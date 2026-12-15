@@ -20,6 +20,7 @@ func Register(ctx context.Context, mux *http.ServeMux, deps Deps) (*Service, err
 	mux.HandleFunc("GET /api/v1/student/sessions", kit.RequireStudent(a, s.history))
 	mux.HandleFunc("POST /api/v1/student/sessions/{id}/ping", kit.RequireStudent(a, s.ping))
 	mux.HandleFunc("POST /api/v1/student/sessions/{id}/finish", kit.RequireStudent(a, s.finish))
+	mux.HandleFunc("POST /api/v1/student/sessions/{id}/cancel", kit.RequireStudent(a, s.cancel))
 	mux.HandleFunc("GET /api/v1/students/{id}/sessions/resumo", kit.RequireOwnedStudent(a, s.resumo))
 	return s, nil
 }
@@ -110,4 +111,18 @@ func (s *Service) resumo(w http.ResponseWriter, r *http.Request, st kit.Student)
 	}
 	weeks, tot := Summarize(list, now, n)
 	kit.WriteJSON(w, 200, map[string]any{"semanas": weeks, "totais": tot, "recentes": list[:min(len(list), 10)], "gerado_em": kit.Out(now)})
+}
+
+func (s *Service) cancel(w http.ResponseWriter, r *http.Request, st kit.Student) {
+	id, ok := kit.PathID(r, "id")
+	if !ok {
+		kit.WriteErr(w, 400, "id inválido")
+		return
+	}
+	sess, err := s.Cancel(r.Context(), st, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	kit.WriteJSON(w, 200, map[string]any{"ok": true, "session": sess})
 }

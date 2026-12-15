@@ -128,3 +128,23 @@ func TestStartValida(t *testing.T) {
 		}
 	}
 }
+
+func TestDescartarNaoContaTreino(t *testing.T) {
+	s, clk, lg, _ := setup(t)
+	ctx, st := context.Background(), kit.Student{ID: 10, TrainerID: 1}
+	a, _, _ := s.Start(ctx, st, StartInput{Tipo: Musculacao})
+	clk.Add(3 * time.Minute)
+	c, err := s.Cancel(ctx, st, a.ID)
+	if err != nil || c.Motivo != MotivoDescartada || len(lg.calls) != 0 {
+		t.Fatalf("%+v %v %d", c, err, len(lg.calls))
+	}
+	if act, _ := s.Active(ctx, st.ID); act != nil {
+		t.Fatal("ainda ativa")
+	}
+	if h, _ := s.History(ctx, st.ID, clk.Now().Add(-time.Hour), 10); len(h) != 0 {
+		t.Fatal("descartada no histórico")
+	}
+	if _, err := s.Cancel(ctx, kit.Student{ID: 11}, a.ID); err == nil {
+		t.Fatal("aluno errado cancelou")
+	}
+}
