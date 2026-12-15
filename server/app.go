@@ -54,7 +54,15 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/anamnese/import", a.auth(a.importAnamnese))
 	// Lado do aluno (sem auth de treinador)
 	mux.HandleFunc("POST /api/v1/student/login", a.studentLogin)
-	mux.HandleFunc("POST /api/v1/student/workout", a.studentWorkout)
+	mux.HandleFunc("POST /api/v1/student/workout", a.studentAuth(a.studentWorkout))
+	mux.HandleFunc("GET /api/v1/student/me", a.studentAuth(a.studentMe))
+	mux.HandleFunc("GET /api/v1/student/export", a.studentAuth(a.studentExport))
+	// Fichas de treino
+	mux.HandleFunc("GET /api/v1/students/{id}/plans", a.auth(a.listPlans))
+	mux.HandleFunc("POST /api/v1/students/{id}/plans", a.auth(a.createPlan))
+	mux.HandleFunc("GET /api/v1/plans/{id}", a.auth(a.getPlan))
+	mux.HandleFunc("PUT /api/v1/plans/{id}", a.auth(a.putPlan))
+	mux.HandleFunc("DELETE /api/v1/plans/{id}", a.auth(a.deletePlan))
 	// Demo
 	mux.HandleFunc("GET /api/v1/dev/outbox", a.optAuth(a.outbox))
 	mux.HandleFunc("POST /api/v1/dev/seed/{studentId}", a.optAuth(a.seed))
@@ -418,7 +426,20 @@ func (a *App) listStudents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) addEvent(studentID int64, kind string, at time.Time) error {
-	_, err := a.db.Exec("INSERT INTO events(student_id, kind, at) VALUES (?,?,?)", studentID, kind, ts(at))
+	return a.addEventDetail(studentID, kind, at, nil)
+}
+
+// addEventDetail grava um evento com detalhe opcional em JSON (nil = sem detalhe).
+func (a *App) addEventDetail(studentID int64, kind string, at time.Time, detail map[string]any) error {
+	var d any
+	if detail != nil {
+		b, err := json.Marshal(detail)
+		if err != nil {
+			return err
+		}
+		d = string(b)
+	}
+	_, err := a.db.Exec("INSERT INTO events(student_id, kind, at, detail) VALUES (?,?,?,?)", studentID, kind, ts(at), d)
 	return err
 }
 
@@ -585,8 +606,9 @@ type Day struct {
 }
 
 type Event struct {
-	At   string `json:"at"`
-	Kind string `json:"kind"`
+	At     string          `json:"at"`
+	Kind   string          `json:"kind"`
+	Detail json.RawMessage `json:"detail,omitempty"`
 }
 
 func (a *App) activity(w http.ResponseWriter, r *http.Request) {
@@ -603,39 +625,63 @@ func (a *App) activity(w http.ResponseWriter, r *http.Request) {
 		}
 		days = min(n, 1000)
 	}
-	today := a.now().In(loc)
-	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -(days - 1))
-	rows, err := a.db.Query("SELECT at, kind FROM events WHERE student_id = ? AND at >= ? ORDER BY at DESC", s.ID, ts(start))
+	act, err := a.activityFor(s.ID, days)
 	if err != nil {
 		internal(w, err)
 		return
 	}
+	writeJSON(w, 200, act)
+}
+
+type Activity struct {
+	Days   []Day   `json:"days"`
+	Events []Event `json:"events"`
+}
+
+// eventsSince lista eventos (mais novos primeiro) a partir de um instante UTC (vazio = tudo).
+func (a *App) eventsSince(studentID int64, since string) ([]Event, error) {
+	rows, err := a.db.Query("SELECT at, kind, detail FROM events WHERE student_id = ? AND at >= ? ORDER BY at DESC, id DESC", studentID, since)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	counts := map[string]int{}
 	events := []Event{}
 	for rows.Next() {
 		var at, kind string
-		if err := rows.Scan(&at, &kind); err != nil {
-			internal(w, err)
-			return
+		var detail sql.NullString
+		if err := rows.Scan(&at, &kind, &detail); err != nil {
+			return nil, err
 		}
-		t := parseTS(at).In(loc)
-		// O quadradinho do dia conta entradas no app e treinos.
-		if kind == "login" || kind == "workout" {
-			counts[t.Format("2006-01-02")]++
+		ev := Event{At: parseTS(at).In(loc).Format(time.RFC3339), Kind: kind}
+		if detail.Valid && detail.String != "" {
+			ev.Detail = json.RawMessage(detail.String)
 		}
-		events = append(events, Event{At: t.Format(time.RFC3339), Kind: kind})
+		events = append(events, ev)
 	}
-	if err := rows.Err(); err != nil {
-		internal(w, err)
-		return
+	return events, rows.Err()
+}
+
+// activityFor monta o heatmap (dias no fuso de São Paulo) e a linha do tempo.
+func (a *App) activityFor(studentID int64, days int) (*Activity, error) {
+	today := a.now().In(loc)
+	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -(days - 1))
+	events, err := a.eventsSince(studentID, ts(start))
+	if err != nil {
+		return nil, err
+	}
+	counts := map[string]int{}
+	for _, ev := range events {
+		// O quadradinho do dia conta entradas no app e treinos.
+		if ev.Kind == "login" || ev.Kind == "workout" {
+			counts[ev.At[:10]]++
+		}
 	}
 	out := make([]Day, 0, days)
 	for d := start; len(out) < days; d = d.AddDate(0, 0, 1) {
 		k := d.Format("2006-01-02")
 		out = append(out, Day{Date: k, Count: counts[k]})
 	}
-	writeJSON(w, 200, map[string]any{"days": out, "events": events})
+	return &Activity{Days: out, Events: events}, nil
 }
 
 // ---------- lado do aluno ----------
@@ -670,21 +716,6 @@ func (a *App) studentLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"student": map[string]any{"id": id, "name": name}, "token": tok})
-}
-
-// Extra (fora do contrato): o aluno registra um treino com o token dele.
-func (a *App) studentWorkout(w http.ResponseWriter, r *http.Request) {
-	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	var id int64
-	if err := a.db.QueryRow("SELECT student_id FROM student_tokens WHERE token = ?", strings.TrimSpace(tok)).Scan(&id); err != nil {
-		writeErr(w, 401, "faça login como aluno")
-		return
-	}
-	if err := a.addEvent(id, "workout", a.now()); err != nil {
-		internal(w, err)
-		return
-	}
-	writeJSON(w, 201, map[string]any{"ok": true})
 }
 
 // ---------- demo ----------

@@ -52,6 +52,18 @@ CREATE TABLE IF NOT EXISTS anamneses (
 	source TEXT NOT NULL,
 	imported_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS plans (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+	trainer_id INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	notes TEXT NOT NULL DEFAULT '',
+	days_json TEXT NOT NULL DEFAULT '[]',
+	active INTEGER NOT NULL DEFAULT 1,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plans_student ON plans(student_id);
 CREATE TABLE IF NOT EXISTS outbox (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	trainer_id INTEGER,
@@ -96,6 +108,18 @@ func openDB(path string) (*sql.DB, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
+	}
+	// Migração aditiva: detalhe opcional (JSON) nos eventos, ex.: treino registrado.
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name = 'detail'").Scan(&n); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if n == 0 {
+		if _, err := db.Exec("ALTER TABLE events ADD COLUMN detail TEXT"); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return db, nil
 }

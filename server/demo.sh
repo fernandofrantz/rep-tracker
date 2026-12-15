@@ -33,3 +33,16 @@ echo "== activity 365"; curl -s "$B/students/$SID/activity?days=365" -H "$H" | J
 echo "== outbox"; curl -s $B/dev/outbox -H "$H" | J 'd[-1]["subject"] + "\n" + d[-1]["body"]'
 echo "== sem token"; curl -s $B/students
 echo "== aluno inexistente/de outro treinador"; curl -s $B/students/999999 -H "$H"
+
+echo "== POST ficha de treino (Marina)"
+PLAN=$(curl -s -X POST $B/students/$SID/plans -H "$H" -d '{"title":"Hipertrofia — fase 1","notes":"Aquecer 10 min na esteira. Cadência 2-0-2.","days":[{"name":"Treino A · Inferiores","exercises":[{"name":"Agachamento livre","sets":4,"reps":"8-10","load":"40 kg","rest_s":90},{"name":"Leg press 45°","sets":3,"reps":"12","load":"120 kg","rest_s":75},{"name":"Cadeira extensora","sets":3,"reps":"15","load":"35 kg","rest_s":60,"notes":"Segurar 1 s no topo"}]},{"name":"Treino B · Superiores","exercises":[{"name":"Supino reto com halteres","sets":4,"reps":"10","load":"14 kg","rest_s":90},{"name":"Puxada frente","sets":4,"reps":"10","load":"45 kg","rest_s":75},{"name":"Desenvolvimento","sets":3,"reps":"12","load":"10 kg","rest_s":60}]}]}')
+echo "$PLAN" | J '(d["id"], d["title"], [x["name"] for x in d["days"]], d["active"])'
+PLANID=$(echo "$PLAN" | J 'd["id"]')
+echo "== GET /students/$SID/plans"; curl -s $B/students/$SID/plans -H "$H" | J '[(p["id"], p["title"], p["active"]) for p in d]'
+echo "== PUT /plans/$PLANID"; curl -s -X PUT $B/plans/$PLANID -H "$H" -d '{"notes":"Aquecer 10 min. Progredir carga quando fizer todas as reps."}' | J 'd["notes"]'
+echo "== aluno: registra treino com detalhe"
+curl -s -X POST $B/student/workout -H "Authorization: Bearer $STOK" -d '{"plan_day":"Treino A · Inferiores","exercises_done":[{"name":"Agachamento livre","sets_done":4,"reps":"10","load":"42.5 kg"},{"name":"Leg press 45°","sets_done":3,"reps":"12","load":"120 kg"}]}'
+echo "== aluno: /student/me"; curl -s $B/student/me -H "Authorization: Bearer $STOK" | J '(d["student"]["name"], d["trainer"], d["active_plan"]["title"], d["stats"], len(d["activity"]["days"]))'
+echo "== treinador vê o detalhe na linha do tempo"; curl -s "$B/students/$SID/activity?days=1" -H "$H" | J 'd["events"][0]'
+echo "== aluno: export"; curl -s -D - -o /tmp/export.json $B/student/export -H "Authorization: Bearer $STOK" | grep -i disposition; python3 -c "import json; d=json.load(open('/tmp/export.json')); print(d['format'], len(d['events']), 'eventos', len(d['plans']), 'ficha(s)', 'anamnese' if d['anamnese'] else 'sem anamnese')"
+

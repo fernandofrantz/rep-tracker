@@ -12,6 +12,8 @@ cd server && go run .
 - Banco em `server/data/rep.db` (fora do git). Para começar do zero, apague `server/data/`.
 - Flags: `-addr :8787`, `-db data/rep.db`, `-root ..`.
 - Testes: `cd server && go test ./...`
+- Demonstração da API inteira com curl (servidor rodando): `./demo.sh`
+- App do aluno: http://localhost:8787/aluno/ (entra com e-mail + código de convite)
 
 Em segundo plano, com log:
 
@@ -31,11 +33,15 @@ Erros sempre como `{"error": "mensagem em pt-BR"}`. CORS liberado. Rotas do trei
 | `GET /students` | Lista de alunos com `last_seen_at`, `total_logins`, `logins_last_7d`, `has_anamnese`, `invite_code` |
 | `POST /students` `{name,email,phone?,goal?,birthdate?}` | Cria aluno e "envia" convite (log no stdout + tabela outbox). 201 |
 | `GET /students/{id}` | `{student, anamnese: {answers:[{question,answer}], source, imported_at} \| null}` |
-| `GET /students/{id}/activity?days=365` | Heatmap estilo GitHub `{days:[{date,count}], events:[{at,kind}]}`. `count` = entradas + treinos do dia (fuso de São Paulo) |
+| `GET /students/{id}/activity?days=365` | Heatmap estilo GitHub `{days:[{date,count}], events:[{at,kind,detail?}]}` (`detail` só em treinos registrados com detalhe). `count` = entradas + treinos do dia (fuso de São Paulo) |
 | `PUT /students/{id}/anamnese` `{answers}` | Grava anamnese manual (`source: "manual"`) |
 | `POST /anamnese/import` `{csv}` | Importa CSV do Google Forms. Cabeçalho = perguntas; casa cada linha com um aluno pela coluna de e-mail (cabeçalho com "mail") ou pelo nome. `{imported, unmatched, matched}`. Aceita também `Content-Type: text/csv` com o CSV cru, e separador `;` |
 | `POST /student/login` `{email, invite_code}` | Lado do aluno (sem token de treinador): registra uma entrada e devolve `{student:{id,name}, token}` |
-| `POST /student/workout` | Extra: com o token do aluno, registra um treino |
+| `GET /students/{id}/plans` / `POST /students/{id}/plans` | Fichas de treino do aluno. Corpo: `{title, notes, days:[{name, exercises:[{name, sets, reps, load, rest_s, notes}]}], active}`. Criar ou ativar uma ficha desativa as outras (uma ativa por aluno). `reps` e `load` aceitam número ou texto ("8-12", "40 kg") e voltam como texto |
+| `GET /plans/{id}` / `PUT /plans/{id}` / `DELETE /plans/{id}` | Lê, altera (só os campos enviados) ou apaga uma ficha |
+| `GET /student/me` | Token do aluno: `{student, trainer:{name,cref}, active_plan, activity:{days,events}, stats:{workouts_total, workouts_last_7d}}` |
+| `POST /student/workout` | Token do aluno: registra treino. Corpo opcional `{plan_day, exercises_done:[{name, sets_done, reps, load}]}`; o detalhe aparece como `detail` no evento |
+| `GET /student/export` | Token do aluno: baixa todo o histórico dele em JSON (`rep-tracker-export/v1`: perfil, anamnese, fichas, eventos). Portabilidade: o histórico é do aluno |
 | `GET /dev/outbox` | E-mails falsos enviados (com token: só os do treinador) |
 | `POST /dev/seed/{studentId}?days=90` | Gera ~90 dias de entradas e treinos falsos para o heatmap |
 | `GET /health` | `{ok:true}` |
