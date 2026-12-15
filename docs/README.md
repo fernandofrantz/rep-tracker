@@ -7,6 +7,7 @@ Pasta de contexto para quem for trabalhar no projeto (pessoas ou IA). Leia **só
 | `produto/visao.md` | Sempre que for decidir algo de produto. O que é o app, para quem e quais os pilares |
 | `produto/experiencia.md` | Organização das telas, botão único de treinar, módulos que a pessoa liga e desliga |
 | `produto/usuarios-e-papeis.md` | Contas, coach ↔ aluno, permissões, modelo de dados |
+| `produto/visao-personal.md` | MVP da visão do personal (cadastro, alunos, heatmap, anamnese por CSV): fluxo, dados, o que é falso e próximos passos |
 | `produto/modalidades.md` | Musculação agora, depois CrossFit (WODs, rodadas) e calistenia (isometrias, progressões) |
 | `produto/social.md` | Ideia de rede social estilo GymRats (grupos, feed, treinar com amigos) |
 | `produto/features.md` | O que existe, o que é parcial e o que falta (status por feature) |
