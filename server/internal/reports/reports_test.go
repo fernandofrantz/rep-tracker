@@ -1,7 +1,9 @@
 package reports
 
 import (
+	"context"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"rep-tracker/server/internal/forms"
 	"rep-tracker/server/internal/insights"
 	"rep-tracker/server/internal/platform/db"
+	"rep-tracker/server/internal/sessions"
 )
 
 func TestWeeklyDemo(t *testing.T) {
@@ -53,3 +56,67 @@ func TestWeekStart(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWeeklyCountsOnlyRealWorkouts(t *testing.T) {
+	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	ctx := context.Background()
+	if err := sessions.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC) // terça
+	ts := func(h int) string { return now.Add(time.Duration(h) * time.Hour).Format(time.RFC3339Nano) }
+	must := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := d.Exec(q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	tid := must(`INSERT INTO trainers(email, password_hash, created_at) VALUES ('p@x', 'h', ?)`, ts(-100))
+	sid := must(`INSERT INTO students(trainer_id, name, email, invite_code, created_at) VALUES (?, 'Lucas', 'l@x', 'c1', ?)`, tid, ts(-500))
+
+	session := func(tipo, motivo string, auto bool, exercises string) int64 {
+		return must(`INSERT INTO workout_sessions(student_id, tipo, started_at, last_activity_at, ended_at, auto_encerrada, motivo, exercises_json)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, sid, tipo, ts(-3), ts(-3), ts(-2), auto, motivo, exercises)
+	}
+	event := func(detail string) {
+		must(`INSERT INTO events(student_id, kind, at, detail) VALUES (?, 'workout', ?, ?)`, sid, ts(-2), detail)
+	}
+	fromSession := func(id int64, extra string) {
+		event(`{"session_id":` + itoa(id) + extra + `}`)
+	}
+
+	// 1 treino de verdade.
+	fromSession(session("musculacao", "manual", false, `[{"name":"Supino"}]`), `,"tipo":"musculacao","auto_encerrada":false`)
+	// Abriu e começou outra: encerrada como nova_sessao, sem exercício.
+	fromSession(session("musculacao", "nova_sessao", true, ""), `,"tipo":"musculacao","auto_encerrada":true,"exercises_done":[]`)
+	// Esqueceu aberta e fechou sozinha sem registrar nada.
+	fromSession(session("musculacao", "inatividade", true, "[]"), `,"tipo":"musculacao","auto_encerrada":true,"exercises_done":[]`)
+	// Descartada não deveria ter evento, mas se tiver, não conta.
+	fromSession(session("musculacao", "descartada", false, ""), `,"tipo":"musculacao"`)
+	// Contam: cardio da sessão, musculação esquecida mas com exercícios, evento antigo sem sessão.
+	fromSession(session("cardio", "manual", false, ""), `,"tipo":"cardio","kind":"cardio","minutes":45`)
+	fromSession(session("musculacao", "inatividade", true, `[{"name":"Remada"}]`), `,"tipo":"musculacao","auto_encerrada":true`)
+	event("")
+	// Semana passada: um evento antigo.
+	must(`INSERT INTO events(student_id, kind, at, detail) VALUES (?, 'workout', ?, '')`, sid, now.AddDate(0, 0, -7).Format(time.RFC3339Nano))
+
+	rep, err := New(d, func() time.Time { return now }, insights.New(d, func() time.Time { return now }, nil)).build(tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rep.Treinos["esta_semana"]; got != 4 {
+		t.Errorf("treinos esta semana = %d, esperava 4 (1 real + cardio + esquecida com exercícios + antigo)", got)
+	}
+	if len(rep.Alunos) != 1 || rep.Alunos[0].ThisWeek != 4 {
+		t.Errorf("aluno: %+v", rep.Alunos)
+	}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

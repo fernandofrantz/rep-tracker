@@ -95,9 +95,13 @@ func (s *Service) build(trainerID int64) (*Report, error) {
 		a     Action
 	}
 	var cands []cand
+	workouts, err := s.loadWorkouts(trainerID)
+	if err != nil {
+		return nil, err
+	}
 	for _, f := range facts {
 		tw, lw := 0, 0
-		for _, t := range f.Workouts() {
+		for _, t := range workouts[f.ID] {
 			switch {
 			case !t.Before(thisStart) && t.Before(nextStart):
 				tw++

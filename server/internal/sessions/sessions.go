@@ -218,10 +218,23 @@ func (r row) out() Session {
 	if r.ended != nil {
 		e := kit.Out(*r.ended)
 		s.EndedAt = &e
-		m := int(r.ended.Sub(r.started).Round(time.Minute) / time.Minute)
+		m := r.durationMin()
 		s.DurationMin = &m
 	}
 	return s
+}
+
+// durationMin é a duração em minutos de uma sessão encerrada.
+// Regra: se o aluno informou minutes (cardio), vale o que ele informou;
+// senão, o tempo entre início e fim.
+func (r row) durationMin() int {
+	if r.minutes != nil {
+		return *r.minutes
+	}
+	if r.ended == nil {
+		return 0
+	}
+	return int(r.ended.Sub(r.started).Round(time.Minute) / time.Minute)
 }
 
 func (s *Service) open(ctx context.Context, studentID int64) ([]row, error) {
@@ -255,7 +268,28 @@ func (s *Service) get(ctx context.Context, studentID, id int64) (row, error) {
 	return r, err
 }
 
-// close grava o fim e loga o treino na linha do tempo.
+// countsAsWorkout diz se a sessão encerrada entra na linha do tempo (heatmap,
+// insights, relatório semanal) como treino.
+//
+// Não contam: a substituída quando o aluno começou outra sessão (nova_sessao) e
+// a musculação encerrada sozinha sem nenhum exercício registrado. Cardio
+// esquecido conta, porque o próprio tempo aberto já é a atividade.
+func (r row) countsAsWorkout() bool {
+	if r.motivo == MotivoNovaSessao || r.motivo == MotivoDescartada {
+		return false
+	}
+	if r.tipo == Musculacao && r.auto && !hasExercises(r.exercises) {
+		return false
+	}
+	return true
+}
+
+func hasExercises(raw json.RawMessage) bool {
+	var list []json.RawMessage
+	return len(raw) > 0 && json.Unmarshal(raw, &list) == nil && len(list) > 0
+}
+
+// close grava o fim e, se foi treino de verdade, loga na linha do tempo.
 func (s *Service) close(ctx context.Context, r row, end time.Time, motivo string, auto bool, in FinishInput) (row, error) {
 	r.ended, r.motivo, r.auto = &end, motivo, auto
 	if in.Modality != "" {
@@ -286,8 +320,13 @@ func (s *Service) close(ctx context.Context, r row, end time.Time, motivo string
 	if err != nil {
 		return r, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n, err := res.RowsAffected(); err != nil {
+		return r, err
+	} else if n == 0 {
 		return s.get(ctx, r.studentID, r.id) // outro caminho já fechou: não loga duas vezes
+	}
+	if !r.countsAsWorkout() {
+		return r, nil
 	}
 	return r, s.deps.Workout.LogWorkout(ctx, r.studentID, end, WorkoutDetail(r))
 }
@@ -296,19 +335,11 @@ func (s *Service) close(ctx context.Context, r row, end time.Time, motivo string
 // (cardio: kind/modality/minutes/distance_km; musculação: plan_day/exercises_done/plan_id),
 // mais os campos da sessão.
 func WorkoutDetail(r row) map[string]any {
-	dur := 0
-	if r.ended != nil {
-		dur = int(r.ended.Sub(r.started).Round(time.Minute) / time.Minute)
-	}
-	d := map[string]any{"session_id": r.id, "tipo": string(r.tipo), "duracao_min": dur, "auto_encerrada": r.auto}
+	d := map[string]any{"session_id": r.id, "tipo": string(r.tipo), "duracao_min": r.durationMin(), "auto_encerrada": r.auto}
 	if r.tipo == Cardio {
 		d["kind"] = "cardio"
 		d["modality"] = r.modality
-		m := dur
-		if r.minutes != nil {
-			m = *r.minutes
-		}
-		d["minutes"] = m
+		d["minutes"] = r.durationMin()
 		if r.distance != nil {
 			d["distance_km"] = strconv.FormatFloat(kit.Round(*r.distance, 2), 'f', -1, 64)
 		}

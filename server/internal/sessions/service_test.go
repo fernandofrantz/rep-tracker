@@ -51,19 +51,21 @@ func TestEsquecidoAbertoFechaSozinho(t *testing.T) {
 	if err != nil || act != nil {
 		t.Fatalf("sessão deveria ter fechado: %+v %v", act, err)
 	}
-	if len(lg.calls) != 1 {
-		t.Fatalf("treino logado %d vezes", len(lg.calls))
+	// Fechou pela última atividade + 10 min de folga: 40 + 10 = 50 min.
+	h, err := s.History(ctx, st.ID, clk.Now().Add(-10*24*time.Hour), 10)
+	if err != nil || len(h) != 1 || !h[0].AutoEncerrada || *h[0].DurationMin != 50 {
+		t.Fatalf("histórico: %+v %v", h, err)
 	}
-	d := lg.calls[0].detail
-	if d["duracao_min"] != 50 || d["auto_encerrada"] != true || d["plan_day"] != "A - Peito" {
-		t.Fatalf("detalhe: %v", d)
+	// Esquecida sem nenhum exercício registrado não vira treino na linha do tempo.
+	if len(lg.calls) != 0 {
+		t.Fatalf("treino logado %d vezes", len(lg.calls))
 	}
 	// Terminar depois não loga de novo.
 	if _, err := s.Finish(ctx, st, sess.ID, FinishInput{}); err == nil {
 		t.Fatal("finish de sessão encerrada deveria falhar")
 	}
-	if len(lg.calls) != 1 {
-		t.Fatal("logou duas vezes")
+	if len(lg.calls) != 0 {
+		t.Fatal("logou depois de encerrada")
 	}
 }
 
@@ -82,7 +84,11 @@ func TestNovaSessaoFechaAnterior(t *testing.T) {
 	if err != nil || f.AutoEncerrada || *f.DurationMin != 25 {
 		t.Fatalf("cardio: %+v %v", f, err)
 	}
-	d := lg.calls[1].detail
+	// A substituída (nova_sessao) não entra na linha do tempo como treino.
+	if len(lg.calls) != 1 {
+		t.Fatalf("treinos logados = %d, esperava só o cardio", len(lg.calls))
+	}
+	d := lg.calls[0].detail
 	if d["kind"] != "cardio" || d["modality"] != "Esteira" || d["minutes"] != 25 || d["distance_km"] != "4.2" {
 		t.Fatalf("detalhe cardio fora do formato de /student/workout: %v", d)
 	}
@@ -146,5 +152,74 @@ func TestDescartarNaoContaTreino(t *testing.T) {
 	}
 	if _, err := s.Cancel(ctx, kit.Student{ID: 11}, a.ID); err == nil {
 		t.Fatal("aluno errado cancelou")
+	}
+}
+
+func TestCardioDuracaoUsaMinutosInformados(t *testing.T) {
+	s, clk, lg, _ := setup(t)
+	ctx, st := context.Background(), kit.Student{ID: 10, TrainerID: 1}
+	a, _, _ := s.Start(ctx, st, StartInput{Tipo: Cardio})
+	clk.Add(time.Minute) // registrou depois: o relógio da sessão marca ~1 min
+	mins := 45
+	f, err := s.Finish(ctx, st, a.ID, FinishInput{Modality: "corrida", Minutes: &mins})
+	if err != nil || f.DurationMin == nil || *f.DurationMin != 45 {
+		t.Fatalf("duracao_min do cardio = %v, esperava os 45 informados (%v)", f.DurationMin, err)
+	}
+	if d := lg.calls[0].detail; d["duracao_min"] != 45 || d["minutes"] != 45 {
+		t.Fatalf("evento: %v", d)
+	}
+	h, err := s.History(ctx, st.ID, clk.Now().Add(-time.Hour), 10)
+	if err != nil || len(h) != 1 || *h[0].DurationMin != 45 {
+		t.Fatalf("histórico: %+v %v", h, err)
+	}
+
+	// Sem minutos informados, vale o tempo entre início e fim.
+	clk.Add(time.Hour)
+	b, _, _ := s.Start(ctx, st, StartInput{Tipo: Cardio})
+	clk.Add(30 * time.Minute)
+	g, err := s.Finish(ctx, st, b.ID, FinishInput{Modality: "bike"})
+	if err != nil || *g.DurationMin != 30 {
+		t.Fatalf("cardio sem minutes: %v %v", g.DurationMin, err)
+	}
+}
+
+func TestSessaoSubstituidaOuVaziaNaoViraTreino(t *testing.T) {
+	s, clk, lg, _ := setup(t)
+	ctx, st := context.Background(), kit.Student{ID: 10, TrainerID: 1}
+	// Abriu por engano e começou outra.
+	s.Start(ctx, st, StartInput{Tipo: Musculacao})
+	clk.Add(2 * time.Minute)
+	_, closed, _ := s.Start(ctx, st, StartInput{Day: "A", Tipo: Musculacao})
+	if closed == nil || closed.Motivo != MotivoNovaSessao {
+		t.Fatalf("anterior: %+v", closed)
+	}
+	// Esqueceu aberta sem registrar nada.
+	clk.Add(5 * time.Hour)
+	if _, err := s.Active(ctx, st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(lg.calls) != 0 {
+		t.Fatalf("sessões sem treino logadas: %v", lg.calls)
+	}
+	// Um treino de verdade.
+	c, _, _ := s.Start(ctx, st, StartInput{Day: "A", Tipo: Musculacao})
+	clk.Add(40 * time.Minute)
+	if _, err := s.Finish(ctx, st, c.ID, FinishInput{ExercisesDone: []byte(`[{"name":"Supino","sets_done":3}]`)}); err != nil {
+		t.Fatal(err)
+	}
+	// Esquecida, mas com exercícios registrados: conta.
+	d, _, _ := s.Start(ctx, st, StartInput{Day: "B", Tipo: Musculacao})
+	clk.Add(time.Minute)
+	if _, err := s.deps.DB.ExecContext(ctx, `UPDATE workout_sessions SET exercises_json = '[{"name":"Remada"}]' WHERE id = ?`, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	clk.Add(5 * time.Hour)
+	s.Active(ctx, st.ID)
+	// Cardio esquecido conta.
+	s.Start(ctx, st, StartInput{Tipo: Cardio})
+	clk.Add(5 * time.Hour)
+	s.Active(ctx, st.ID)
+	if len(lg.calls) != 3 {
+		t.Fatalf("treinos logados = %d, esperava 3: %v", len(lg.calls), lg.calls)
 	}
 }
