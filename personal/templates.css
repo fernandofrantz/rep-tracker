@@ -1,0 +1,13 @@
+.tpl-card{display:grid;gap:8px;text-align:left;width:100%;padding:16px;border-radius:18px;border:1px solid var(--line);background:var(--panel);transition:border-color .2s,transform .25s var(--pop)}
+.tpl-card:hover{border-color:var(--hover-line,#3b413e)}.tpl-card:active{transform:scale(.98)}
+.tpl-card b{font-size:17px}
+.tpl-days{display:flex;flex-wrap:wrap;gap:6px}
+.tpl-day{display:grid;gap:10px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--panel)}
+.tpl-days-edit{display:grid;gap:12px}
+.tpl-pick{display:grid;gap:8px;margin:8px 0}
+.tpl-opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.tpl-opt:has(input:checked){border-color:var(--acc-line,#c6f43233);background:var(--acc-soft,#c6f4321c)}
+.tpl-opt span{display:grid;gap:2px}
+.tpl-opt input{accent-color:var(--acc)}
+.calm{display:grid;gap:14px;justify-items:center;text-align:center;padding:48px 20px}
+.calm .btn{min-width:220px}

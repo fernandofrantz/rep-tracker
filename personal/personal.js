@@ -115,7 +115,7 @@ let me = JSON.parse(localStorage.getItem(ME) || 'null');
 const routes = [
   [/^#\/entrar$/, () => vAuth('login')], [/^#\/criar$/, () => vAuth('signup')],
   [/^#\/bem-vindo$/, () => vOnboarding(true)], [/^#\/perfil$/, () => vOnboarding(false)],
-  [/^#\/novo$/, vNew], [/^#\/biblioteca$/, () => vLib()], [/^#\/biblioteca\/([^/]+)$/, m => vLib(decodeURIComponent(m[1]))], [/^#\/anamnese$/, vForms], [/^#\/aluno\/([^/]+)(?:\/([a-z]+))?$/, m => vStudent(decodeURIComponent(m[1]), m[2])], [/^(#\/?)?$/, vDash],
+  [/^#\/novo$/, vNew], [/^#\/treinos$/, vTemplates], [/^#\/biblioteca$/, () => vLib()], [/^#\/biblioteca\/([^/]+)$/, m => vLib(decodeURIComponent(m[1]))], [/^#\/anamnese$/, vForms], [/^#\/aluno\/([^/]+)(?:\/([a-z]+))?$/, m => vStudent(decodeURIComponent(m[1]), m[2])], [/^(#\/?)?$/, vDash],
 ];
 let navId = 0;
 async function route() {
@@ -135,14 +135,14 @@ function vError(e) {
 /* ---------- topo ---------- */
 function topbar(left) {
   return '<header class="top">' + (left || '<a href="#/" class="brand" style="color:inherit;text-decoration:none"><span class="brand-mark"></span><span>rep<span class="brand-dot">·</span>tracker</span><span class="chip">Personal</span></a>') +
-    '<nav class="topnav"><a href="#/"' + (/^#\/?$|^#\/aluno|^$/.test(location.hash) ? ' aria-current="page"' : '') + '>Alunos</a><a href="#/biblioteca"' + (location.hash === '#/biblioteca' ? ' aria-current="page"' : '') + '>Biblioteca</a><a href="#/anamnese"' + (location.hash === '#/anamnese' ? ' aria-current="page"' : '') + '>Anamnese</a></nav><button class="iconbtn bell" id="bellBtn" aria-label="Notificações">' + ic('bell') + '<span class="badge" id="bellBadge"' + (notif.unread ? '' : ' hidden') + '>' + (notif.unread > 9 ? '9+' : notif.unread) + '</span></button><div class="menu"><button class="ava" id="meBtn" aria-label="Sua conta" style="--c:var(--acc)">' + esc(initials(me && (me.name || me.email))) + '</button></div></header>';
+    '<nav class="topnav"><a href="#/"' + (/^#\/?$|^#\/aluno|^$/.test(location.hash) ? ' aria-current="page"' : '') + '>Alunos</a><a href="#/treinos"' + (location.hash === '#/treinos' ? ' aria-current="page"' : '') + '>Meus treinos</a><a href="#/biblioteca"' + (location.hash === '#/biblioteca' ? ' aria-current="page"' : '') + '>Biblioteca</a><a href="#/anamnese"' + (location.hash === '#/anamnese' ? ' aria-current="page"' : '') + '>Anamnese</a></nav><button class="iconbtn bell" id="bellBtn" aria-label="Notificações">' + ic('bell') + '<span class="badge" id="bellBadge"' + (notif.unread ? '' : ' hidden') + '>' + (notif.unread > 9 ? '9+' : notif.unread) + '</span></button><div class="menu"><button class="ava" id="meBtn" aria-label="Sua conta" style="--c:var(--acc)">' + esc(initials(me && (me.name || me.email))) + '</button></div></header>';
 }
 function bindTop() {
   const bb = $('#bellBtn'); if (bb) bb.onclick = openNotif; notifStart();
   const b = $('#meBtn'); if (!b) return;
   b.onclick = e => {
     e.stopPropagation(); const box = b.parentElement; const open = $('.menu-pop', box); if (open) return open.remove();
-    box.insertAdjacentHTML('beforeend', '<div class="menu-pop"><div class="who"><b>' + esc(me && me.name || 'Personal') + '</b><div class="small mut">' + esc(me && me.email || '') + '</div></div><button data-go="#/perfil">Editar meu perfil</button><button data-go="#/novo">Registrar aluno</button><button data-go="#/biblioteca">Biblioteca de exercícios</button><button data-go="#/anamnese">Configure sua anamnese</button><button id="outBtn" style="color:var(--bad)">Sair</button></div>');
+    box.insertAdjacentHTML('beforeend', '<div class="menu-pop"><div class="who"><b>' + esc(me && me.name || 'Personal') + '</b><div class="small mut">' + esc(me && me.email || '') + '</div></div><button data-go="#/perfil">Editar meu perfil</button><button data-go="#/novo">Registrar aluno</button><button data-go="#/treinos">Meus treinos</button><button data-go="#/biblioteca">Biblioteca de exercícios</button><button data-go="#/anamnese">Configure sua anamnese</button><button id="outBtn" style="color:var(--bad)">Sair</button></div>');
     $$('[data-go]', box).forEach(x => x.onclick = () => location.hash = x.dataset.go);
     $('#outBtn').onclick = () => logout();
   };
@@ -229,6 +229,9 @@ async function vDash() {
   me = { ...me, ...(m || {}) }; localStorage.setItem(ME, JSON.stringify(me));
   if (!me.name) { location.replace('#/bem-vindo'); return; }
   const st = Array.isArray(list) ? list : (list && list.students) || [];
+  if (!st.length) { // primeira impressão calma: nada de painel vazio
+    app.innerHTML = '<div class="shell">' + topbar() + '<section class="calm rise"><h1>Bem-vindo, <em>' + esc(firstName(me.name)) + '.</em></h1><p class="mut">Comece pelo primeiro aluno. Seus treinos prontos já estão te esperando.</p><a class="btn pri" href="#/novo">' + ic('plus') + 'Adicionar aluno</a><a class="btn" href="#/treinos">Ver meus treinos</a></section></div>'; bindTop(); return;
+  }
   const crmRows = crm && Array.isArray(crm.students) ? new Map(crm.students.map(x => [String(x.id), x])) : null;
   const acts = await Promise.all(st.slice(0, 40).map(s => optional('/students/' + encodeURIComponent(s.id) + '/activity?days=365')));
   if (my !== navId) return;
@@ -320,15 +323,19 @@ function vNew() {
     '<div class="row2"><label class="field"><span class="lbl">Telefone <span class="opt">· opcional</span></span><input id="sPhone" type="tel" placeholder="(51) 90000-0000"></label>' +
     '<label class="field"><span class="lbl">Nascimento <span class="opt">· opcional</span></span><input id="sBirth" type="date"></label></div>' +
     '<label class="field"><span class="lbl">Objetivo <span class="opt">· opcional</span></span><input id="sGoal" list="goals" placeholder="Ex.: Hipertrofia"><datalist id="goals"><option>Hipertrofia</option><option>Emagrecimento</option><option>Condicionamento</option><option>Saúde e qualidade de vida</option><option>Performance esportiva</option><option>Reabilitação</option></datalist></label>' +
-    '<p class="err" id="stErr" hidden></p><button class="btn pri full" type="submit">' + ic('mail') + 'Registrar e enviar convite</button></form></div></div>';
-  bindTop(); $('#sName').focus();
+    '<div class="field" id="tplPick"></div><p class="err" id="stErr" hidden></p><button class="btn pri full" type="submit">' + ic('mail') + 'Registrar e enviar convite</button></form></div></div>';
+  bindTop(); $('#sName').focus(); tplPicker($('#tplPick'));
   $('#stForm').addEventListener('submit', async ev => {
     ev.preventDefault(); const b = ev.target.querySelector('[type=submit]'); const err = $('#stErr'); err.hidden = true;
     const body = { name: $('#sName').value.trim(), email: $('#sEmail').value.trim(), phone: $('#sPhone').value.trim(), goal: $('#sGoal').value.trim(), birthdate: $('#sBirth').value };
     if (!body.name) return showErr(err, new Error('Coloque o nome do aluno.'));
     if (!/^\S+@\S+\.\S+$/.test(body.email)) return showErr(err, new Error('Confira o e-mail do aluno: o convite vai pra ele.'));
     busy(b, true, 'Registrando…');
-    try { const r = await api('/students', { method: 'POST', body }); vInvited((r && (r.student || r)) || body); }
+    try {
+      const r = await api('/students', { method: 'POST', body }); const stu = (r && (r.student || r)) || body; const tid = tplPicked();
+      if (tid && stu.id) { try { await api('/plan-templates/' + tid + '/apply', { method: 'POST', body: { student_id: stu.id } }); toast('Ficha criada a partir do modelo'); } catch (e2) { toast('Aluno registrado, mas a ficha não foi criada: ' + e2.message); } }
+      vInvited(stu);
+    }
     catch (e) { busy(b, false); showErr(err, e); }
   });
 }
