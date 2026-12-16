@@ -60,10 +60,10 @@ button{cursor:pointer}
 /* campos */
 .form{display:grid;gap:14px}
 .field{display:grid;gap:7px}
-.field input,.field textarea,.field select{width:100%;min-height:50px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);outline:none;transition:border-color .2s,box-shadow .2s}
+.field input:where(:not([type=radio],[type=checkbox])),.field textarea,.field select{width:100%;min-height:50px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);outline:none;transition:border-color .2s,box-shadow .2s}
 .field textarea{min-height:120px;resize:vertical;line-height:1.4}
 .field input::placeholder,.field textarea::placeholder{color:var(--faint)}
-.field input:focus,.field textarea:focus{border-color:var(--acc);box-shadow:0 0 0 4px #c6f4321f}
+.field input:where(:not([type=radio],[type=checkbox])):focus,.field textarea:focus{border-color:var(--acc);box-shadow:0 0 0 4px #c6f4321f}
 .field .opt{font-weight:500;text-transform:none;letter-spacing:0;color:var(--faint)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .code-in{font-family:"Barlow Condensed",Inter,sans-serif;font-size:24px!important;letter-spacing:.18em;text-transform:uppercase;font-weight:700}
@@ -199,6 +199,7 @@ button.ava{border:0}
 .tl-ev{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:8px 0;position:relative}
 .tl-ev::before{content:"";position:absolute;left:17.5px;top:-8px;bottom:-8px;width:1px;background:var(--line)}
 .tl-ic{position:relative;z-index:1;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--panel2);box-shadow:0 0 0 4px var(--panel);color:var(--mut)}
+.tl-ic>.ico,.pm-ic>.ico{width:20px;height:20px}
 .tl-ic.login{color:var(--acc);background:#c6f4321a}
 .tl-ic.workout{color:var(--ink);background:var(--panel2)}
 .tl-ic.anamnese{color:var(--mut)}
@@ -336,7 +337,7 @@ button.stat:hover{border-color:#3b413e}button.stat:active{transform:scale(.985)}
 .quick{display:grid;gap:10px;margin-top:26px}
 .qcard{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;transition:border-color .2s var(--ease)}
 .qcard:hover{border-color:#3b413e}
-.qcard span{display:block;font-size:13px;color:var(--mut)}
+.qcard>div>span{display:block;font-size:13px;color:var(--mut)}
 .qcard>.ico{color:var(--faint)}
 .topnav{display:none}
 /* ---------- perfil (mockup) ---------- */
@@ -447,7 +448,8 @@ button.ex-row:hover .or-t b{color:var(--acc)}
 .fday .lbl{margin-bottom:4px}
 .fex{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;margin:0 -10px;border-radius:10px;font-size:14px;cursor:pointer}
 .fex:hover{background:var(--panel2)}
-.fex span:last-child{color:var(--mut);font-size:13px;white-space:nowrap}
+.fex span:last-child{color:var(--mut)}
+.fex>span:last-child{font-size:13px;white-space:nowrap}
 .nvid{grid-column:2/-1;justify-self:start;margin-top:4px;padding:4px 10px;border-radius:999px;background:var(--acc-soft);color:var(--acc);font-size:12.5px;font-weight:650}
 /* ---------- sugestão de carga / semana ---------- */
 .sg-note{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--panel2);font-size:13.5px;color:var(--mut);margin-bottom:10px}
