@@ -257,7 +257,6 @@ async function vDash() {
     '<button class="stat rise" data-f="pend" style="--k:3"><span class="lbl">Pendências</span><span class="num' + (pend ? ' warn' : '') + '">' + pend + '</span><span class="cap">convite ou anamnese</span></button></section>' +
     (alerts.length ? '<section class="alerts rise" style="--k:4" aria-label="Alertas"><span class="lbl">Pra olhar hoje</span><div class="alert-row">' + alerts.map(a => '<a class="achip ' + (a.sev === 'bad' ? 'bad' : a.sev === 'pend' ? 'warn' : 'mid') + '" href="#/aluno/' + encodeURIComponent(a.id) + '"><span class="dot"></span><b>' + esc(firstName(a.name)) + '</b><span>' + esc(a.t) + '</span></a>').join('') + '</div></section>' : '') +
     '<div id="weekBox"></div>' + '<div class="sec-h rise" style="--k:4"><h2>Meus alunos</h2><a class="btn pri sm" href="#/novo" id="newBtn">' + ic('plus') + 'Registrar aluno</a></div>' +
-    (st.length ? '<div class="filters rise" style="--k:5" role="group" aria-label="Filtro">' + [['todos', 'Todos', st.length], ['risco', 'Em risco', cnt('risk')], ['pend', 'Pendentes', pend], ['ativos', 'Ativos', cnt('ok')]].map(f => '<button class="fchip" data-f="' + f[0] + '" aria-pressed="' + (crmFilter === f[0]) + '">' + f[1] + ' <span>' + f[2] + '</span></button>').join('') + '</div>' : '') +
     (st.length > 4 ? '<label class="search rise" style="--k:5">' + ic('search') + '<input id="q" type="search" placeholder="Buscar por nome ou código" aria-label="Buscar aluno"></label>' : '') +
     '<div class="crm" id="list"></div>' +
     '<details class="quick-more rise" style="--k:7"><summary>Biblioteca e anamnese</summary><div class="quick"><a class="qcard" href="#/biblioteca"><span class="tl-ic">' + ic('workout') + '</span><div><b>Biblioteca de exercícios</b><span>Global + os teus</span></div>' + ic('chev') + '</a><a class="qcard" href="#/anamnese"><span class="tl-ic">' + ic('anamnese') + '</span><div><b>Configure sua anamnese</b><span>Google Forms, modelo pronto</span></div>' + ic('chev') + '</a></div></details></div>';
@@ -275,7 +274,7 @@ async function vDash() {
       : crmFilter === 'risco' ? '<div class="empty"><h3>Ninguém em risco agora</h3><p>Bom sinal. Quando alguém sumir, aparece aqui.</p></div>'
       : '<div class="empty"><h3>Ninguém aqui</h3><p>Nenhum aluno nesse filtro agora.</p></div>';
     const c = $('#clrQ'); if (c) c.onclick = () => { $('#q').value = ''; draw(); };
-    $$('.fchip').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === crmFilter));
+    $$('.stat[data-f]').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === crmFilter));
   };
   $$('.fchip, .stat[data-f]').forEach(b => b.onclick = () => { crmFilter = crmFilter === b.dataset.f && b.classList.contains('stat') ? 'todos' : b.dataset.f; draw(); });
   draw();
@@ -411,7 +410,7 @@ const meta = sum && sum.meta_semanal, tps = sum && sum.treinos_por_semana;
     '<section class="tabpane" data-pane="resumo"><div class="card"><div class="panel-h"><div><h2>Frequência de treino</h2><div class="sub">' + (total ? plural(total, 'registro', 'registros') + ' no último ano' : 'Último ano') + '</div></div></div>' +
       (total ? heatmap(days) + '<p class="small faint" style="margin:8px 0 0">Cada quadrado é um dia, como o gráfico de contribuições do GitHub.</p>' : '<div class="empty slim"><h3>Ainda sem treinos registrados</h3><p>Assim que ele treinar, os dias aparecem aqui.</p></div>') + '</div>' +
       '<section class="card" id="insCard"></section></section>' +
-    '<section class="tabpane" data-pane="treino"><section class="card" id="plansCard"><div class="panel-h"><h2>Ficha de treino</h2></div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<details class="an-sec ficha" open><summary><span><span class="tl-ic" style="display:inline-grid;vertical-align:middle;margin-right:10px">' + ic('workout') + '</span>' + esc(p.title || p.name || 'Ficha') + '</span><span class="small faint">' + esc(Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : '') + '</span></summary>' + (p.days || []).map(d => '<div class="fday"><span class="lbl">' + esc(d.name || '') + '</span>' + (d.exercises || []).map(e => '<div class="fex" data-ex="' + esc(e.name) + '"><b>' + esc(e.name) + '<span class="vslot">' + (e.video_url ? ' <span class="vbadge">▶</span>' : '') + '</span></b><span>' + esc([e.sets && e.reps ? e.sets + '×' + e.reps : '', e.load].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>').join('') + '</details>').join('') + '</div>' : '<p class="mut" style="margin:0">Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</p>') + '</section><div id="treinoExtra" class="tabstack"></div></section>' +
+    '<section class="tabpane" data-pane="treino"><section class="card" id="plansCard"><div class="panel-h"><h2>Ficha de treino</h2></div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<details class="an-sec ficha" open><summary><span><span class="tl-ic" style="display:inline-grid;vertical-align:middle;margin-right:10px">' + ic('workout') + '</span>' + esc(p.title || p.name || 'Ficha') + '</span><span class="small faint">' + esc([tplMeta(p), Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : ''].filter(Boolean).join(' · ')) + '</span></summary>' + (p.days || []).map(d => '<div class="fday"><span class="lbl">' + esc(d.name || '') + '</span>' + (d.exercises || []).map(e => '<div class="fex" data-ex="' + esc(e.name) + '"><b>' + esc(e.name) + '<span class="vslot">' + (e.video_url ? ' <span class="vbadge">▶</span>' : '') + '</span></b><span>' + esc([e.sets && e.reps ? e.sets + '×' + e.reps : '', e.load].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>').join('') + '<button class="btn ghost sm fedit" type="button" data-plan="' + esc(p.id) + '">Editar ficha</button></details>').join('') + '</div>' : '<p class="mut" style="margin:0">Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</p>') + '</section><div id="treinoExtra" class="tabstack"></div></section>' +
     '<section class="tabpane" data-pane="corpo"><div id="corpoBox" class="tabstack"><div class="skel" style="height:180px"></div></div></section>' +
     '<section class="tabpane" data-pane="checkins"><div id="ckBox" class="tabstack"><div class="skel" style="height:160px"></div></div></section>' +
     '<section class="tabpane" data-pane="anamnese"><div id="flags"></div><section class="card" id="anCard"></section></section>' +
@@ -419,6 +418,7 @@ const meta = sum && sum.meta_semanal, tps = sum && sum.treinos_por_semana;
     '</div></div>';
   bindTop();
   showTab(tab);
+  $$('.fedit').forEach(b => b.onclick = () => tplForm(pl.find(p => String(p.id) === b.dataset.plan), route, true));
   $$('.tab').forEach(b => b.onclick = () => { history.replaceState(null, '', '#/aluno/' + enc + (b.dataset.tab === 'resumo' ? '' : '/' + b.dataset.tab)); showTab(b.dataset.tab); });
   drawTimeline(events, 12);
   drawAnamnese(s, an); drawFlags(an);
@@ -932,15 +932,6 @@ function splitDayName(split, i) {
   if (split === 'Full body') return 'Full body ' + LETTERS[i % 6];
   return '';
 }
-const exLine = e => e.name + (e.sets ? ' ' + e.sets + 'x' + (e.reps || '') : '');
-function parseExLines(text, orig) {
-  return text.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => {
-    const m = l.match(/^(.*?)\s+(\d+)\s*[x×]\s*(\S.*?)\s*$/);
-    const e = m ? { name: m[1].trim(), sets: +m[2], reps: m[3] } : { name: l, sets: 0, reps: '' };
-    const o = (orig || [])[i];
-    return o && o.name === e.name ? { ...o, sets: e.sets, reps: e.reps } : e;
-  });
-}
 const tplMeta = t => [t.frequency ? t.frequency + 'x por semana' : '', t.split && t.split !== 'Livre' ? t.split : ''].filter(Boolean).join(' · ');
 let tplCache = null;
 async function loadTemplates(force) { if (!tplCache || force) tplCache = await api('/plan-templates'); return tplCache; }
@@ -961,39 +952,72 @@ async function vTemplates() {
   draw();
 }
 
-function tplForm(t, done) {
-  const isNew = !t;
-  const st = { freq: t ? t.frequency : 3, split: t ? t.split : 'ABC', days: t ? t.days.map(d => ({ name: d.name, text: d.exercises.map(exLine).join('\n'), orig: d.exercises })) : [] };
-  const fit = () => { // ajusta o número de dias à frequência e ao nome da divisão
+/* editor de dias com a biblioteca: busca, séries, reps e carga por exercício */
+let libAll = null;
+async function libList() { if (!libAll) { const r = await optional('/exercises'); const l = Array.isArray(r) ? r : (r && r.exercises) || []; if (l.length) libAll = l; return l; } return libAll; }
+const dxIn = (e, i, j, k, ph, w) => '<input class="dx-' + k + '" data-k="' + k + '" data-d="' + i + '" data-x="' + j + '"' + (k === 'sets' ? ' type="number" min="0" max="20" inputmode="numeric"' : ' maxlength="20"') + ' value="' + esc(e[k] || '') + '" placeholder="' + ph + '" aria-label="' + w + ' de ' + esc(e.name) + '">';
+function daysHtml(days) {
+  return days.map((d, i) => '<div class="tpl-day"><label class="field"><span class="lbl">Dia ' + (i + 1) + '</span><input id="dn' + i + '" value="' + esc(d.name) + '" placeholder="Nome do dia (ex.: Push)" maxlength="40"></label>' +
+    '<div class="dx-list">' + (d.exercises.length ? d.exercises.map((e, j) => '<div class="dx-row"><b>' + esc(e.name) + '</b><span class="dx-f">' + dxIn(e, i, j, 'sets', 'séries', 'Séries') + '<span class="faint">×</span>' + dxIn(e, i, j, 'reps', 'reps', 'Repetições') + dxIn(e, i, j, 'load', 'carga', 'Carga') +
+      '<button type="button" class="dx-del" data-d="' + i + '" data-x="' + j + '" aria-label="Tirar ' + esc(e.name) + '">×</button></span></div>').join('') : '<p class="small faint" style="margin:0">Nenhum exercício ainda.</p>') + '</div>' +
+    '<label class="search">' + ic('search') + '<input class="dx-q" data-d="' + i + '" type="search" autocomplete="off" placeholder="Adicionar da biblioteca…" aria-label="Adicionar exercício no dia ' + (i + 1) + '"></label><div class="dx-res" data-d="' + i + '" hidden></div></div>').join('');
+}
+function syncDays(root, days) {
+  days.forEach((d, i) => { const n = $('#dn' + i, root); if (n) { if (n.value !== d.name) d.touched = true; d.name = n.value; } });
+  $$('.dx-row input', root).forEach(x => { const e = days[+x.dataset.d].exercises[+x.dataset.x]; e[x.dataset.k] = x.dataset.k === 'sets' ? (+x.value || 0) : x.value.trim(); });
+}
+function bindDays(root, days, rerender) {
+  $$('.dx-del', root).forEach(b => b.onclick = () => { syncDays(root, days); days[+b.dataset.d].exercises.splice(+b.dataset.x, 1); rerender(); });
+  $$('.dx-q', root).forEach(q => {
+    const i = +q.dataset.d, res = $('.dx-res[data-d="' + i + '"]', root);
+    q.oninput = async () => {
+      const raw = q.value.trim(), v = norm(raw); if (!v) { res.hidden = true; return; }
+      const hits = (await libList()).filter(x => norm(x.name + ' ' + (x.grupo || '')).includes(v)).slice(0, 6);
+      if (q.value.trim() !== raw) return;
+      res.innerHTML = hits.map(x => '<button type="button" class="dx-hit" data-n="' + esc(x.name) + '"><b>' + esc(x.name) + '</b><span class="small mut">' + esc(x.grupo || '') + '</span></button>').join('') +
+        (hits.some(x => norm(x.name) === v) ? '' : '<button type="button" class="dx-hit" data-n="' + esc(raw) + '"><b>Adicionar “' + esc(raw) + '”</b><span class="small mut">fora da biblioteca</span></button>');
+      res.hidden = false;
+      $$('.dx-hit', res).forEach(h => h.onclick = () => { syncDays(root, days); days[i].exercises.push({ name: h.dataset.n, sets: 3, reps: '10', load: '' }); rerender(i); });
+    };
+  });
+}
+
+/* mesmo formulário para o modelo (Meus treinos) e para a ficha do aluno (ficha = true) */
+function tplForm(t, done, ficha) {
+  const isNew = !t, what = ficha ? 'ficha' : 'modelo';
+  const st = { freq: t ? t.frequency : 3, split: t ? t.split : 'ABC', days: t ? t.days.map(d => ({ name: d.name, exercises: d.exercises.map(e => ({ ...e })) })) : [] };
+  const fit = () => { // ajusta o número de dias à frequência e ao nome da divisão; nunca joga fora dia com exercício
     const n = st.freq || st.days.length || 3;
-    while (st.days.length < n) st.days.push({ name: '', text: '', orig: [] });
-    st.days.length = Math.max(n, 1);
+    while (st.days.length < n) st.days.push({ name: '', exercises: [] });
+    while (st.days.length > Math.max(n, 1) && !st.days[st.days.length - 1].exercises.length) st.days.pop();
     st.days.forEach((d, i) => { const nm = splitDayName(st.split, i); if (nm && (!d.touched)) d.name = nm; });
   };
   if (isNew) fit();
-  const sync = root => { st.days.forEach((d, i) => { const n = $('#dn' + i, root), x = $('#dx' + i, root); if (n) { if (n.value !== d.name) d.touched = true; d.name = n.value; } if (x) d.text = x.value; }); };
-  const render = root => {
-    $('#tplDays', root).innerHTML = st.days.map((d, i) => '<div class="tpl-day"><label class="field"><span class="lbl">Dia ' + (i + 1) + '</span><input id="dn' + i + '" value="' + esc(d.name) + '" placeholder="Nome do dia (ex.: Push)" maxlength="40"></label>' +
-      '<label class="field"><span class="lbl">Exercícios <span class="opt">· um por linha, ex.: Supino reto com barra 4x8-10</span></span><textarea id="dx' + i + '" rows="5">' + esc(d.text) + '</textarea></label></div>').join('');
+  const render = (root, focus) => {
+    $('#tplDays', root).innerHTML = daysHtml(st.days); bindDays(root, st.days, i => render(root, i));
+    if (focus != null) { const q = $('.dx-q[data-d="' + focus + '"]', root); if (q) q.focus(); }
   };
-  openSheet('<h2>' + (isNew ? 'Novo modelo' : 'Editar modelo') + '</h2><form class="form" id="tplF" novalidate>' +
+  const freqs = (ficha ? [0] : []).concat([2, 3, 4, 5, 6]), splits = (ficha ? [['', 'Sem divisão']] : []).concat(SPLITS);
+  if (st.split && !splits.some(s => s[0] === st.split)) splits.push([st.split, st.split]);
+  openSheet('<h2>' + (isNew ? 'Novo modelo' : 'Editar ' + what) + '</h2><form class="form" id="tplF" novalidate>' +
     '<label class="field"><span class="lbl">Nome</span><input id="tTitle" maxlength="80" placeholder="Ex.: Hipertrofia ABC" value="' + esc(t ? t.title : '') + '"></label>' +
-    '<div class="row2"><label class="field"><span class="lbl">Treinos por semana</span><select id="tFreq">' + [2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (n === st.freq ? ' selected' : '') + '>' + n + 'x</option>').join('') + '</select></label>' +
-    '<label class="field"><span class="lbl">Divisão</span><select id="tSplit">' + SPLITS.map(s => '<option value="' + s[0] + '"' + (s[0] === st.split ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></label></div>' +
+    '<div class="row2"><label class="field"><span class="lbl">Treinos por semana</span><select id="tFreq">' + freqs.map(n => '<option value="' + n + '"' + (n === st.freq ? ' selected' : '') + '>' + (n ? n + 'x' : 'Sem definir') + '</option>').join('') + '</select></label>' +
+    '<label class="field"><span class="lbl">Divisão</span><select id="tSplit">' + splits.map(s => '<option value="' + esc(s[0]) + '"' + (s[0] === st.split ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('') + '</select></label></div>' +
     '<div id="tplDays" class="tpl-days-edit"></div>' +
     '<label class="field"><span class="lbl">Observações <span class="opt">· opcional</span></span><textarea id="tNotes" rows="2">' + esc(t ? t.notes : '') + '</textarea></label>' +
-    '<p class="err" id="tErr" hidden></p><button class="btn pri full" type="submit">Salvar modelo</button>' + (isNew ? '' : '<button class="btn ghost full" type="button" id="tDel" style="color:var(--bad)">Apagar modelo</button>') + '</form>',
+    '<p class="err" id="tErr" hidden></p><button class="btn pri full" type="submit">Salvar ' + what + '</button>' + (isNew || ficha ? '' : '<button class="btn ghost full" type="button" id="tDel" style="color:var(--bad)">Apagar modelo</button>') + '</form>',
     root => {
       render(root);
-      const refit = () => { sync(root); st.freq = +$('#tFreq', root).value; st.split = $('#tSplit', root).value; st.days.forEach(d => { d.touched = false; }); fit(); render(root); };
+      const refit = () => { syncDays(root, st.days); st.freq = +$('#tFreq', root).value; st.split = $('#tSplit', root).value; st.days.forEach(d => { d.touched = false; }); fit(); render(root); };
       $('#tFreq', root).onchange = refit; $('#tSplit', root).onchange = refit;
       $('#tplF', root).onsubmit = async ev => {
-        ev.preventDefault(); sync(root); const err = $('#tErr', root); err.hidden = true; const b = ev.target.querySelector('[type=submit]');
-        const title = $('#tTitle', root).value.trim(); if (!title) return showErr(err, new Error('Dê um nome ao modelo.'));
+        ev.preventDefault(); syncDays(root, st.days); const err = $('#tErr', root); err.hidden = true; const b = ev.target.querySelector('[type=submit]');
+        const title = $('#tTitle', root).value.trim(); if (!title) return showErr(err, new Error('Dê um nome ao ' + what + '.'));
         const body = { title, notes: $('#tNotes', root).value, frequency: +$('#tFreq', root).value, split: $('#tSplit', root).value,
-          days: st.days.map(d => ({ name: d.name.trim(), exercises: parseExLines(d.text, d.orig) })) };
+          days: st.days.map(d => ({ name: d.name.trim(), exercises: d.exercises })) };
         busy(b, true);
-        try { await api('/plan-templates' + (isNew ? '' : '/' + t.id), { method: isNew ? 'POST' : 'PUT', body }); tplCache = null; closeSheet(); toast('Modelo salvo'); done && done(); }
+        const path = ficha ? '/plans/' + t.id : '/plan-templates' + (isNew ? '' : '/' + t.id);
+        try { await api(path, { method: isNew ? 'POST' : 'PUT', body }); tplCache = null; closeSheet(); toast(ficha ? 'Ficha salva' : 'Modelo salvo'); done && done(); }
         catch (e) { busy(b, false); showErr(err, e); }
       };
       const del = $('#tDel', root);

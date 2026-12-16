@@ -11,3 +11,15 @@
 .tpl-opt input{accent-color:var(--acc)}
 .calm{display:grid;gap:14px;justify-items:center;text-align:center;padding:48px 20px}
 .calm .btn{min-width:220px}
+/* editor de dias (biblioteca) */
+.dx-list{display:grid}
+.dx-row{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.dx-row:first-child{border-top:0;padding-top:0}
+.dx-f{display:flex;gap:6px;align-items:center}
+.dx-f input{width:100%;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:14px}
+.dx-f .dx-sets{max-width:64px}
+.dx-del{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mut);font-size:18px;cursor:pointer}
+.dx-res{display:grid;gap:4px}
+.dx-hit{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;cursor:pointer}
+.fedit{margin-top:6px}
+button.stat[aria-pressed=true]{border-color:var(--ink)}

@@ -66,7 +66,7 @@ func (s *Service) withVideos(p *Plan, forStudent bool) *Plan {
 	c.Days = make([]PlanDay, len(p.Days))
 	for i, d := range p.Days {
 		c.Days[i] = d
-		c.Days[i].Exercises = append([]Exercise(nil), d.Exercises...)
+		c.Days[i].Exercises = append([]Exercise{}, d.Exercises...) // dia vazio sai [] e não null
 	}
 	apply(c.Days, s.videos(id, forStudent, names(c.Days)))
 	return &c

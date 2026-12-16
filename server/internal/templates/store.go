@@ -112,10 +112,10 @@ func (s store) delete(ctx context.Context, trainerID, id int64) error {
 }
 
 // insertPlan cria a ficha ativa do aluno e desativa as outras (mesma regra de plans).
-func (s store) insertPlan(ctx context.Context, trainerID, studentID int64, title, notes, daysJSON string, at time.Time) (int64, error) {
+func (s store) insertPlan(ctx context.Context, trainerID, studentID int64, t *Template, daysJSON string, at time.Time) (int64, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx, "INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,TRUE,?,?) RETURNING id",
-		studentID, trainerID, title, notes, daysJSON, kit.TS(at), kit.TS(at)).Scan(&id)
+	err := s.db.QueryRowContext(ctx, "INSERT INTO plans(student_id, trainer_id, title, notes, frequency, split, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,TRUE,?,?) RETURNING id",
+		studentID, trainerID, t.Title, t.Notes, t.Frequency, t.Split, daysJSON, kit.TS(at), kit.TS(at)).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
