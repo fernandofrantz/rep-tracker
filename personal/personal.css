@@ -463,6 +463,7 @@ button.ex-row:hover .or-t b{color:var(--acc)}
 .sg.subir .sg-l{color:var(--acc)}
 .sg-k{font-size:14px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}.sg-k b{color:var(--ink)}.sg-k .arr{color:var(--faint)}
 .sg p{margin:6px 0 0;font-size:13px;color:var(--mut);line-height:1.45}
+.sg-ap{margin-top:10px}
 .sg-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mut);font-weight:600;font-size:14px;border-top:1px solid var(--line)}
 .week{margin:-6px 0 24px;display:grid;gap:14px}
 .week .panel-h{margin-bottom:0;align-items:flex-start}

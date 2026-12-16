@@ -65,7 +65,8 @@ type Suggestion struct {
 	DayIndex        int      `json:"dia_index"`
 	ExerciseIndex   int      `json:"exercicio_index"`
 	Exercise        string   `json:"exercicio"`
-	Action          string   `json:"acao"` // subir | manter | baixar
+	Action          string   `json:"acao"`        // subir | manter | baixar
+	PlanLoad        string   `json:"carga_ficha"` // carga escrita na ficha hoje (carga_atual é a que ele usou por último)
 	CurrentLoad     string   `json:"carga_atual"`
 	CurrentKg       *float64 `json:"carga_atual_kg"`
 	StepKg          float64  `json:"passo_kg"`
@@ -227,7 +228,7 @@ func Suggest(plan []PlanExercise, workouts []time.Time, done []Done, changes []C
 	}
 	out := []Suggestion{}
 	for _, ex := range plan {
-		sg := Suggestion{Day: ex.DayName, DayIndex: ex.Day, ExerciseIndex: ex.Index, Exercise: ex.Name, CurrentLoad: ex.Load, Action: "manter"}
+		sg := Suggestion{Day: ex.DayName, DayIndex: ex.Day, ExerciseIndex: ex.Index, Exercise: ex.Name, PlanLoad: ex.Load, CurrentLoad: ex.Load, Action: "manter"}
 		planKg, hasKg := parseNum(ex.Load)
 		ss := sessionsOf(ex.Name, done, ex.Sets, ex.Reps)
 		sg.SessionsChecked = len(ss)
