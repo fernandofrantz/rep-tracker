@@ -647,8 +647,9 @@ func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
 	rows := []map[string]any{}
 	order := map[string]int{"atencao": 0, "inativo": 1, "pendente": 2, "em_dia": 3}
 	type row struct {
-		s      Summary
-		alerts int
+		s       Summary
+		alerts  int
+		pending bool
 	}
 	var rs []row
 	for _, f := range list {
@@ -659,7 +660,11 @@ func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
 				alerts++
 			}
 		}
-		rs = append(rs, row{s, alerts})
+		pend := s.Status == "pendente" || f.semAnamnese
+		rs = append(rs, row{s, alerts, pend})
+		if pend {
+			counts["pendencias"]++
+		}
 		switch s.Status {
 		case "em_dia":
 			counts["ativos"]++
@@ -669,8 +674,6 @@ func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
 		case "inativo":
 			counts["em_risco"]++
 			counts["inativos"]++
-		case "pendente":
-			counts["pendencias"]++
 		}
 	}
 	sort.SliceStable(rs, func(i, j int) bool { return order[rs[i].s.Status] < order[rs[j].s.Status] })
@@ -679,6 +682,7 @@ func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
 			"id": x.s.StudentID, "name": x.s.Name, "initials": initials(x.s.Name),
 			"ultimo_acesso": x.s.UltimoAcesso, "ultimo_acesso_label": lastAccessLabel(x.s.UltimoAcesso, now),
 			"aderencia_pct": x.s.AderenciaPct, "status": x.s.Status, "alertas": x.alerts,
+			"pendencia": x.pending, // convite ainda não usado ou anamnese pendente
 		})
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"counts": counts, "students": rows})

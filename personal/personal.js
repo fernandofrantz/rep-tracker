@@ -281,7 +281,7 @@ async function vDash() {
   if (my !== navId) return;
   const ins = arr(insAll, 'insights') || [];
   const rows0 = st.map((s, i) => { const sp = actSplit(acts[i]); const sum = sums[i] || null; const mine = ins.filter(x => String(x.student_id) === String(s.id)); return { s, sum, sp, ins: mine, st: statusOf(s, sum, mine), adh: sum && typeof sum.aderencia_mensal_pct === 'number' && (sum.treinos_realizados || s.total_logins) ? Math.round(sum.aderencia_mensal_pct) : (!sum && s.total_logins ? Math.min(100, Math.round((s.logins_last_7d || 0) / 3 * 100)) : null) }; });
-  const rows = rows0.map(r => { const c = crmRows && crmRows.get(String(r.s.id)); if (!c) return r; return { ...r, st: statusFromSrv(c.status, r.ins) || r.st, adh: c.status === 'pendente' || c.aderencia_pct == null ? null : Math.round(c.aderencia_pct), label: c.ultimo_acesso_label, nAlerts: c.alertas }; });
+  const rows = rows0.map(r => { const c = crmRows && crmRows.get(String(r.s.id)); if (!c) return r; return { ...r, pendencia: c.pendencia, st: statusFromSrv(c.status, r.ins) || r.st, adh: c.status === 'pendente' || c.aderencia_pct == null ? null : Math.round(c.aderencia_pct), label: c.ultimo_acesso_label, nAlerts: c.alertas }; });
   const cnt0 = k => rows.filter(r => r.st.k === k).length;
   const cnt = k => crm && crm.counts ? ({ ok: crm.counts.ativos, risk: crm.counts.em_risco, pend: crm.counts.pendencias }[k] ?? cnt0(k)) : cnt0(k);
   const pend = crm && crm.counts ? crm.counts.pendencias : rows.filter(r => r.st.k === 'pend' || !r.s.has_anamnese).length;
@@ -315,7 +315,7 @@ async function vDash() {
   const sorted = rows.slice().sort((a, b) => order[a.st.k] - order[b.st.k] || (parseD(b.s.last_seen_at) || 0) - (parseD(a.s.last_seen_at) || 0));
   const draw = () => {
     const q = ($('#q') && $('#q').value.trim().toLowerCase()) || '';
-    const f = sorted.filter(r => crmFilter === 'todos' || (crmFilter === 'risco' && (r.st.k === 'risk' || r.st.k === 'off')) || (crmFilter === 'pend' && (r.st.k === 'pend' || (!crm && !r.s.has_anamnese))) || (crmFilter === 'ativos' && (r.st.k === 'ok' || (crm && r.st.k === 'risk'))))
+    const f = sorted.filter(r => crmFilter === 'todos' || (crmFilter === 'risco' && (r.st.k === 'risk' || r.st.k === 'off')) || (crmFilter === 'pend' && (r.pendencia ?? (r.st.k === 'pend' || !r.s.has_anamnese))) || (crmFilter === 'ativos' && (r.st.k === 'ok' || (crm && r.st.k === 'risk'))))
       .filter(r => !q || (r.s.name + ' ' + r.s.email + ' ' + (r.s.invite_code || '')).toLowerCase().includes(q));
     $('#list').innerHTML = !st.length
       ? '<div class="empty rise" style="--k:5"><h3>Nenhum aluno por aqui ainda</h3><p>Manda o convite e acompanha os treinos dele daqui.</p><a class="btn pri" href="#/novo">' + ic('plus') + 'Convidar aluno</a></div>'

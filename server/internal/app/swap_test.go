@@ -107,7 +107,7 @@ func TestTrocaDeExercicio(t *testing.T) {
 	call(token, "POST", url, swap, 200)
 	call(token, "POST", url, swap, 409)
 	e := planItems(active())[1]
-	if e["name"] != alt || e["notes"] != "" || e["sets"] != float64(4) || e["reps"] != "8-10" || e["rest_s"] != float64(90) || e["load"] != "20 kg" {
+	if e["name"] != alt || e["notes"] != "Avisar" || e["sets"] != float64(4) || e["reps"] != "8-10" || e["rest_s"] != float64(90) || e["load"] != "20 kg" {
 		t.Fatal(e)
 	}
 	call(token, "POST", fmt.Sprintf("student/sessions/%v/finish", session["id"]), obj{"nota": "Depois"}, 200)

@@ -114,7 +114,7 @@ func (s *Service) StudentSwap(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteErr(w, 400, "escolha uma alternativa do mesmo grupo muscular")
 			return
 		}
-		e.Name, e.Notes = in.To, ""
+		e.Name = in.To // a observação do personal continua no exercício trocado
 		stripVideos(days)
 		updated, err := json.Marshal(days)
 		if err != nil {
