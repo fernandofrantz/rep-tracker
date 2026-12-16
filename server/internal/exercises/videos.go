@@ -162,7 +162,7 @@ func (s *Service) TrainerVideos(trainerID int64, names []string) map[string]Vide
 	return out
 }
 
-// ---------- PATCH /api/v1/exercises/{id} ----------
+// ---------- Vídeo da biblioteca ----------
 
 // SetNotifier liga a caixa de notificações do treinador (internal/notify via kit.Notifier).
 func (s *Service) SetNotifier(n kit.Notifier) { s.notify = n }
@@ -172,20 +172,12 @@ type patchIn struct {
 	VideoThumb *string `json:"video_thumb"`
 }
 
-// PatchExercise: o treinador define video_url/video_thumb. No exercício privado dele grava direto;
+// SaveVideo recebe um link (PATCH) ou arquivo (POST): o treinador define video_url/video_thumb. No exercício privado dele grava direto;
 // no global grava um override só dele (os outros treinadores continuam vendo o global).
-func (s *Service) PatchExercise(w http.ResponseWriter, r *http.Request) {
+func (s *Service) SaveVideo(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		httpx.WriteErr(w, 400, "id inválido")
-		return
-	}
-	var in patchIn
-	if !httpx.ReadJSON(w, r, &in) {
-		return
-	}
-	if in.VideoURL == nil && in.VideoThumb == nil {
-		httpx.WriteErr(w, 400, "informe video_url e/ou video_thumb")
 		return
 	}
 	tid := auth.TrainerID(r)
@@ -199,6 +191,23 @@ func (s *Service) PatchExercise(w http.ResponseWriter, r *http.Request) {
 	} else if err != nil {
 		httpx.Internal(w, err)
 		return
+	}
+	var in patchIn
+	if r.Method == http.MethodPost {
+		url, ok := s.uploadVideo(w, r)
+		if !ok {
+			return
+		}
+		// A miniatura anterior pode ser de outro vídeo.
+		in.VideoURL, in.VideoThumb = &url, new(string)
+	} else {
+		if !httpx.ReadJSON(w, r, &in) {
+			return
+		}
+		if in.VideoURL == nil && in.VideoThumb == nil {
+			httpx.WriteErr(w, 400, "informe video_url e/ou video_thumb")
+			return
+		}
 	}
 	override := !owner.Valid
 	if override {

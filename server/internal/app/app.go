@@ -2,6 +2,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"path"
@@ -18,6 +19,7 @@ import (
 	"rep-tracker/server/internal/plans"
 	"rep-tracker/server/internal/platform/db"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/kit"
 	"rep-tracker/server/internal/progression"
 	"rep-tracker/server/internal/reports"
 	"rep-tracker/server/internal/students"
@@ -65,7 +67,7 @@ func (a *App) Handler() http.Handler {
 	// students precisa de activity, que precisa de students: fecha o ciclo aqui.
 	st.SetEvents(ac)
 	pl := plans.New(a.DB, now, st, ac)
-	ex := exercises.New(a.DB)
+	ex := exercises.New(a.DB, kit.DataDir(context.Background(), a.DB))
 	fm := forms.New(a.DB, now, pl, ac)
 	in := insights.New(a.DB, now, st)
 
@@ -100,7 +102,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/exercises", au.Trainer(ex.ListExercises))
 	mux.HandleFunc("GET /api/v1/exercises/grupos", au.Trainer(ex.ListGrupos))
 	mux.HandleFunc("POST /api/v1/exercises", au.Trainer(ex.CreateExercise))
-	mux.HandleFunc("PATCH /api/v1/exercises/{id}", au.Trainer(ex.PatchExercise))
+	mux.HandleFunc("PATCH /api/v1/exercises/{id}", au.Trainer(ex.SaveVideo))
+	mux.HandleFunc("POST /api/v1/exercises/{id}/video", au.Trainer(ex.SaveVideo))
+	mux.HandleFunc("GET /media/exercicios/{arquivo}", ex.ServeVideo)
 	mux.HandleFunc("POST /api/v1/student/exercises/{id}/pedir-video", au.Student(ex.PedirVideo))
 	a.videos = ex
 	pl.SetVideos(func(id int64, forStudent bool, names []string) map[string]plans.VideoInfo {

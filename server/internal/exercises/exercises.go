@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"rep-tracker/server/internal/auth"
@@ -14,11 +15,14 @@ import (
 )
 
 type Service struct {
-	db     *sql.DB
-	notify kit.Notifier
+	db       *sql.DB
+	notify   kit.Notifier
+	videoDir string
 }
 
-func New(db *sql.DB) *Service { return &Service{db: db} }
+func New(db *sql.DB, dataDir string) *Service {
+	return &Service{db: db, videoDir: filepath.Join(dataDir, "exercise-videos")}
+}
 
 //go:embed exercises_lib.json
 var exercisesLibJSON []byte

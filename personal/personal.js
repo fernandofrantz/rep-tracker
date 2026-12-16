@@ -790,19 +790,73 @@ async function useDefaultTpl(b) {
   try { await api('/forms/template/default', { method: 'POST', body: {} }); toast('Modelo pronto em uso'); route(); }
   catch (x) { b.disabled = false; toast(x.message); }
 }
+function campoVideo(url = '') {
+  return '<div class="field"><span class="lbl">Vídeo de demonstração <span class="opt">· opcional</span></span>' +
+    '<input id="vFile" type="file" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>' +
+    '<button type="button" class="btn ghost" id="vPick">' + ic('upload') + 'Enviar vídeo (mp4 ou mov)</button>' +
+    '<span class="small faint" id="vNome" aria-live="polite" style="overflow-wrap:anywhere">Até 60 MB</span>' +
+    '<label class="field"><span class="lbl">Ou cole o link do vídeo</span><input id="vUrl" type="url" inputmode="url" placeholder="https://youtu.be/…" value="' + esc(url.startsWith('/') ? '' : url) + '"></label></div>';
+}
+
+function prepararVideo(root) {
+  const arquivo = $('#vFile', root), link = $('#vUrl', root), nome = $('#vNome', root);
+  $('#vPick', root).onclick = () => arquivo.click();
+  arquivo.onchange = () => {
+    const video = arquivo.files[0];
+    if (video) link.value = '';
+    nome.textContent = video ? video.name : 'Até 60 MB';
+  };
+  link.oninput = () => { arquivo.value = ''; nome.textContent = 'Até 60 MB'; };
+  return () => {
+    const video = arquivo.files[0], url = link.value.trim();
+    if (url && !/^https?:\/\/\S+$/.test(url)) throw new Error('Cole um link que começa com https://');
+    return { video, url };
+  };
+}
+
+async function salvarVideo(id, { video, url }) {
+  const path = '/exercises/' + encodeURIComponent(id);
+  if (!video) return api(path, { method: 'PATCH', body: { video_url: url, video_thumb: '' } });
+  if (video.size > 60 * 1024 * 1024) throw new Error('O vídeo deve ter até 60 MB.');
+  const body = new FormData();
+  body.append('video', video);
+  let res;
+  try {
+    res = await fetch('/api/v1' + path + '/video', { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem(TK) }, body });
+  } catch { throw new Error('Sem conexão. Tente enviar o vídeo de novo.'); }
+  const data = await res.json().catch(() => null);
+  if (res.status === 401) logout(true);
+  if (!res.ok || !data) throw new Error(data?.error || 'Não foi possível enviar o vídeo.');
+  return data;
+}
+
 function exSheet(x, reload) {
   if (!x) return;
   openSheet('<h2>' + esc(x.name) + '</h2><p class="hint">' + esc([x.grupo, x.equipamento].filter(Boolean).join(' · ')) + (x.privado ? ' · exercício particular' : ' · biblioteca global') + '</p>' +
-    (x.video_url ? '<a class="vlink" href="' + esc(x.video_url) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span class="or-t"><b>Ver vídeo</b><span>' + esc(x.video_url.replace(/^https?:\/\//, '').slice(0, 48)) + '</span></span></a>' : '<div class="empty slim" style="margin-bottom:14px"><h3>Sem vídeo ainda</h3><p>Cole o link de um vídeo (YouTube, Instagram, Drive) mostrando a execução.</p></div>') +
-    '<form class="form" id="vForm"><label class="field"><span class="lbl">Link do vídeo</span><input id="vUrl" type="url" inputmode="url" placeholder="https://youtu.be/…" value="' + esc(x.video_url || '') + '"></label><p class="err" id="vErr" hidden></p><div class="actions">' + (x.video_url ? '<button type="button" class="btn ghost" id="vDel">Remover vídeo</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>') + '<button class="btn pri" type="submit">Salvar vídeo</button></div></form>', root => {
-    const save = async (url, b) => {
-      if (url && !/^https?:\/\/\S+$/.test(url)) return showErr($('#vErr', root), new Error('Cole um link que começa com https://'));
-      busy(b, true);
-      try { await api('/exercises/' + encodeURIComponent(x.id), { method: 'PATCH', body: { video_url: url } }); x.video_url = url; closeSheet(); toast(url ? 'Vídeo salvo' : 'Vídeo removido'); reload && reload(); }
-      catch (e) { busy(b, false); showErr($('#vErr', root), e); }
+    (x.video_url ? '<a class="vlink" href="' + esc(x.video_url) + '" target="_blank" rel="noopener"><span class="vplay">▶</span><span class="or-t"><b>Ver vídeo</b><span>' + esc(x.video_url.replace(/^https?:\/\//, '').slice(0, 48)) + '</span></span></a>' : '') +
+    '<form class="form" id="vForm">' + campoVideo(x.video_url) + '<p class="err" id="vErr" hidden></p><div class="actions">' + (x.video_url ? '<button type="button" class="btn ghost" id="vDel">Remover vídeo</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>') + '<button class="btn pri" type="submit">Salvar vídeo</button></div></form>', root => {
+    const lerVideo = prepararVideo(root);
+    const form = $('#vForm', root), remover = $('#vDel', root), salvar = $('[type=submit]', form);
+    const save = async excluir => {
+      const b = excluir ? remover : salvar;
+      try {
+        const dados = excluir ? { url: '' } : lerVideo();
+        if (!excluir && !dados.video && !dados.url && x.video_url?.startsWith('/')) return closeSheet();
+        busy(b, true);
+        if (remover) remover.disabled = salvar.disabled = true;
+        const atualizado = await salvarVideo(x.id, dados);
+        x.video_url = atualizado.video_url;
+        if (form.isConnected) closeSheet();
+        toast(x.video_url ? 'Vídeo salvo' : 'Vídeo removido');
+        reload && reload();
+      } catch (e) {
+        busy(b, false);
+        if (remover) remover.disabled = salvar.disabled = false;
+        showErr($('#vErr', form), e);
+      }
     };
-    $('#vForm', root).onsubmit = ev => { ev.preventDefault(); save($('#vUrl', root).value.trim(), ev.target.querySelector('[type=submit]')); };
-    const d = $('#vDel', root); if (d) d.onclick = () => save('', d);
+    form.onsubmit = ev => { ev.preventDefault(); save(false); };
+    if (remover) remover.onclick = () => save(true);
   });
 }
 /* ---------- biblioteca de exercícios ---------- */
@@ -845,7 +899,22 @@ async function vLib(focusId, { foco, titulo } = {}) {
   $('#lq').oninput = () => { clearTimeout(t); t = setTimeout(load, 200); };
   $$('.fchip[data-g]').forEach(b => b.onclick = () => { libGroup = b.dataset.g; $$('.fchip[data-g]').forEach(x => x.setAttribute('aria-pressed', x.dataset.g === libGroup)); load(); });
   $('#newEx').onclick = () => novoExercicio();
-  const novoExercicio = pedido => openSheet('<h2>Novo exercício</h2><p class="hint">Fica só na sua biblioteca.</p><form class="form" id="exForm"><label class="field"><span class="lbl">Nome</span><input id="exName" required placeholder="Ex.: Remada adaptada"></label><label class="field"><span class="lbl">Grupo muscular</span><select id="exG">' + (Array.isArray(grupos) ? grupos : ['Peito', 'Costas', 'Pernas']).map(g => '<option>' + esc(g) + '</option>').join('') + '</select></label><label class="field"><span class="lbl">Equipamento <span class="opt">· opcional</span></span><input id="exEq" placeholder="Ex.: Halteres"></label><p class="err" id="exErr" hidden></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn pri" type="submit">Salvar exercício</button></div></form>', root => {
+  const equipamentos = ['Barra', 'Halteres', 'Polia/Cabo', 'Máquina', 'Kettlebell', 'Elástico', 'Peso do corpo', 'Outro'];
+  const novoExercicio = pedido => openSheet('<h2>Novo exercício</h2><p class="hint">Fica só na sua biblioteca.</p><form class="form" id="exForm"><label class="field"><span class="lbl">Nome</span><input id="exName" required placeholder="Ex.: Remada adaptada"></label><label class="field"><span class="lbl">Grupo muscular</span><select id="exG">' + (Array.isArray(grupos) ? grupos : ['Peito', 'Costas', 'Pernas']).map(g => '<option>' + esc(g) + '</option>').join('') + '</select></label>' +
+    '<div class="field"><span class="lbl">Equipamento <span class="opt">· opcional</span></span>' +
+    '<div role="group" aria-label="Equipamento" style="display:flex;flex-wrap:wrap;gap:6px">' +
+    equipamentos.map(eq => '<button type="button" class="fchip" data-eq="' + eq + '" aria-pressed="false">' + eq + '</button>').join('') +
+    '</div><input id="exEq" aria-label="Outro equipamento" placeholder="Qual equipamento?" hidden></div>' +
+    campoVideo() + '<p class="err" id="exErr" hidden></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn pri" type="submit">Salvar exercício</button></div></form>', root => {
+    const lerVideo = prepararVideo(root);
+    const outro = $('#exEq', root), chips = $$('[data-eq]', root);
+    let escolhido = '';
+    chips.forEach(chip => chip.onclick = () => {
+      escolhido = escolhido === chip.dataset.eq ? '' : chip.dataset.eq;
+      chips.forEach(c => c.setAttribute('aria-pressed', c.dataset.eq === escolhido));
+      outro.hidden = escolhido !== 'Outro';
+      if (!outro.hidden) outro.focus();
+    });
     if (pedido) {
       $('#exName', root).value = pedido;
       faixa(root, titulo || 'exercício ainda sem cadastro');
@@ -853,11 +922,21 @@ async function vLib(focusId, { foco, titulo } = {}) {
     $('#exForm', root).onsubmit = async ev => {
       ev.preventDefault(); const b = ev.target.querySelector('[type=submit]'); const name = $('#exName', root).value.trim();
       if (!name) return showErr($('#exErr', root), new Error('Dá um nome pro exercício.'));
-      busy(b, true);
+      const form = ev.target;
       try {
-        const criado = await api('/exercises', { method: 'POST', body: { name, grupo: $('#exG', root).value, equipamento: $('#exEq', root).value.trim() } });
+        const dados = lerVideo();
+        const equipamento = escolhido === 'Outro' ? outro.value.trim() : escolhido;
+        busy(b, true);
+        const criado = await api('/exercises', { method: 'POST', body: { name, grupo: $('#exG', root).value, equipamento } });
+        let mensagem = 'Exercício criado';
+        if (dados.video || dados.url) {
+          b.textContent = 'Salvando vídeo…';
+          try { await salvarVideo(criado.id, dados); }
+          catch (e) { mensagem = 'Exercício criado sem vídeo. ' + e.message; }
+        }
+        if (form.isConnected) closeSheet();
+        toast(mensagem);
         if (my !== navId) return;
-        closeSheet(); toast('Exercício criado');
         if (pedido) location.hash = '#/biblioteca/' + criado.id;
         else load();
       } catch (x) { busy(b, false); showErr($('#exErr', root), x); }
