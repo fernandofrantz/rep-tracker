@@ -6,7 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 if (typeof document === 'undefined') {
-  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese };
+  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays };
   return;
 }
 const IS_ALUNO = document.body.classList.contains('aluno');
@@ -119,7 +119,9 @@ let me = JSON.parse(localStorage.getItem(ME) || 'null');
 function separarHash(hash) {
   const i = hash.indexOf('?');
   const params = new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
-  return { caminho: i < 0 ? hash : hash.slice(0, i), foco: params.get('foco'), item: params.get('item') };
+  const rota = { caminho: i < 0 ? hash : hash.slice(0, i), foco: params.get('foco'), item: params.get('item') };
+  if (params.has('plan')) rota.plan = params.get('plan');
+  return rota;
 }
 
 function destinoNotificacao(n) {
@@ -408,7 +410,7 @@ async function vInvited(s) {
 
 /* ---------- perfil do aluno ---------- */
 const KIND_IC = { body_metrics: 'scale', checkin: 'heart', weight: 'scale' };
-const KIND = { login: 'Entrou no app', workout: 'Registrou um treino', anamnese: 'Anamnese atualizada', created: 'Cadastrado por você', load_change: 'Carga alterada', body_metrics: 'Pesagem', checkin: 'Check-in', video_request: 'Pediu um vídeo', session: 'Fez uma sessão', weight: 'Pesagem' };
+const KIND = { exercise_swap: 'Trocou exercício', swap_request: 'Pediu troca', login: 'Entrou no app', workout: 'Registrou um treino', anamnese: 'Anamnese atualizada', created: 'Cadastrado por você', load_change: 'Carga alterada', body_metrics: 'Pesagem', checkin: 'Check-in', video_request: 'Pediu um vídeo', session: 'Fez uma sessão', weight: 'Pesagem' };
 let formTpl; // template do Forms importado pelo treinador (cache)
 async function loadSchema() {
   if (formTpl === undefined) { const t = await optional('/forms/template'); formTpl = t && Array.isArray(t.sections) && t.sections.length ? t : null; }
@@ -428,10 +430,10 @@ function faixa(painel, texto) {
   $('button', aviso).onclick = () => aviso.remove();
 }
 
-function focarAluno(tab, foco, titulo, s, my) {
+function focarAluno(tab, foco, titulo, s, my, item, plan) {
   const painel = $('.tabpane[data-pane="' + tab + '"]');
   if (my !== navId || !painel || painel.hidden) return;
-  const motivos = { convite: 'código de convite', frequencia: 'frequência de treino', aderencia: 'aderência mensal',
+  const motivos = { troca: 'troca de exercício', convite: 'código de convite', frequencia: 'frequência de treino', aderencia: 'aderência mensal',
     'ultimo-treino': 'último treino', carga: 'carga dos exercícios', humor: 'humor no check-in', dor: 'dor relatada',
     pendencias: 'anamnese pendente', alertas: 'alertas da anamnese', checkins: 'check-ins', corpo: 'peso e medidas', historico: 'histórico de atividades' };
   const motivo = titulo || motivos[foco] || motivos[tab];
@@ -446,6 +448,8 @@ function focarAluno(tab, foco, titulo, s, my) {
       try { await navigator.clipboard.writeText(s.invite_code); toast('Código copiado'); }
       catch { toast('Código: ' + s.invite_code); }
     };
+  } else if (tab === 'treino' && foco === 'troca') {
+    alvo = $$('.fex', painel).find(el => el.dataset.item === item && (!plan || el.dataset.plan === plan)) || $('#plansCard');
   } else if (tab === 'treino') alvo = $('#sgCard') || $('#plansCard');
   else if (tab === 'anamnese') alvo = foco === 'alertas' && $('#flags .alert') ? $('#flags') : $('#anCard');
   else alvo = $('.card', painel);
@@ -453,7 +457,7 @@ function focarAluno(tab, foco, titulo, s, my) {
   realcar(alvo);
 }
 
-async function vStudent(id, wantTab, { foco, titulo } = {}) {
+async function vStudent(id, wantTab, { foco, titulo, item, plan } = {}) {
   curStudent = String(id);
   const my = navId; const enc = encodeURIComponent(id);
   app.innerHTML = '<div class="shell">' + topbar() + '<div class="skel" style="height:320px;margin-top:20px"></div><div class="skel" style="height:160px;margin-top:12px"></div></div>'; bindTop();
@@ -496,7 +500,7 @@ const meta = sum && sum.meta_semanal, tps = sum && sum.treinos_por_semana;
     '<section class="tabpane" data-pane="resumo"><div class="card"><div class="panel-h"><div><h2>Frequência de treino</h2><div class="sub">' + (total ? plural(total, 'registro', 'registros') + ' no último ano' : 'Último ano') + '</div></div></div>' +
       (total ? heatmap(days) + '<p class="small faint" style="margin:8px 0 0">Cada quadrado é um dia, como o gráfico de contribuições do GitHub.</p>' : '<div class="empty slim"><h3>Ainda sem treinos registrados</h3><p>Assim que ele treinar, os dias aparecem aqui.</p></div>') + '</div>' +
       '<section class="card" id="insCard"></section></section>' +
-    '<section class="tabpane" data-pane="treino"><section class="card" id="plansCard"><div class="panel-h"><h2>Ficha de treino</h2></div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<details class="an-sec ficha" open><summary><span><span class="tl-ic" style="display:inline-grid;vertical-align:middle;margin-right:10px">' + ic('workout') + '</span>' + esc(p.title || p.name || 'Ficha') + '</span><span class="small faint">' + esc([tplMeta(p), Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : ''].filter(Boolean).join(' · ')) + '</span></summary>' + (p.days || []).map(d => '<div class="fday"><span class="lbl">' + esc(d.name || '') + '</span>' + (d.exercises || []).map(e => '<div class="fex" data-ex="' + esc(e.name) + '"><b>' + esc(e.name) + '<span class="vslot">' + (e.video_url ? ' <span class="vbadge">▶</span>' : '') + '</span></b><span>' + esc([e.sets && e.reps ? e.sets + '×' + e.reps : '', e.load].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>').join('') + '<button class="btn ghost sm fedit" type="button" data-plan="' + esc(p.id) + '">Editar ficha</button></details>').join('') + '</div>' : '<p class="mut" style="margin:0">Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</p>') + '</section><div id="treinoExtra" class="tabstack"></div></section>' +
+    '<section class="tabpane" data-pane="treino"><section class="card" id="plansCard"><div class="panel-h"><h2>Ficha de treino</h2></div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<details class="an-sec ficha" open><summary><span><span class="tl-ic" style="display:inline-grid;vertical-align:middle;margin-right:10px">' + ic('workout') + '</span>' + esc(p.title || p.name || 'Ficha') + '</span><span class="small faint">' + esc([tplMeta(p), Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : ''].filter(Boolean).join(' · ')) + '</span></summary>' + (p.days || []).map((d, i) => '<div class="fday"><span class="lbl">' + esc(d.name || '') + '</span>' + dayExercises(d).map((e, j) => '<div class="fex" data-plan="' + esc(p.id) + '" data-item="' + i + '-' + j + '" data-ex="' + esc(e.name) + '"><b>' + esc(e.name) + '<span class="vslot">' + (e.video_url ? ' <span class="vbadge">▶</span>' : '') + '</span>' + (e.notes ? '<small class="mut">' + esc(e.notes) + '</small>' : '') + '</b><span>' + esc([e.sets && e.reps ? e.sets + '×' + e.reps : '', e.load].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>').join('') + '<button class="btn ghost sm fedit" type="button" data-plan="' + esc(p.id) + '">Editar ficha</button></details>').join('') + '</div>' : '<p class="mut" style="margin:0">Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</p>') + '</section><div id="treinoExtra" class="tabstack"></div></section>' +
     '<section class="tabpane" data-pane="corpo"><div id="corpoBox" class="tabstack"><div class="skel" style="height:180px"></div></div></section>' +
     '<section class="tabpane" data-pane="checkins"><div id="ckBox" class="tabstack"><div class="skel" style="height:160px"></div></div></section>' +
     '<section class="tabpane" data-pane="anamnese"><div id="flags"></div><section class="card" id="anCard"></section></section>' +
@@ -516,7 +520,7 @@ const meta = sum && sum.meta_semanal, tps = sum && sum.treinos_por_semana;
   const extras = drawExtras(s, my, an, ins);
   const hashInicial = location.hash;
   const focar = () => {
-    if (location.hash === hashInicial) focarAluno(tab, foco, titulo, s, my);
+    if (location.hash === hashInicial) focarAluno(tab, foco, titulo, s, my, item, plan);
   };
   if (['treino', 'checkins', 'corpo'].includes(tab)) extras.then(focar);
   else focar();
@@ -583,7 +587,9 @@ function drawTimeline(events, limit) {
   for (const ev of events.slice(0, limit)) {
     const d = parseD(ev.at); if (!d) continue; const k = ymd(d);
     if (k !== last) { last = k; html += '<div class="tl-day">' + (k === today ? 'Hoje' : k === yest ? 'Ontem' : esc(d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }))) + '</div>'; }
-    html += '<div class="tl-ev"><span class="tl-ic ' + esc(ev.kind) + '">' + ic(P[ev.kind] ? ev.kind : KIND_IC[ev.kind] || 'spark') + '</span><span class="tl-t">' + esc(KIND[ev.kind] || String(ev.kind).replace(/_/g, ' ')) + '</span><span class="tl-at">' + fmtTime(d) + '</span></div>';
+    const swap = ['exercise_swap', 'swap_request'].includes(ev.kind) && ev.detail;
+    const extra = swap ? [swap.exercise, swap.to && '→ ' + swap.to, swap.reason && '· ' + swap.reason].filter(Boolean).join(' ') : '';
+    html += '<div class="tl-ev"><span class="tl-ic ' + esc(ev.kind) + '">' + ic(P[ev.kind] ? ev.kind : KIND_IC[ev.kind] || 'spark') + '</span><span class="tl-t">' + esc(KIND[ev.kind] || String(ev.kind).replace(/_/g, ' ')) + (extra ? ' · ' + esc(extra) : '') + '</span><span class="tl-at">' + fmtTime(d) + '</span></div>';
   }
   if (events.length > limit) html += '<button class="btn sm full more" id="moreBtn">Ver mais ' + (events.length - limit) + '</button>';
   box.innerHTML = '<div class="tl">' + html + '</div>';
@@ -1146,7 +1152,7 @@ async function vTemplates() {
   const draw = () => {
     $('#tplList').innerHTML = '<button class="btn pri full" id="tplNew">' + ic('plus') + 'Novo modelo</button>' + list.map(t =>
       '<button class="tpl-card rise" data-id="' + t.id + '"><b>' + esc(t.title) + '</b><span class="small mut">' + esc(tplMeta(t)) + '</span>' +
-      '<span class="tpl-days">' + t.days.map(d => '<span class="chip">' + esc(d.name) + ' · ' + d.exercises.length + '</span>').join('') + '</span></button>').join('') +
+      '<span class="tpl-days">' + t.days.map(d => '<span class="chip">' + esc(d.name) + ' · ' + dayExercises(d).length + '</span>').join('') + '</span></button>').join('') +
       (list.length ? '' : '<div class="empty"><h3>Nenhum modelo</h3><p>Crie o primeiro e use ao registrar alunos.</p></div>');
     $('#tplNew').onclick = () => tplForm(null, redraw);
     $$('.tpl-card').forEach(b => b.onclick = () => tplForm(list.find(t => String(t.id) === b.dataset.id), redraw));
@@ -1158,18 +1164,42 @@ async function vTemplates() {
 /* editor de dias com a biblioteca: busca, séries, reps e carga por exercício */
 let libAll = null;
 async function libList() { if (!libAll) { const r = await optional('/exercises'); const l = Array.isArray(r) ? r : (r && r.exercises) || []; if (l.length) libAll = l; return l; } return libAll; }
+function dayExercises(day) {
+  const source = day.exercises ?? (day.text || day.texto || '');
+  return (Array.isArray(source) ? source : [source]).flatMap(x => {
+    if (typeof x !== 'string') return x && x.name ? [{ ...x }] : [];
+    return x.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.match(/^(.*?)\s+(\d+)\s*[x×]\s*(\S.*)$/);
+      return m ? { name: m[1].trim(), sets: +m[2], reps: m[3] } : { name: line, sets: 0, reps: '' };
+    });
+  });
+}
+function dxMove(e, i, j, step, disabled) {
+  return '<button type="button" class="dx-move" data-d="' + i + '" data-x="' + j + '" data-step="' + step + '" aria-label="' +
+    (step < 0 ? 'Subir ' : 'Descer ') + esc(e.name) + '"' + (disabled ? ' disabled' : '') + '>' + (step < 0 ? '↑' : '↓') + '</button>';
+}
 const dxIn = (e, i, j, k, ph, w) => '<input class="dx-' + k + '" data-k="' + k + '" data-d="' + i + '" data-x="' + j + '"' + (k === 'sets' ? ' type="number" min="0" max="20" inputmode="numeric"' : ' maxlength="20"') + ' value="' + esc(e[k] || '') + '" placeholder="' + ph + '" aria-label="' + w + ' de ' + esc(e.name) + '">';
 function daysHtml(days) {
   return days.map((d, i) => '<div class="tpl-day"><label class="field"><span class="lbl">Dia ' + (i + 1) + '</span><input id="dn' + i + '" value="' + esc(d.name) + '" placeholder="Nome do dia (ex.: Push)" maxlength="40"></label>' +
-    '<div class="dx-list">' + (d.exercises.length ? d.exercises.map((e, j) => '<div class="dx-row"><b>' + esc(e.name) + '</b><span class="dx-f">' + dxIn(e, i, j, 'sets', 'séries', 'Séries') + '<span class="faint">×</span>' + dxIn(e, i, j, 'reps', 'reps', 'Repetições') + dxIn(e, i, j, 'load', 'carga', 'Carga') +
-      '<button type="button" class="dx-del" data-d="' + i + '" data-x="' + j + '" aria-label="Tirar ' + esc(e.name) + '">×</button></span></div>').join('') : '<p class="small faint" style="margin:0">Nenhum exercício ainda.</p>') + '</div>' +
+    '<div class="dx-list">' + (d.exercises.length ? d.exercises.map((e, j) => '<div class="dx-row"><div class="dx-head"><b>' + esc(e.name) + '</b>' +
+      dxMove(e, i, j, -1, j === 0) + dxMove(e, i, j, 1, j === d.exercises.length - 1) +
+      '<button type="button" class="dx-del" data-d="' + i + '" data-x="' + j + '" aria-label="Tirar ' + esc(e.name) + '">×</button></div><span class="dx-f">' + dxIn(e, i, j, 'sets', 'séries', 'Séries') + '<span class="faint">×</span>' + dxIn(e, i, j, 'reps', 'reps', 'Repetições') + dxIn(e, i, j, 'load', 'carga', 'Carga') +
+      '</span><label class="field"><span class="lbl">Observação · opcional</span><textarea class="dx-notes" rows="2" data-k="notes" data-d="' + i + '" data-x="' + j + '" placeholder="Ex.: Se doer o ombro, me avisa que eu troco">' + esc(e.notes) + '</textarea></label></div>').join('') : '<p class="small faint" style="margin:0">Nenhum exercício ainda.</p>') + '</div>' +
     '<label class="search">' + ic('search') + '<input class="dx-q" data-d="' + i + '" type="search" autocomplete="off" placeholder="Adicionar da biblioteca…" aria-label="Adicionar exercício no dia ' + (i + 1) + '"></label><div class="dx-res" data-d="' + i + '" hidden></div></div>').join('');
 }
 function syncDays(root, days) {
   days.forEach((d, i) => { const n = $('#dn' + i, root); if (n) { if (n.value !== d.name) d.touched = true; d.name = n.value; } });
-  $$('.dx-row input', root).forEach(x => { const e = days[+x.dataset.d].exercises[+x.dataset.x]; e[x.dataset.k] = x.dataset.k === 'sets' ? (+x.value || 0) : x.value.trim(); });
+  $$('.dx-row [data-k]', root).forEach(x => { const e = days[+x.dataset.d].exercises[+x.dataset.x]; e[x.dataset.k] = x.dataset.k === 'sets' ? (+x.value || 0) : x.value.trim(); });
 }
 function bindDays(root, days, rerender) {
+  $$('.dx-move', root).forEach(b => b.onclick = () => {
+    syncDays(root, days);
+    const list = days[+b.dataset.d].exercises, from = +b.dataset.x, to = from + +b.dataset.step;
+    [list[from], list[to]] = [list[to], list[from]];
+    rerender();
+    const moves = $$('.dx-move[data-d="' + b.dataset.d + '"][data-x="' + to + '"]:enabled', root);
+    (moves.find(m => m.dataset.step === b.dataset.step) || moves[0])?.focus();
+  });
   $$('.dx-del', root).forEach(b => b.onclick = () => { syncDays(root, days); days[+b.dataset.d].exercises.splice(+b.dataset.x, 1); rerender(); });
   $$('.dx-q', root).forEach(q => {
     const i = +q.dataset.d, res = $('.dx-res[data-d="' + i + '"]', root);
@@ -1188,7 +1218,7 @@ function bindDays(root, days, rerender) {
 /* mesmo formulário para o modelo (Meus treinos) e para a ficha do aluno (ficha = true) */
 function tplForm(t, done, ficha) {
   const isNew = !t, what = ficha ? 'ficha' : 'modelo';
-  const st = { freq: t ? t.frequency : 3, split: t ? t.split : 'ABC', days: t ? t.days.map(d => ({ name: d.name, exercises: d.exercises.map(e => ({ ...e })) })) : [] };
+  const st = { freq: t ? t.frequency : 3, split: t ? t.split : 'ABC', days: t ? (t.days || []).map(d => ({ name: d.name || '', exercises: dayExercises(d) })) : [] };
   const fit = () => { // ajusta o número de dias à frequência e ao nome da divisão; nunca joga fora dia com exercício
     const n = st.freq || st.days.length || 3;
     while (st.days.length < n) st.days.push({ name: '', exercises: [] });

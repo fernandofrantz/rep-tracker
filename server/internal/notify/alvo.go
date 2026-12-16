@@ -15,6 +15,12 @@ func (n Notification) destino() *navigation.Alvo {
 		sid = *n.StudentID
 	}
 	switch n.Kind {
+	case "exercise_swap", "swap_request":
+		a := navigation.Aluno(n.Kind, sid, "treino", "troca")
+		if sid > 0 {
+			a.Hash += fmt.Sprintf("&item=%v-%v&plan=%v", n.Data["day"], n.Data["exercise_index"], n.Data["plan_id"])
+		}
+		return a
 	case "video_request":
 		a := &navigation.Alvo{Tipo: n.Kind, StudentID: sid, Hash: "#/biblioteca"}
 		// O JSON gravado pode trazer o identificador como número ou texto.

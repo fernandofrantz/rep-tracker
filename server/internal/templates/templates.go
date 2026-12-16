@@ -69,6 +69,12 @@ type Day struct {
 	Exercises []Exercise `json:"exercises"`
 }
 
+func (d *Day) UnmarshalJSON(data []byte) error {
+	return kit.DecodeDay(data, &d.Name, &d.Exercises, func(name string, sets int, reps string) Exercise {
+		return Exercise{Name: name, Sets: sets, Reps: reps}
+	})
+}
+
 // Template é um modelo como sai na API.
 type Template struct {
 	ID        int64  `json:"id"`

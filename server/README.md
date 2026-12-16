@@ -46,6 +46,8 @@ Erros sempre como `{"error": "mensagem em pt-BR"}`. CORS liberado. Rotas do trei
 | `GET /students/{id}/plans` / `POST /students/{id}/plans` | Fichas de treino do aluno. Corpo: `{title, notes, days:[{name, exercises:[{name, sets, reps, load, rest_s, notes}]}], active}`. Criar ou ativar uma ficha desativa as outras (uma ativa por aluno). `reps` e `load` aceitam número ou texto ("8-12", "40 kg") e voltam como texto |
 | `GET /plans/{id}` / `PUT /plans/{id}` / `DELETE /plans/{id}` | Lê, altera (só os campos enviados) ou apaga uma ficha |
 | `GET /student/me` | Token do aluno: `{student, trainer:{name,cref}, active_plan, activity:{days,events}, stats:{workouts_total, workouts_last_7d}}` |
+| `GET /student/exercicios-alternativas?nome=Supino%20reto` | Lista nomes do mesmo grupo na biblioteca global e na do personal. Para nomes abreviados com duas ou mais palavras, todas as variantes precisam indicar o mesmo grupo. Sem grupo identificado, retorna `[]` e o aluno pode pedir a troca. |
+| `POST /student/plans/{plan_id}/trocar` | Token do aluno e ficha ativa. Envie `day` e `index` a partir de zero, com `to` (nome da alternativa) ou `request: true` (apenas pedido). Aceita `reason` opcional e `exercise` para conferir o nome original. A troca atualiza apenas a cópia do aluno, mantém séries, reps, carga e descanso e limpa a observação do item. |
 | `POST /student/workout` | Token do aluno: registra treino. Corpo opcional `{plan_day, exercises_done:[{name, sets_done, reps, load}]}`; o detalhe aparece como `detail` no evento |
 | `GET /student/anamnese` | Token do aluno: `{template, answers, done, source, answered_at, prefill}`. O `template` é o modelo do treinador (`/forms/template`) ou, sem modelo, o padrão embutido (11 seções, 49 perguntas) |
 | `POST /student/anamnese` `{answers:[{question,answer}]}` | Aluno envia a anamnese. Valida as obrigatórias (400 com `missing`), ignora perguntas que não estão no modelo e grava como o `PUT /students/{id}/anamnese` (`source: "aluno"`). Evento `anamnese` com `detail {source:"aluno", answered}` |
@@ -53,5 +55,7 @@ Erros sempre como `{"error": "mensagem em pt-BR"}`. CORS liberado. Rotas do trei
 | `GET /dev/outbox` | Só com `REP_DEV_ROUTES=1`. E-mails falsos enviados (com token: só os do treinador) |
 | `POST /dev/seed/{studentId}?days=90` | Só com `REP_DEV_ROUTES=1`. Gera ~90 dias de entradas e treinos falsos para o heatmap |
 | `GET /health` | `{ok:true}` |
+
+A troca (`exercise_swap`) e o pedido (`swap_request`) geram um evento no histórico e acrescentam uma linha a `workout_sessions.nota` se houver sessão aberta. A transação preserva `exercises_json` para os exercícios realizados. Ao encerrar a sessão, a nota final é acrescentada às anteriores. O personal recebe a notificação após a confirmação da transação.
 
 O histórico (eventos e anamnese) fica ligado ao aluno, não ao treinador: o treinador é servido, o histórico é do indivíduo.

@@ -31,6 +31,61 @@ function sheet(html) {
   return sh;
 }
 
+AL.openSwap = async (plan, day, index, e, onSwap) => {
+  const sh = sheet('<div class="vh"><div><h2>Trocar exercício</h2><p>' + esc(e.name) + '</p></div><button class="iconbtn" data-close aria-label="Fechar">' + ic('x') + '</button></div>' +
+    '<div class="swap-form"><label class="field"><span class="lbl">Alternativas do mesmo grupo</span><input type="search" placeholder="Buscar exercício" disabled></label>' +
+    '<div class="swap-list" aria-live="polite">Buscando alternativas…</div>' +
+    '<button class="btn pri full" data-confirm disabled>Confirmar troca</button>' +
+    '<label class="field"><span class="lbl">Motivo · opcional</span><input type="text" maxlength="500" placeholder="Conte ao personal"></label>' +
+    '<button class="btn full" data-request>Pedir troca ao personal</button>' +
+    '<small>Ao pedir, sua ficha continua igual.</small><div role="alert"></div></div>');
+  const search = sh.querySelector('[type=search]'), list = sh.querySelector('.swap-list');
+  const confirm = sh.querySelector('[data-confirm]'), request = sh.querySelector('[data-request]');
+  const error = sh.querySelector('[role=alert]');
+  let selected = '', saving = false;
+  async function send(ask) {
+    if (saving || (!ask && !selected)) return;
+    saving = true;
+    confirm.disabled = request.disabled = true;
+    error.textContent = '';
+    try {
+      const body = { day, index, exercise: e.name, request: ask, reason: sh.querySelector('[type=text]').value.trim() };
+      if (!ask) body.to = selected;
+      const result = await api('/student/plans/' + plan + '/trocar', { method: 'POST', body });
+      sh._close();
+      if (!ask) onSwap(result.exercise);
+      toast(ask ? 'Pedido enviado ao personal.' : 'Exercício trocado. Avisamos teu personal.');
+    } catch (err) {
+      error.textContent = err.message;
+      saving = request.disabled = false;
+      confirm.disabled = !selected;
+    }
+  }
+  confirm.onclick = () => send(false);
+  request.onclick = () => send(true);
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  try {
+    const options = await api('/student/exercicios-alternativas?nome=' + encodeURIComponent(e.name));
+    if (!options.length) {
+      list.textContent = 'Sem alternativas disponíveis. Você pode pedir uma troca.';
+      confirm.hidden = search.parentElement.hidden = true;
+      return;
+    }
+    search.disabled = false;
+    search.oninput = () => {
+      const hits = options.filter(n => norm(n).includes(norm(search.value.trim())));
+      selected = '';
+      confirm.disabled = true;
+      list.innerHTML = hits.map(n => '<label><input type="radio" name="alternative" value="' + esc(n) + '">' + esc(n) + '</label>').join('') || 'Nenhum exercício encontrado.';
+    };
+    list.onchange = ev => { selected = ev.target.value; confirm.disabled = saving; };
+    search.oninput();
+  } catch {
+    list.textContent = 'Não consegui carregar as alternativas. Você ainda pode pedir uma troca.';
+    confirm.hidden = search.parentElement.hidden = true;
+  }
+};
+
 function findEx(name) {
   const c = AL.ctx && AL.ctx(); const d = c && c.day;
   return d && d.exercises.find(e => e.name === name);
@@ -51,6 +106,7 @@ function openAsk(e) {
   const sh = sheet('<div class="vempty"><span class="vq big">?</span></div>' +
     '<h2 style="text-align:center">Ainda não tem vídeo desse exercício</h2>' +
     '<p style="text-align:center">' + esc(e.name) + '. ' + (done ? 'Teu pedido já foi para ' + esc(trainer) + '.' : 'Pede para ' + esc(trainer) + ' gravar ou mandar o vídeo de como fazer.') + '</p>' +
+    (e.notes ? '<p class="vnote">' + esc(e.notes) + '</p>' : '') +
     (done ? '<button class="btn full sent" disabled>Pedido enviado ✓</button>' : '<button class="btn pri full" id="vAsk">Pedir vídeo ao personal</button>') +
     '<button class="btn full" data-close style="margin-top:10px">Fechar</button>');
   const b = sh.querySelector('#vAsk');
@@ -70,7 +126,7 @@ function openAsk(e) {
 AL.bindVideos = () => {
   document.querySelectorAll('[data-vid]').forEach(b => b.onclick = ev => {
     ev.stopPropagation();
-    const e = findEx(b.dataset.vid); if (!e) return;
+    const e = AL.ctx()?.day?.exercises[b.closest('.ex')?.dataset.ex] || findEx(b.dataset.vid); if (!e) return;
     if (e.video_url) openVideo(e); else openAsk(e);
   });
 };

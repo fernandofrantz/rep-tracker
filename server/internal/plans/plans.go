@@ -38,6 +38,8 @@ type Service struct {
 	owner    Owner
 	activity Activity
 	videos   VideoLookup
+	library  Library
+	notify   kit.Notifier
 }
 
 func New(db *sql.DB, now func() time.Time, owner Owner, act Activity) *Service {
@@ -108,6 +110,12 @@ type Exercise struct {
 type PlanDay struct {
 	Name      string     `json:"name"`
 	Exercises []Exercise `json:"exercises"`
+}
+
+func (d *PlanDay) UnmarshalJSON(data []byte) error {
+	return kit.DecodeDay(data, &d.Name, &d.Exercises, func(name string, sets int, reps string) Exercise {
+		return Exercise{Name: name, Sets: FlexInt(sets), Reps: FlexString(reps)}
+	})
 }
 
 type Plan struct {

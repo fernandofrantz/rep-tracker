@@ -162,6 +162,7 @@ function planCard(plan, suggested) {
   const exs = day.exercises.length ? day.exercises.map((e, i) => {
     const on = state.done[i], last = X ? window.AL.lastLine(e.name) : '';
     return '<div class="ex' + (on ? ' on' : '') + '" data-ex="' + i + '"><button class="ex-row" type="button" aria-pressed="' + !!on + '"><span class="tick">' + ic('check') + '</span><span class="ex-t"><b>' + esc(e.name) + '</b><span>' + esc(exLine(e)) + '</span>' + (e.notes ? '<i>' + esc(e.notes) + '</i>' : '') + (last ? '<i class="last">' + esc(last) + '</i>' : '') + '</span></button>' +
+      (window.AL.openSwap ? '<button type="button" class="vid none swap" aria-label="Trocar ' + esc(e.name) + '">Trocar</button>' : '') +
       (window.AL.videoBtn ? '<div class="vid-row">' + window.AL.videoBtn(e) + '</div>' : '') +
       (on ? '<div class="ex-in"><label>Séries<input inputmode="numeric" data-f="sets_done" value="' + esc(on.sets_done) + '"></label><label>Reps<input inputmode="text" data-f="reps" value="' + esc(on.reps) + '"></label><label>Carga<input inputmode="decimal" data-f="load" value="' + esc(on.load) + '"></label></div><div class="ex-act">' + (e.rest_s ? '<button type="button" class="btn sm" data-rest="' + e.rest_s + '">' + ic('timer') + ' Descansar ' + e.rest_s + 's</button>' : '') + '<span class="chip acc pr" ' + (X && window.AL.isPR(e.name, on.load) ? '' : 'hidden') + '>' + ic('trophy') + ' Novo recorde</span></div>' : '') + '</div>';
   }).join('') : '<p class="empty">Esse dia ainda não tem exercícios.</p>';
@@ -269,6 +270,13 @@ function bind(plan) {
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => { state.day = +t.dataset.day; state.done = {}; rerenderPlan(plan); });
   document.querySelectorAll('.ex').forEach(el => {
     const i = +el.dataset.ex, e = plan.days[state.day].exercises[i];
+    const swap = el.querySelector('.swap'), day = state.day;
+    if (swap) swap.onclick = () => window.AL.openSwap(plan.id, day, i, e, updated => {
+      plan.days[day].exercises[i] = updated;
+      if (state.me?.active_plan !== plan || state.day !== day) return;
+      if (state.done[i]) state.done[i].name = updated.name;
+      rerenderPlan(plan);
+    });
     el.querySelector('.ex-row').onclick = () => {
       if (state.done[i]) delete state.done[i];
       else state.done[i] = { name: e.name, sets_done: e.sets || '', reps: /^\d+(\s*[-–]\s*\d+)?$/.test(String(e.reps || '').trim()) ? String(e.reps).split(/[-–]/).pop().trim() : '', load: e.load || '' };

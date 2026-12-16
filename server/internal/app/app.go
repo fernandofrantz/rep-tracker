@@ -73,6 +73,7 @@ func (a *App) Handler() http.Handler {
 	st.SetEvents(ac)
 	pl := plans.New(a.DB, now, st, ac)
 	ex := exercises.New(a.DB, kit.DataDir(context.Background(), a.DB))
+	pl.SetLibrary(ex)
 	fm := forms.New(a.DB, now, pl, ac)
 	in := insights.New(a.DB, now, st)
 
@@ -92,6 +93,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/student/login", st.StudentLogin)
 	mux.HandleFunc("POST /api/v1/student/workout", au.Student(pl.StudentWorkout))
 	mux.HandleFunc("GET /api/v1/student/me", au.Student(pl.StudentMe))
+	mux.HandleFunc("GET /api/v1/student/exercicios-alternativas", au.Student(pl.StudentAlternatives))
+	mux.HandleFunc("POST /api/v1/student/plans/{plan_id}/trocar", au.Student(pl.StudentSwap))
 	mux.HandleFunc("GET /api/v1/student/export", au.Student(pl.StudentExport))
 	mux.HandleFunc("GET /api/v1/student/anamnese", au.Student(fm.StudentAnamneseGet))
 	mux.HandleFunc("POST /api/v1/student/anamnese", au.Student(fm.StudentAnamnesePost))
@@ -143,7 +146,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/students/{id}/sugestoes-carga", au.Trainer(pr.Suggestions))
 	mux.HandleFunc("GET /api/v1/relatorio-semanal", au.Trainer(rp.Weekly))
 
-	a.registerDomains(mux, ex, in) // domínios novos (domains.go)
+	a.registerDomains(mux, in, ex, pl) // domínios novos (domains.go)
 
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, 200, map[string]any{"ok": true})

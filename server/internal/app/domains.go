@@ -28,9 +28,7 @@ func (w workoutLogger) LogWorkout(_ context.Context, studentID int64, at time.Ti
 	return w.ac.AddEventDetail(studentID, "workout", at, detail)
 }
 
-// registerDomains registra os domínios novos. Um domínio que falha ao iniciar é logado e não derruba o servidor.
-// VideoNotifier é quem precisa avisar o treinador ao vivo (pedido de vídeo em exercises).
-type VideoNotifier interface{ SetNotifier(kit.Notifier) }
+type NotifierReceiver interface{ SetNotifier(kit.Notifier) }
 
 // checkinSource adapta checkin.Service para insights.CheckinSource (sem import entre os domínios).
 type checkinSource struct{ ck *checkin.Service }
@@ -49,7 +47,8 @@ func (c checkinSource) Checkins(ctx context.Context, ids []int64, since time.Tim
 	return out, nil
 }
 
-func (a *App) registerDomains(mux *http.ServeMux, videos VideoNotifier, in *insights.Service) {
+// registerDomains registra os domínios novos. Um domínio que falha ao iniciar é logado e não derruba o servidor.
+func (a *App) registerDomains(mux *http.ServeMux, in *insights.Service, receivers ...NotifierReceiver) {
 	ctx := context.Background()
 	auth := kit.TokenAuth{DB: a.DB}
 	now := time.Now
@@ -60,7 +59,9 @@ func (a *App) registerDomains(mux *http.ServeMux, videos VideoNotifier, in *insi
 	} else {
 		notifier = n
 	}
-	videos.SetNotifier(notifier) // pedido de vídeo vai pela caixa, SSE e push
+	for _, receiver := range receivers {
+		receiver.SetNotifier(notifier)
+	}
 	if _, err := bodymetrics.Register(ctx, mux, bodymetrics.Deps{DB: a.DB, Auth: auth, Notifier: notifier, Activity: events, Anamnese: bodymetrics.SQLAnamnese{DB: a.DB}, Now: now}); err != nil {
 		slog.Error("bodymetrics não iniciou", "err", err)
 	}

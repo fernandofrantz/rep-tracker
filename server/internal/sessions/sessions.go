@@ -284,23 +284,20 @@ func (s *Service) close(ctx context.Context, r row, end time.Time, motivo string
 	if len(in.ExercisesDone) > 0 && string(in.ExercisesDone) != "null" {
 		r.exercises = in.ExercisesDone
 	}
-	if in.Nota != "" {
-		r.nota = in.Nota
-	}
 	var ex any
 	if len(r.exercises) > 0 {
 		ex = string(r.exercises)
 	}
-	res, err := s.deps.DB.ExecContext(ctx, `UPDATE workout_sessions SET ended_at = ?, auto_encerrada = ?, motivo = ?, modality = ?,
-		minutes = ?, distance_km = ?, avg_hr_bpm = ?, exercises_json = ?, nota = ? WHERE id = ? AND ended_at IS NULL`,
-		kit.TS(end), r.auto, motivo, r.modality, r.minutes, r.distance, r.avgHR, ex, r.nota, r.id)
+	err := s.deps.DB.QueryRowContext(ctx, `UPDATE workout_sessions SET ended_at = ?, auto_encerrada = ?, motivo = ?, modality = ?,
+		minutes = ?, distance_km = ?, avg_hr_bpm = ?, exercises_json = ?,
+		nota = CASE WHEN ? = '' THEN nota WHEN nota = '' THEN ? ELSE nota || ? END
+		WHERE id = ? AND ended_at IS NULL RETURNING nota`,
+		kit.TS(end), r.auto, motivo, r.modality, r.minutes, r.distance, r.avgHR, ex, in.Nota, in.Nota, "\n"+in.Nota, r.id).Scan(&r.nota)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.get(ctx, r.studentID, r.id) // outro caminho já fechou: não loga duas vezes
+	}
 	if err != nil {
 		return r, err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return r, err
-	} else if n == 0 {
-		return s.get(ctx, r.studentID, r.id) // outro caminho já fechou: não loga duas vezes
 	}
 	if !r.countsAsWorkout() {
 		return r, nil

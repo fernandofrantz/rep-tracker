@@ -20,8 +20,14 @@
 .dx-f{display:flex;gap:6px;align-items:center}
 .dx-f input{width:100%;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:14px}
 .dx-f .dx-sets{max-width:64px}
-.dx-del{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mut);font-size:18px;cursor:pointer}
+.dx-move,.dx-del{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mut);font-size:18px;cursor:pointer}
 .dx-res{display:grid;gap:4px}
 .dx-hit{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;cursor:pointer}
 .fedit{margin-top:6px}
 button.stat[aria-pressed=true]{border-color:var(--ink)}
+.dx-head{display:flex;align-items:center;gap:6px}
+.dx-head b{flex:1;overflow-wrap:anywhere}
+.dx-move:disabled{opacity:.35;cursor:default}
+.dx-row .dx-notes{min-height:0;resize:vertical}
+.fex b{overflow-wrap:anywhere}
+.fex small{display:block;margin-top:4px;font-weight:400;white-space:pre-wrap}
