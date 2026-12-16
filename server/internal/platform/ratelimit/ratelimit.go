@@ -4,6 +4,7 @@ package ratelimit
 import (
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -35,12 +36,15 @@ func New(max int, window time.Duration, now func() time.Time) *Limiter {
 	return &Limiter{max: max, window: window, now: now, entries: map[string]*entry{}}
 }
 
-// Blocked diz se a chave já atingiu o limite de falhas na janela atual.
-func (l *Limiter) Blocked(key string) bool {
+// Wait devolve quanto falta para a chave sair do bloqueio (0 = não está bloqueada).
+func (l *Limiter) Wait(key string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e := l.current(key)
-	return e != nil && e.fails >= l.max
+	if e == nil || e.fails < l.max {
+		return 0
+	}
+	return e.start.Add(l.window).Sub(l.now())
 }
 
 // Fail registra uma tentativa malsucedida.
@@ -90,11 +94,30 @@ func (l *Limiter) sweep(now time.Time) {
 }
 
 // ClientIP devolve o IP de origem da conexão. Não confia em X-Forwarded-For,
-// que o cliente pode forjar; atrás de um proxy, use o IP que o proxy informar de forma confiável.
+// que o cliente pode forjar.
 func ClientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// ClientIPFrom lê o IP do cliente do header de um proxy local (ex.: CF-Connecting-IP do cloudflared),
+// só quando a conexão vem de loopback: de fora, o header é ignorado porque o cliente pode forjar.
+// header vazio = ClientIP.
+func ClientIPFrom(header string) func(*http.Request) string {
+	if header == "" {
+		return ClientIP
+	}
+	return func(r *http.Request) string {
+		ip := ClientIP(r)
+		if p := net.ParseIP(ip); p == nil || !p.IsLoopback() {
+			return ip
+		}
+		if v := net.ParseIP(strings.TrimSpace(strings.Split(r.Header.Get(header), ",")[0])); v != nil {
+			return v.String()
+		}
+		return ip
+	}
 }

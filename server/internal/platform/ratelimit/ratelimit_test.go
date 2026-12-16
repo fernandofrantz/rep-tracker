@@ -14,18 +14,18 @@ func TestBloqueiaDepoisDoLimiteELiberaDepoisDaJanela(t *testing.T) {
 	for i := 0; i < 9; i++ {
 		l.Fail("ip|a")
 	}
-	if l.Blocked("ip|a") {
+	if l.Wait("ip|a") > 0 {
 		t.Fatal("bloqueou com 9 falhas")
 	}
 	l.Fail("ip|a")
-	if !l.Blocked("ip|a") {
+	if l.Wait("ip|a") == 0 {
 		t.Fatal("não bloqueou com 10 falhas")
 	}
-	if l.Blocked("ip|b") {
+	if l.Wait("ip|b") > 0 {
 		t.Fatal("bloqueou outra chave")
 	}
 	now = now.Add(10 * time.Minute)
-	if l.Blocked("ip|a") {
+	if l.Wait("ip|a") > 0 {
 		t.Fatal("continuou bloqueado depois da janela")
 	}
 }
@@ -34,11 +34,11 @@ func TestResetLibera(t *testing.T) {
 	l := New(2, time.Minute, nil)
 	l.Fail("k")
 	l.Fail("k")
-	if !l.Blocked("k") {
+	if l.Wait("k") == 0 {
 		t.Fatal("não bloqueou")
 	}
 	l.Reset("k")
-	if l.Blocked("k") {
+	if l.Wait("k") > 0 {
 		t.Fatal("reset não liberou")
 	}
 }
@@ -53,12 +53,12 @@ func TestConcorrente(t *testing.T) {
 			for j := 0; j < 50; j++ {
 				k := fmt.Sprint(i % 4)
 				l.Fail(k)
-				l.Blocked(k)
+				_ = l.Wait(k)
 			}
 		}(i)
 	}
 	wg.Wait()
-	if !l.Blocked("0") {
+	if l.Wait("0") == 0 {
 		t.Fatal("250 falhas deveriam bloquear")
 	}
 }

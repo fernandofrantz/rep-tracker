@@ -15,7 +15,7 @@ cd server && go run ./cmd/server
 - Testes contra Postgres: `REP_TEST_DATABASE_URL='postgres://rep:rep@localhost:5433/rep_test?sslmode=disable' go test ./...`
 - Flags: `-addr :8787`, `-db-driver sqlite|postgres`, `-database-url`, `-db data/rep.db`, `-db-max-conns 10`, `-root ..`, `-seed-demo`, `-migrate-only`, `-dev-routes`. Também por env: `REP_ADDR`, `REP_DB_DRIVER`, `REP_DATABASE_URL`, `REP_DB`, `REP_DB_MAX_CONNS`, `REP_ROOT`, `REP_SEED_DEMO`, `REP_MIGRATE_ONLY`, `REP_LOG_LEVEL`, `REP_DEV_ROUTES`.
 - Rotas de dev: `GET /dev/outbox` e `POST /dev/seed/{studentId}` só são registradas com `REP_DEV_ROUTES=1` (ou `-dev-routes`); por padrão respondem 404, porque expõem e-mails e códigos de convite. Não ligue em produção.
-- Login (treinador e aluno): depois de 10 tentativas erradas do mesmo IP para o mesmo e-mail em 10 min, responde 429. A contagem é em memória, por processo.
+- Login (treinador e aluno): 10 erros do mesmo IP para o mesmo e-mail, ou 30 erros do mesmo IP somando e-mails, em 10 min → 429 com `Retry-After` (segundos). A contagem é em memória, por processo. Atrás de proxy local (cloudflared), passe `REP_CLIENT_IP_HEADER=CF-Connecting-IP` (ou `-client-ip-header`): o header só vale para conexões de 127.0.0.1. Sem ele, todo mundo chega como 127.0.0.1 e o limite por IP fica desligado (só o por e-mail vale).
 - Saúde: `/healthz` e `/readyz`. Arquitetura: docs/arquitetura-backend.md.
 - Testes: `cd server && go test ./...`
 - Demonstração da API inteira com curl (servidor rodando): `./demo.sh`
