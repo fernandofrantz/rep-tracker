@@ -11,7 +11,7 @@ import (
 	"rep-tracker/server/internal/forms"
 	"rep-tracker/server/internal/insights"
 	"rep-tracker/server/internal/platform/db"
-	"rep-tracker/server/internal/sessions"
+	"rep-tracker/server/internal/platform/db/dbtest"
 )
 
 func TestWeeklyDemo(t *testing.T) {
@@ -58,24 +58,19 @@ func TestWeekStart(t *testing.T) {
 }
 
 func TestWeeklyCountsOnlyRealWorkouts(t *testing.T) {
-	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	d, err := db.OpenWith(context.Background(), dbtest.Options(t)) // SQLite ou, com REP_TEST_DATABASE_URL, Postgres
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	ctx := context.Background()
-	if err := sessions.Migrate(ctx, d); err != nil {
-		t.Fatal(err)
-	}
 	now := time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC) // terça
 	ts := func(h int) string { return now.Add(time.Duration(h) * time.Hour).Format(time.RFC3339Nano) }
 	must := func(q string, args ...any) int64 {
 		t.Helper()
-		res, err := d.Exec(q, args...)
-		if err != nil {
+		var id int64
+		if err := d.QueryRow(q+" RETURNING id", args...).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		id, _ := res.LastInsertId()
 		return id
 	}
 	tid := must(`INSERT INTO trainers(email, password_hash, created_at) VALUES ('p@x', 'h', ?)`, ts(-100))

@@ -36,13 +36,11 @@ func (s *Service) loadWorkouts(trainerID int64) (workoutLog, error) {
 	for rows != nil && rows.Next() {
 		var id int64
 		var x sess
-		var auto int
 		var ex string
-		if err := rows.Scan(&id, &x.motivo, &x.tipo, &auto, &ex); err != nil {
+		if err := rows.Scan(&id, &x.motivo, &x.tipo, &x.auto, &ex); err != nil { // BOOLEAN no Postgres, 0/1 no SQLite
 			rows.Close()
 			return nil, err
 		}
-		x.auto = auto != 0
 		var list []json.RawMessage
 		if ex != "" && json.Unmarshal([]byte(ex), &list) == nil {
 			x.exercises = len(list)
