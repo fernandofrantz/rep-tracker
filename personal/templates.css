@@ -4,10 +4,12 @@
 .tpl-days{display:flex;flex-wrap:wrap;gap:6px}
 .tpl-day{display:grid;gap:10px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--panel)}
 .tpl-days-edit{display:grid;gap:12px}
-.tpl-pick{display:grid;gap:8px;margin:8px 0}
-.tpl-opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.tpl-pick{display:grid;grid-auto-rows:1fr;gap:8px;margin:8px 0}
+.tpl-opt{display:flex;min-height:72px;text-align:left;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 .tpl-opt:has(input:checked){border-color:var(--acc-line,#c6f43233);background:var(--acc-soft,#c6f4321c)}
-.tpl-opt span{display:grid;gap:2px}
-.tpl-opt input{accent-color:var(--acc)}
+.tpl-opt>span{flex:1;display:grid;gap:2px;overflow-wrap:anywhere}
+.tpl-opt>input[type=radio]{-webkit-appearance:none;appearance:none;flex:none;width:22px;height:22px;margin:0;padding:0;border:2px solid var(--mut);border-radius:50%;cursor:pointer}
+.tpl-opt>input:checked{border:6px solid var(--acc)}
+.tpl-opt>input:focus-visible{outline:2.5px solid var(--focus);outline-offset:2px}
 .calm{display:grid;gap:14px;justify-items:center;text-align:center;padding:48px 20px}
 .calm .btn{min-width:220px}
