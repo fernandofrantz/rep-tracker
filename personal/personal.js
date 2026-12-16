@@ -1065,7 +1065,7 @@ function suggestCard(x) {
   const IC = { subir: '↑', manter: '=', baixar: '↓' }, LB = { subir: 'Subir', manter: 'Manter', baixar: 'Baixar' };
   const row = s => '<div class="sg ' + esc(s.acao || '') + '"><span class="sg-ic" aria-hidden="true">' + (IC[s.acao] || '·') + '</span><div class="sg-m"><div class="sg-t"><b>' + esc(s.exercicio || s.exercise || '') + '</b><span class="sg-l">' + (LB[s.acao] || esc(s.acao || '')) + '</span></div>' +
     '<div class="sg-k">' + esc(s.carga_atual || '—') + (s.acao !== 'manter' && s.carga_sugerida ? ' <span class="arr">→</span> <b>' + esc(s.carga_sugerida) + '</b>' : '') + (s.dia ? '<span class="faint"> · ' + esc(String(s.dia).split(' - ')[0]) + '</span>' : '') + '</div>' +
-    (s.motivo ? '<p>' + esc(s.motivo) + '</p>' : '') + '</div></div>';
+    (s.motivo ? '<p>' + esc(s.motivo) + '</p>' : '') + (x.plan_id && s.acao !== 'manter' && s.carga_sugerida ? '<button type="button" class="btn sm sg-ap" data-i="' + a.indexOf(s) + '">' + (s.acao === 'subir' ? 'Subir' : 'Baixar') + ' pra ' + esc(s.carga_sugerida) + '</button>' : '') + '</div></div>';
   return '<section class="card rise" id="sgCard"><div class="panel-h"><div><h2>Sugestão de carga</h2><div class="sub">' + esc(x.plan_title || 'Ficha ativa') + ' · ' + [n('subir') && n('subir') + ' subir', n('manter') && n('manter') + ' manter', n('baixar') && n('baixar') + ' baixar'].filter(Boolean).join(' · ') + '</div></div></div>' +
     (x.passo_reduzido ? '<div class="sg-note"><span class="dot"></span><span><b>Passo reduzido.</b> Ele costuma treinar menos depois de um aumento de carga, então as subidas aqui são menores.</span></div>' : '') +
     '<div class="sg-list">' + l.slice(0, 4).map(row).join('') + (l.length > 4 ? '<details class="sg-more"><summary>Ver os outros ' + (l.length - 4) + ' exercícios</summary>' + l.slice(4).map(row).join('') + '</details>' : '') + '</div></section>';
@@ -1090,6 +1090,11 @@ async function drawExtras(s, my, an, ins) {
   const [m, ck, ss, sg, rp] = await Promise.all([optional('/students/' + enc + '/metrics'), optional('/students/' + enc + '/checkins'), optional('/students/' + enc + '/sessions/resumo'), optional('/students/' + enc + '/sugestoes-carga'), Promise.resolve(null)]);
   if (my !== navId || !$('#treinoExtra')) return;
   $('#treinoExtra').innerHTML = suggestCard(sg) + (ss ? splitCard(ss) : '');
+  $$('.sg-ap').forEach(b => b.onclick = async () => { // aplica a sugestão na ficha; 409 = a ficha mudou desde que a tela abriu
+    const x = firstArr(sg, ['sugestoes'])[+b.dataset.i]; busy(b, true, 'Aplicando…');
+    try { await api('/plans/' + sg.plan_id + '/exercises/' + x.exercicio_index, { method: 'PATCH', body: { day: x.dia_index, load: x.carga_sugerida, exercise: x.exercicio, from: x.carga_ficha } }); toast('Carga de ' + x.exercicio + ': ' + x.carga_sugerida); route(); }
+    catch (e) { busy(b, false); toast(e.message || 'Não deu pra aplicar agora'); }
+  });
   $('#corpoBox').innerHTML = m ? weightCard(weightPoints(m), m.basics) : '<section class="card"><div class="panel-h"><h2>Peso e medidas</h2></div><div class="empty slim"><h3>Sem pesagens ainda</h3><p>Quando o aluno se pesar pelo app, a curva aparece aqui.</p></div></section>';
   const cks = ck ? firstArr(ck, ['checkins', 'items']) : [];
   $('#ckBox').innerHTML = ck ? checkinsCard(ck) : '<section class="card"><div class="panel-h"><h2>Check-ins</h2></div><div class="empty slim"><h3>Nenhum check-in ainda</h3><p>Humor, energia e dor que o aluno registra aparecem aqui.</p></div></section>';

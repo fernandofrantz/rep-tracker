@@ -20,6 +20,7 @@ import (
 	"rep-tracker/server/internal/platform/db"
 	"rep-tracker/server/internal/platform/httpx"
 	"rep-tracker/server/internal/platform/kit"
+	"rep-tracker/server/internal/platform/ratelimit"
 	"rep-tracker/server/internal/progression"
 	"rep-tracker/server/internal/reports"
 	"rep-tracker/server/internal/students"
@@ -35,6 +36,8 @@ type App struct {
 
 	// DevRoutes registra /api/v1/dev/* (outbox e seed). Padrão: desligado.
 	DevRoutes bool
+	// ClientIPHeader: header com o IP real do cliente quando há proxy local (ex.: CF-Connecting-IP). Vazio = IP da conexão.
+	ClientIPHeader string
 }
 
 // NewApp abre o SQLite em dbPath e serve root como site estático (atalho de dev).
@@ -65,9 +68,10 @@ func (a *App) Close() error { return a.DB.Close() }
 // Handler monta o roteador. Domínios novos entram aqui com o seu Register(mux, deps).
 func (a *App) Handler() http.Handler {
 	now := time.Now
-	au := auth.New(a.DB, now)
+	logins := ratelimit.NewLogin(now, ratelimit.ClientIPFrom(a.ClientIPHeader))
+	au := auth.New(a.DB, now, logins)
 	inv := invites.New(a.DB, now)
-	st := students.New(a.DB, now, nil, au, inv)
+	st := students.New(a.DB, now, nil, au, inv, logins)
 	ac := activity.New(a.DB, now, st)
 	// students precisa de activity, que precisa de students: fecha o ciclo aqui.
 	st.SetEvents(ac)

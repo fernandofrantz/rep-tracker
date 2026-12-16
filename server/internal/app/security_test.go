@@ -2,6 +2,9 @@ package app
 
 import (
 	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +29,15 @@ func TestLoginDoTreinadorLimitaTentativas(t *testing.T) {
 	r := c.do("POST", "/api/v1/auth/login", map[string]string{"email": "LIM@p.com", "password": "segredo1"}, 429)
 	if r["error"] == "" || r["error"] == nil {
 		t.Fatalf("429 sem mensagem: %v", r)
+	}
+	// 429 diz quando tentar de novo (janela de 10 min).
+	res, err := http.Post(srv.URL+"/api/v1/auth/login", "application/json", strings.NewReader(`{"email":"lim@p.com","password":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if s, _ := strconv.Atoi(res.Header.Get("Retry-After")); res.StatusCode != 429 || s < 1 || s > 600 {
+		t.Fatalf("429 sem Retry-After válido: %d %q", res.StatusCode, res.Header.Get("Retry-After"))
 	}
 	// Outro e-mail do mesmo IP não é afetado.
 	c.do("POST", "/api/v1/auth/login", map[string]string{"email": "outro@p.com", "password": "errada"}, 401)

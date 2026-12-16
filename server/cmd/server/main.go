@@ -51,6 +51,7 @@ func main() {
 	}
 	defer a.Close()
 	a.DevRoutes = cfg.DevRoutes
+	a.ClientIPHeader = cfg.ClientIPHeader
 	if cfg.DevRoutes {
 		slog.Warn("rotas /api/v1/dev/* ligadas (REP_DEV_ROUTES): não use em produção")
 	}

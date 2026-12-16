@@ -44,13 +44,11 @@ type Service struct {
 	events   Events
 	trainers Trainers
 	invites  Invites
-	// loginLimit: 10 códigos errados por IP+e-mail em 10 min.
-	loginLimit *ratelimit.Limiter
+	logins   *ratelimit.Login
 }
 
-func New(db *sql.DB, now func() time.Time, events Events, trainers Trainers, invites Invites) *Service {
-	return &Service{db: db, now: now, events: events, trainers: trainers, invites: invites,
-		loginLimit: ratelimit.New(auth.LoginMaxFailures, auth.LoginWindow, now)}
+func New(db *sql.DB, now func() time.Time, events Events, trainers Trainers, invites Invites, logins *ratelimit.Login) *Service {
+	return &Service{db: db, now: now, events: events, trainers: trainers, invites: invites, logins: logins}
 }
 
 // OwnedStudent implementa activity.Owner (e outros): devolve o id do aluno do treinador logado.
@@ -284,9 +282,7 @@ func (s *Service) StudentLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := auth.NormEmail(in.Email)
-	key := ratelimit.ClientIP(r) + "\x00" + email
-	if s.loginLimit.Blocked(key) {
-		httpx.WriteErr(w, http.StatusTooManyRequests, auth.TooManyLogins)
+	if !s.logins.Allow(w, r, email) {
 		return
 	}
 	var id int64
@@ -294,14 +290,14 @@ func (s *Service) StudentLogin(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow("SELECT id, name FROM students WHERE email = ? AND invite_code = ?",
 		email, strings.ToUpper(strings.TrimSpace(in.InviteCode))).Scan(&id, &name)
 	if errors.Is(err, sql.ErrNoRows) {
-		s.loginLimit.Fail(key)
+		s.logins.Fail(r, email)
 		httpx.WriteErr(w, 401, "e-mail ou código de convite incorretos")
 		return
 	} else if err != nil {
 		httpx.Internal(w, err)
 		return
 	}
-	s.loginLimit.Reset(key)
+	s.logins.Success(r, email)
 	now := s.now()
 	if err := s.events.AddEvent(id, "login", now); err != nil {
 		httpx.Internal(w, err)

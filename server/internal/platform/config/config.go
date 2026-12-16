@@ -23,6 +23,8 @@ type Config struct {
 	// DevRoutes liga GET /dev/outbox e POST /dev/seed/{id}, que expõem e-mails e códigos de convite.
 	// Desligado por padrão; só para desenvolvimento/demo.
 	DevRoutes bool
+	// ClientIPHeader: header de onde ler o IP do cliente quando um proxy local (cloudflared, nginx) repassa a conexão.
+	ClientIPHeader string
 }
 
 func env(key, def string) string {
@@ -35,7 +37,7 @@ func env(key, def string) string {
 func envBool(key string) bool { v := os.Getenv(key); return v == "1" || v == "true" }
 
 // Load lê os argumentos (normalmente os.Args[1:]) e as env vars REP_ADDR, REP_DB_DRIVER, REP_DATABASE_URL,
-// REP_DB, REP_DB_MAX_CONNS, REP_ROOT, REP_SEED_DEMO, REP_MIGRATE_ONLY, REP_LOG_LEVEL, REP_DEV_ROUTES.
+// REP_DB, REP_DB_MAX_CONNS, REP_ROOT, REP_SEED_DEMO, REP_MIGRATE_ONLY, REP_LOG_LEVEL, REP_DEV_ROUTES, REP_CLIENT_IP_HEADER.
 func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("rep-server", flag.ContinueOnError)
 	c := &Config{}
@@ -49,6 +51,7 @@ func Load(args []string) (*Config, error) {
 	fs.BoolVar(&c.SeedDemo, "seed-demo", envBool("REP_SEED_DEMO"), "recria o treinador demo@personal.com (senha segredo1) com alunos de exemplo")
 	fs.BoolVar(&c.MigrateOnly, "migrate-only", envBool("REP_MIGRATE_ONLY"), "aplica as migrações e sai")
 	fs.StringVar(&c.LogLevel, "log-level", env("REP_LOG_LEVEL", "info"), "nível de log")
+	fs.StringVar(&c.ClientIPHeader, "client-ip-header", env("REP_CLIENT_IP_HEADER", ""), "header com o IP real do cliente, lido só de conexões locais (ex.: CF-Connecting-IP atrás do cloudflared)")
 	fs.BoolVar(&c.DevRoutes, "dev-routes", envBool("REP_DEV_ROUTES"), "liga as rotas /dev/outbox e /dev/seed (só desenvolvimento; desligadas por padrão)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err

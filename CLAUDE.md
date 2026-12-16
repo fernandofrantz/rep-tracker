@@ -7,6 +7,29 @@
 - Qualquer chamada a modelo de IA no servidor passa por `api/_lib/ai.js` (ver `docs/tecnico/conector-ia.md`). Nunca chame um provedor direto.
 - Novas decisões de produto vão para `docs/produto/`; bugs vão para `docs/prototipo/bugs-conhecidos.md`.
 
+## HANDOFF — rodada final (branch personal-view-final, 16/12/2026, ~07:34; empilhado sobre personal-view)
+
+**Branches (empilhadas, cada uma sobre a anterior, todas no GitHub, nenhuma em personal-view ainda):** personal-view-pg-merge → personal-view-issue1 → personal-view-ia-rapida → personal-view-carga → personal-view-login-limite → personal-view-docker → personal-view-final. Pra levar tudo: `git merge --ff-only personal-view-final` em personal-view (é fast-forward; personal-view-postgres já está dentro).
+
+**Feito:**
+- Postgres mesclado (HANDOFF abaixo, que vale). templates virou migração 0003_plan_templates. 0004_plans_rotina: `frequency` e `split` em plans (`kit.CheckSchedule`).
+- Issue #1: editor de dias da ficha/modelo pela biblioteca de exercícios, "Editar ficha", dashboard sem filtro duplicado. Dia vazio volta `[]`, nunca `null`.
+- IA: `platform/ai` lê `opencode --format json` e retorna no `step_finish` (não espera o processo sair, que às vezes levava ~90 s). Segunda tentativa em paralelo depois de 12 s e cache em memória por prompt (6 h, 256). O prompt do relatório não inclui mais a hora dos alertas, então o cache acerta. Timeout do relatório: 25 s. A cauda de latência que sobra vem do provedor.
+- Carga: `PATCH /plans/{id}/exercises/{idx}` aceita `exercise` e `from` (409 se a ficha mudou). sugestoes-carga traz `carga_ficha`. O card de sugestão tem "Subir/Baixar pra X".
+- Login: `ratelimit.Login` por IP+e-mail (10) e por IP (30) numa janela de 10 min, 429 com Retry-After. `REP_CLIENT_IP_HEADER` (ex.: CF-Connecting-IP) só vale pra conexão vinda de loopback (túnel). Sem ele, todo mundo do túnel cai no mesmo IP 127.0.0.1, e o limite por IP é ignorado pra loopback.
+- Docker: /data já sai com dono nonroot (antes o SQLite falhava com "unable to open database file"). A imagem copia fonts/ e os ícones. .dockerignore exclui server/bin/.
+- reports: `auto_encerrada` agora é lido como bool. No Postgres, o relatório semanal dava 500. O teste agora roda nos dois bancos.
+
+**Verificado:** gofmt, go build, go vet e go test ./... verdes em SQLite e Postgres. tests/e2e.py, tests/e2e_modelos.py, personal/e2e_personal.py e tests/e2e_carga.py verdes contra uma cópia do rep.db numa porta alternativa. e2e_modelos e e2e_carga também passaram contra o Postgres. `-seed-demo` + demo.sh no Postgres sem ERROR. A imagem foi checada sem daemon (crane export do distroless + chroot como uid 65532): sobe, cria o banco em /data, signup e login funcionam, e `-migrate-only` no Postgres aplica 0001–0004.
+
+**Pra subir na :8787** (mesmo SQLite, sem REP_DEV_ROUTES porque o link é público). O binário aplica 0003/0004 no rep.db ao iniciar; isso foi testado numa cópia.
+`cd server && go build -o bin/rep-server ./cmd/server && REP_CLIENT_IP_HEADER=CF-Connecting-IP ./bin/rep-server -addr :8787 -db /workspace/repos/rep-tracker/server/data/rep.db -root ..`
+
+**Falta:**
+- `docker build` de verdade: não há Docker na máquina, e instalar mexeria em rede/iptables.
+- Mesclar personal-view-final em personal-view e trocar o binário da :8787 (hoje /workspace/tunnel/rep-server).
+- Alertas/notificações (payload), roteador por hash e sw.js ficaram de fora desta rodada.
+
 ## HANDOFF — Postgres (branch personal-view-postgres, 15/12/2026, ~19:55; já inclui personal-view até 566cf86)
 
 **Objetivo:** rodar o backend em Postgres desde já (sem migração depois), mantendo o código limpo e pronto pra microsserviços.

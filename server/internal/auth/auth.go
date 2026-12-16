@@ -21,22 +21,15 @@ import (
 
 // Service guarda o acesso ao banco e o relógio.
 type Service struct {
-	db  *sql.DB
-	now func() time.Time
-	// loginLimit: 10 senhas erradas por IP+e-mail em 10 min.
-	loginLimit *ratelimit.Limiter
+	db     *sql.DB
+	now    func() time.Time
+	logins *ratelimit.Login
 }
 
-func New(db *sql.DB, now func() time.Time) *Service {
-	return &Service{db: db, now: now, loginLimit: ratelimit.New(LoginMaxFailures, LoginWindow, now)}
+// New monta o serviço; logins é o limite de tentativas, compartilhado com o login do aluno.
+func New(db *sql.DB, now func() time.Time, logins *ratelimit.Login) *Service {
+	return &Service{db: db, now: now, logins: logins}
 }
-
-// Limites de tentativas de login (treinador e aluno).
-const (
-	LoginMaxFailures = 10
-	LoginWindow      = 10 * time.Minute
-	TooManyLogins    = "muitas tentativas de login, tente de novo em alguns minutos"
-)
 
 type ctxKey int
 
@@ -124,9 +117,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := NormEmail(in.Email)
-	key := ratelimit.ClientIP(r) + "\x00" + email
-	if s.loginLimit.Blocked(key) {
-		httpx.WriteErr(w, http.StatusTooManyRequests, TooManyLogins)
+	if !s.logins.Allow(w, r, email) {
 		return
 	}
 	var id int64
@@ -134,7 +125,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	err := s.db.QueryRow("SELECT id, password_hash FROM trainers WHERE email = ?", email).Scan(&id, &hash)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		s.loginLimit.Fail(key)
+		s.logins.Fail(r, email)
 		httpx.WriteErr(w, 401, "e-mail ou senha incorretos")
 		return
 	case err != nil:
@@ -142,11 +133,11 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
-		s.loginLimit.Fail(key)
+		s.logins.Fail(r, email)
 		httpx.WriteErr(w, 401, "e-mail ou senha incorretos")
 		return
 	}
-	s.loginLimit.Reset(key)
+	s.logins.Success(r, email)
 	tok, err := s.newTrainerToken(id)
 	if err != nil {
 		httpx.Internal(w, err)

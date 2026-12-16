@@ -559,6 +559,9 @@ func (s *Service) PatchPlanExercise(w http.ResponseWriter, r *http.Request) {
 		Day  *int       `json:"day"`
 		Idx  *int       `json:"idx"`
 		Load FlexString `json:"load"`
+		// Opcionais: o que a tela viu (ex.: a sugestão de carga). Se a ficha mudou desde então, 409.
+		Exercise *string     `json:"exercise"`
+		From     *FlexString `json:"from"`
 	}
 	if !httpx.ReadJSON(w, r, &in) {
 		return
@@ -591,6 +594,11 @@ func (s *Service) PatchPlanExercise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ex := &p.Days[day].Exercises[idx]
+	if (in.Exercise != nil && strings.TrimSpace(*in.Exercise) != ex.Name) ||
+		(in.From != nil && strings.TrimSpace(string(*in.From)) != strings.TrimSpace(string(ex.Load))) {
+		httpx.WriteErr(w, http.StatusConflict, "a ficha mudou desde que a tela abriu; atualize e confira a carga")
+		return
+	}
 	newLoad := string(in.Load)
 	// Número puro herda a unidade da carga anterior ("40 kg" -> "45 kg").
 	if _, err := strconv.ParseFloat(strings.Replace(newLoad, ",", ".", 1), 64); err == nil {
