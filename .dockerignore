@@ -2,3 +2,4 @@ server/data/
 **/*.db
 **/*.db-*
 .git
+server/bin/
