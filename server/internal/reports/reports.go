@@ -2,7 +2,6 @@
 package reports
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -224,6 +223,17 @@ func rulesText(r *Report) string {
 	return strings.TrimSpace(b.String())
 }
 
+// promptData é o relatório sem o que muda a cada chamada (hora em que o alerta foi calculado),
+// para o mesmo relatório gerar o mesmo prompt e a resposta da IA sair do cache.
+func promptData(rep *Report) Report {
+	c := *rep
+	c.NovosAlertas = append([]insights.Insight(nil), rep.NovosAlertas...)
+	for i := range c.NovosAlertas {
+		c.NovosAlertas[i].At = ""
+	}
+	return c
+}
+
 // Weekly atende GET /api/v1/relatorio-semanal[?ia=1].
 func (s *Service) Weekly(w http.ResponseWriter, r *http.Request) {
 	rep, err := s.build(auth.TrainerID(r))
@@ -232,11 +242,10 @@ func (s *Service) Weekly(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("ia") == "1" {
-		b, _ := json.Marshal(rep)
+		b, _ := json.Marshal(promptData(rep))
 		prompt := "Você é assistente de um personal trainer brasileiro. Com base neste relatório semanal em JSON, escreva em português do Brasil um resumo de até 6 linhas: como foi a semana comparada com a anterior, quem melhorou ou caiu, alertas novos e as 3 ações prioritárias. Sem markdown, sem inventar dados. Não use ferramentas, só responda.\n\n" + string(b)
-		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-		defer cancel()
-		if txt, err := ai.Run(ctx, prompt, 60*time.Second); err == nil {
+		// 25 s no máximo: depois disso a tela fica com o texto das regras.
+		if txt, err := ai.Run(r.Context(), prompt, 25*time.Second); err == nil {
 			rep.Texto, rep.Fonte = txt, "deepseek"
 		} else {
 			rep.Erro = err.Error()
