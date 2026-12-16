@@ -79,7 +79,7 @@ func (s *Service) build(trainerID int64) (*Report, error) {
 	if now.In(clock.Loc).Weekday() == time.Sunday {
 		lastCut = thisStart // domingo: semana completa, compara com a semana passada inteira
 	}
-	facts, err := s.ins.LoadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", trainerID)
+	facts, err := s.ins.LoadFacts("WHERE trainer_id = ? ORDER BY lower(name)", trainerID)
 	if err != nil {
 		return nil, err
 	}

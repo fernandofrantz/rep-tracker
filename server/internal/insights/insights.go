@@ -539,7 +539,7 @@ func (s *Service) LoadFacts(where string, args ...any) ([]*StudentFacts, error) 
 		// Meta semanal: dias da ficha ativa (2 a 6), senão 4.
 		f.Goal = 4
 		var days string
-		if s.db.QueryRow("SELECT days_json FROM plans WHERE student_id = ? AND active = 1 ORDER BY id DESC LIMIT 1", f.ID).Scan(&days) == nil {
+		if s.db.QueryRow("SELECT days_json FROM plans WHERE student_id = ? AND active = TRUE ORDER BY id DESC LIMIT 1", f.ID).Scan(&days) == nil {
 			var d []json.RawMessage
 			if json.Unmarshal([]byte(days), &d) == nil && len(d) >= 2 && len(d) <= 6 {
 				f.Goal = len(d)
@@ -579,7 +579,7 @@ func (s *Service) StudentInsights(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) AllInsights(w http.ResponseWriter, r *http.Request) {
-	list, err := s.LoadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", auth.TrainerID(r))
+	list, err := s.LoadFacts("WHERE trainer_id = ? ORDER BY lower(name)", auth.TrainerID(r))
 	if err != nil {
 		httpx.Internal(w, err)
 		return
@@ -637,7 +637,7 @@ func lastAccessLabel(last *string, now time.Time) string {
 }
 
 func (s *Service) CRM(w http.ResponseWriter, r *http.Request) {
-	list, err := s.LoadFacts("WHERE trainer_id = ? ORDER BY name COLLATE NOCASE", auth.TrainerID(r))
+	list, err := s.LoadFacts("WHERE trainer_id = ? ORDER BY lower(name)", auth.TrainerID(r))
 	if err != nil {
 		httpx.Internal(w, err)
 		return

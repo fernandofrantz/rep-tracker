@@ -28,13 +28,10 @@ type Service struct {
 	store store
 }
 
-// New migra o schema e monta o serviço.
+// New monta o serviço (o schema vem das migrações em server/migrations).
 func New(ctx context.Context, deps Deps) (*Service, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
-	}
-	if err := migrate(ctx, deps.DB); err != nil {
-		return nil, err
 	}
 	return &Service{deps: deps, store: store{db: deps.DB}}, nil
 }

@@ -10,35 +10,19 @@ import (
 	"rep-tracker/server/internal/platform/kit"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS body_metrics (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-	at TEXT NOT NULL,
-	weight_kg REAL NOT NULL,
-	height_cm REAL,
-	body_fat_pct REAL,
-	waist_cm REAL,
-	nota TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS body_metrics_student_at ON body_metrics(student_id, at);
-`
-
-// Migrate cria a tabela do domínio (idempotente).
+// Migrate confere que a tabela do domínio existe; ela é criada pelas migrações versionadas (server/migrations).
 func Migrate(ctx context.Context, db kit.DB) error {
-	_, err := db.ExecContext(ctx, schema)
+	_, err := db.ExecContext(ctx, "SELECT 1 FROM body_metrics WHERE 1 = 0")
 	return err
 }
 
 type store struct{ db kit.DB }
 
 func (s store) insert(ctx context.Context, studentID int64, in Input, at time.Time) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO body_metrics(student_id, at, weight_kg, height_cm, body_fat_pct, waist_cm, nota)
-		VALUES (?,?,?,?,?,?,?)`, studentID, kit.TS(at), in.WeightKg, in.HeightCm, in.BodyFat, in.WaistCm, in.Nota)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
+	var id int64
+	err := s.db.QueryRowContext(ctx, `INSERT INTO body_metrics(student_id, at, weight_kg, height_cm, body_fat_pct, waist_cm, nota)
+		VALUES (?,?,?,?,?,?,?) RETURNING id`, studentID, kit.TS(at), in.WeightKg, in.HeightCm, in.BodyFat, in.WaistCm, in.Nota).Scan(&id)
+	return id, err
 }
 
 // all devolve as pesagens em ordem cronológica.

@@ -189,7 +189,7 @@ func (s *Service) plansOf(studentID int64) ([]Plan, error) {
 }
 
 func (s *Service) ActivePlan(studentID int64) (*Plan, error) {
-	p, err := scanPlan(s.db.QueryRow("SELECT "+planCols+" FROM plans WHERE student_id = ? AND active = 1 ORDER BY id DESC LIMIT 1", studentID))
+	p, err := scanPlan(s.db.QueryRow("SELECT "+planCols+" FROM plans WHERE student_id = ? AND active = TRUE ORDER BY id DESC LIMIT 1", studentID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -240,13 +240,13 @@ func (s *Service) CreatePlan(w http.ResponseWriter, r *http.Request) {
 	active := in.Active == nil || *in.Active
 	raw, _ := json.Marshal(days)
 	now := clock.TS(s.now())
-	res, err := s.db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-		sid, auth.TrainerID(r), strings.TrimSpace(*in.Title), notes, string(raw), active, now, now)
+	var id int64
+	err := s.db.QueryRow("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+		sid, auth.TrainerID(r), strings.TrimSpace(*in.Title), notes, string(raw), active, now, now).Scan(&id)
 	if err != nil {
 		httpx.Internal(w, err)
 		return
 	}
-	id, _ := res.LastInsertId()
 	if active {
 		if err := s.setOnlyActive(sid, id); err != nil {
 			httpx.Internal(w, err)

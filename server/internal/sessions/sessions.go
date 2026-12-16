@@ -114,32 +114,9 @@ type Service struct {
 	p    Policy
 }
 
-const schema = `
-CREATE TABLE IF NOT EXISTS workout_sessions (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-	plan_id INTEGER,
-	day TEXT NOT NULL DEFAULT '',
-	tipo TEXT NOT NULL,
-	started_at TEXT NOT NULL,
-	last_activity_at TEXT NOT NULL,
-	ended_at TEXT,
-	auto_encerrada INTEGER NOT NULL DEFAULT 0,
-	motivo TEXT NOT NULL DEFAULT '',
-	modality TEXT NOT NULL DEFAULT '',
-	minutes INTEGER,
-	distance_km REAL,
-	avg_hr_bpm INTEGER,
-	exercises_json TEXT,
-	nota TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS workout_sessions_student ON workout_sessions(student_id, started_at);
-CREATE INDEX IF NOT EXISTS workout_sessions_open ON workout_sessions(ended_at) WHERE ended_at IS NULL;
-`
-
-// Migrate cria a tabela do domínio (idempotente).
+// Migrate confere que a tabela do domínio existe; ela é criada pelas migrações versionadas (server/migrations).
 func Migrate(ctx context.Context, db kit.DB) error {
-	_, err := db.ExecContext(ctx, schema)
+	_, err := db.ExecContext(ctx, "SELECT 1 FROM workout_sessions WHERE 1 = 0")
 	return err
 }
 
@@ -421,12 +398,12 @@ func (s *Service) Start(ctx context.Context, st kit.Student, in StartInput) (Ses
 		o := c.out()
 		closed = &o
 	}
-	res, err := s.deps.DB.ExecContext(ctx, "INSERT INTO workout_sessions(student_id, plan_id, day, tipo, started_at, last_activity_at) VALUES (?,?,?,?,?,?)",
-		st.ID, in.PlanID, in.Day, string(in.Tipo), kit.TS(now), kit.TS(now))
+	var id int64
+	err = s.deps.DB.QueryRowContext(ctx, "INSERT INTO workout_sessions(student_id, plan_id, day, tipo, started_at, last_activity_at) VALUES (?,?,?,?,?,?) RETURNING id",
+		st.ID, in.PlanID, in.Day, string(in.Tipo), kit.TS(now), kit.TS(now)).Scan(&id)
 	if err != nil {
 		return Session{}, nil, err
 	}
-	id, _ := res.LastInsertId()
 	r, err := s.get(ctx, st.ID, id)
 	return r.out(), closed, err
 }

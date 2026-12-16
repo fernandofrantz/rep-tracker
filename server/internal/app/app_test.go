@@ -2,13 +2,15 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"rep-tracker/server/internal/platform/db/dbtest"
 )
 
 type client struct {
@@ -52,7 +54,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 
 // newTestServerOpts sobe o app; devRoutes liga /api/v1/dev/* como REP_DEV_ROUTES=1 faria.
 func newTestServerOpts(t *testing.T, devRoutes bool) *httptest.Server {
-	app, err := NewApp(filepath.Join(t.TempDir(), "t.db"), t.TempDir())
+	app, err := Open(context.Background(), dbtest.Options(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

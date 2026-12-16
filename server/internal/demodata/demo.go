@@ -92,12 +92,12 @@ func (s *Service) SeedDemo() error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.Exec("INSERT INTO trainers(email, password_hash, name, cref, phone, created_at) VALUES (?,?,?,?,?,?)",
-		demoEmail, string(hash), "Carla Mendes", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0)))
+	var tid int64
+	err = s.db.QueryRow("INSERT INTO trainers(email, password_hash, name, cref, phone, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
+		demoEmail, string(hash), "Carla Mendes", "000000-G/RS", "(51) 90000-0000", clock.TS(now.AddDate(0, -7, 0))).Scan(&tid)
 	if err != nil {
 		return err
 	}
-	tid, _ := res.LastInsertId()
 	tmpl, err := forms.DefaultTemplate()
 	if err != nil {
 		return err
@@ -112,12 +112,12 @@ func (s *Service) SeedDemo() error {
 		if st.never {
 			created = today.AddDate(0, 0, -st.createdAgo).Add(15 * time.Hour)
 		}
-		res, err := s.db.Exec("INSERT INTO students(trainer_id, name, email, phone, goal, invite_code, created_at) VALUES (?,?,?,?,?,?,?)",
-			tid, st.name, st.email, "(51) 9"+fmt.Sprintf("%04d-%04d", 8000+i*37, 1000+i*111), st.goal, students.InviteCode(), clock.TS(created))
+		var sid int64
+		err := s.db.QueryRow("INSERT INTO students(trainer_id, name, email, phone, goal, invite_code, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id",
+			tid, st.name, st.email, "(51) 9"+fmt.Sprintf("%04d-%04d", 8000+i*37, 1000+i*111), st.goal, students.InviteCode(), clock.TS(created)).Scan(&sid)
 		if err != nil {
 			return err
 		}
-		sid, _ := res.LastInsertId()
 		s.db.Exec("INSERT INTO outbox(trainer_id, to_email, subject, body, created_at) VALUES (?,?,?,?,?)",
 			tid, st.email, "Seu personal te convidou para o rep-tracker", "Convite de demonstração para "+st.name, clock.TS(created))
 		// Ficha ativa com tantos dias quanto a meta semanal.
@@ -141,7 +141,7 @@ func (s *Service) SeedDemo() error {
 			days = append(days, map[string]any{"name": demoDays[d].name, "exercises": exs})
 		}
 		dj, _ := json.Marshal(days)
-		s.db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?)",
+		s.db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,TRUE,?,?)",
 			sid, tid, "Ficha "+st.goal, "Gerada para a demonstração", string(dj), clock.TS(created), clock.TS(created))
 		if st.never {
 			continue
@@ -290,7 +290,7 @@ func (s *Service) saveDemoAnamnese(sid int64, st demoStory, t *forms.FormTemplat
 		}
 	}
 	raw, _ := json.Marshal(ans)
-	if _, err := s.db.Exec("INSERT OR REPLACE INTO anamneses(student_id, answers_json, source, imported_at) VALUES (?,?,?,?)", sid, string(raw), "google_forms", clock.TS(at)); err != nil {
+	if _, err := s.db.Exec("INSERT INTO anamneses(student_id, answers_json, source, imported_at) VALUES (?,?,?,?) ON CONFLICT(student_id) DO UPDATE SET answers_json = excluded.answers_json, source = excluded.source, imported_at = excluded.imported_at", sid, string(raw), "google_forms", clock.TS(at)); err != nil {
 		return err
 	}
 	_, err := s.db.Exec("INSERT INTO events(student_id, kind, at) VALUES (?,?,?)", sid, "anamnese", clock.TS(at))
