@@ -326,7 +326,7 @@ func Suggest(plan []PlanExercise, workouts []time.Time, done []Done, changes []C
 
 func (s *Service) load(studentID int64) (planID int64, title string, plan []PlanExercise, workouts []time.Time, done []Done, changes []Change, err error) {
 	var daysJSON string
-	err = s.db.QueryRow("SELECT id, title, days_json FROM plans WHERE student_id = ? AND active = 1 ORDER BY id DESC LIMIT 1", studentID).Scan(&planID, &title, &daysJSON)
+	err = s.db.QueryRow("SELECT id, title, days_json FROM plans WHERE student_id = ? AND active = TRUE ORDER BY id DESC LIMIT 1", studentID).Scan(&planID, &title, &daysJSON)
 	if err == sql.ErrNoRows {
 		err = nil
 	} else if err != nil {

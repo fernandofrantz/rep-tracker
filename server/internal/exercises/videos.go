@@ -31,35 +31,8 @@ type Video struct {
 	Requested  bool
 }
 
-func hasColumn(db *sql.DB, table, col string) bool {
-	var n int
-	_ = db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", table, col).Scan(&n)
-	return n > 0
-}
-
-// MigrateVideos cria as colunas e tabelas de vídeo e põe o vídeo de teste no Leg press 45°.
+// MigrateVideos põe o vídeo de teste no Leg press 45°. Colunas e tabelas de vídeo vêm das migrações (0002).
 func MigrateVideos(db *sql.DB) error {
-	for _, c := range []string{"video_url", "video_thumb"} {
-		if !hasColumn(db, "exercises", c) {
-			if _, err := db.Exec("ALTER TABLE exercises ADD COLUMN " + c + " TEXT NOT NULL DEFAULT ''"); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err := db.Exec("CREATE TABLE IF NOT EXISTS exercise_video_overrides (" +
-		"trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE," +
-		"exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE," +
-		"video_url TEXT NOT NULL DEFAULT '', video_thumb TEXT NOT NULL DEFAULT ''," +
-		"PRIMARY KEY (trainer_id, exercise_id))"); err != nil {
-		return err
-	}
-	if _, err := db.Exec("CREATE TABLE IF NOT EXISTS video_requests (" +
-		"id INTEGER PRIMARY KEY AUTOINCREMENT," +
-		"student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE," +
-		"exercise_key TEXT NOT NULL, exercise_id INTEGER, name TEXT NOT NULL, created_at TEXT NOT NULL," +
-		"UNIQUE (student_id, exercise_key))"); err != nil {
-		return err
-	}
 	_, err := db.Exec("UPDATE exercises SET video_url = ?, video_thumb = ? WHERE trainer_id IS NULL AND name = 'Leg press 45°' AND video_url = ''", TestVideo, TestThumb)
 	return err
 }
@@ -274,7 +247,7 @@ func (s *Service) PedirVideo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
-	res, err := s.db.Exec("INSERT OR IGNORE INTO video_requests(student_id, exercise_key, exercise_id, name, created_at) VALUES (?,?,?,?,?)", sid, flat(name), exID, name, now)
+	res, err := s.db.Exec("INSERT INTO video_requests(student_id, exercise_key, exercise_id, name, created_at) VALUES (?,?,?,?,?) ON CONFLICT(student_id, exercise_key) DO NOTHING", sid, flat(name), exID, name, now)
 	if err != nil {
 		httpx.Internal(w, err)
 		return

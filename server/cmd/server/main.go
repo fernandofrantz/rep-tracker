@@ -14,24 +14,39 @@ import (
 
 	"rep-tracker/server/internal/app"
 	"rep-tracker/server/internal/platform/config"
+	"rep-tracker/server/internal/platform/db"
 )
 
 func main() {
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
+		slog.Error("config", "err", err)
 		os.Exit(2)
 	}
 	lvl := slog.LevelInfo
 	_ = lvl.UnmarshalText([]byte(cfg.LogLevel))
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
 
-	if err := os.MkdirAll(filepath.Dir(cfg.DBPath), 0o755); err != nil {
-		slog.Error("criar pasta do banco", "err", err)
-		os.Exit(1)
+	opts := cfg.DB()
+	if opts.Driver == db.SQLite {
+		if err := os.MkdirAll(filepath.Dir(cfg.DBPath), 0o755); err != nil {
+			slog.Error("criar pasta do banco", "err", err)
+			os.Exit(1)
+		}
 	}
-	a, err := app.NewApp(cfg.DBPath, cfg.Root)
+	if cfg.MigrateOnly {
+		d, err := db.OpenWith(context.Background(), opts)
+		if err != nil {
+			slog.Error("migrações falharam", "err", err, "driver", opts.Driver)
+			os.Exit(1)
+		}
+		d.Close()
+		slog.Info("migrações aplicadas", "driver", opts.Driver)
+		return
+	}
+	a, err := app.Open(context.Background(), opts, cfg.Root)
 	if err != nil {
-		slog.Error("abrir banco", "err", err)
+		slog.Error("abrir banco", "err", err, "driver", opts.Driver)
 		os.Exit(1)
 	}
 	defer a.Close()
@@ -51,7 +66,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go func() {
-		slog.Info("rep-tracker server ouvindo", "addr", cfg.Addr, "root", cfg.Root, "db", cfg.DBPath)
+		slog.Info("rep-tracker server ouvindo", "addr", cfg.Addr, "root", cfg.Root, "db_driver", opts.Driver)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("servidor parou", "err", err)
 			os.Exit(1)

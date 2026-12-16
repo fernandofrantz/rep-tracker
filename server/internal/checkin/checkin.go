@@ -80,22 +80,9 @@ type Deps struct {
 // Service é a regra de negócio, sem HTTP.
 type Service struct{ deps Deps }
 
-const schema = `
-CREATE TABLE IF NOT EXISTS checkins (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-	at TEXT NOT NULL,
-	humor INTEGER NOT NULL,
-	energia INTEGER,
-	dor INTEGER NOT NULL DEFAULT 0,
-	nota TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS checkins_student_at ON checkins(student_id, at);
-`
-
-// Migrate cria a tabela do domínio (idempotente).
+// Migrate confere que a tabela do domínio existe; ela é criada pelas migrações versionadas (server/migrations).
 func Migrate(ctx context.Context, db kit.DB) error {
-	_, err := db.ExecContext(ctx, schema)
+	_, err := db.ExecContext(ctx, "SELECT 1 FROM checkins WHERE 1 = 0")
 	return err
 }
 
@@ -129,12 +116,12 @@ func (s *Service) Send(ctx context.Context, st kit.Student, in Input) (Checkin, 
 		return Checkin{}, err
 	}
 	now := s.deps.Now()
-	res, err := s.deps.DB.ExecContext(ctx, "INSERT INTO checkins(student_id, at, humor, energia, dor, nota) VALUES (?,?,?,?,?,?)",
-		st.ID, kit.TS(now), in.Humor, in.Energia, in.Dor, in.Nota)
+	var id int64
+	err := s.deps.DB.QueryRowContext(ctx, "INSERT INTO checkins(student_id, at, humor, energia, dor, nota) VALUES (?,?,?,?,?,?) RETURNING id",
+		st.ID, kit.TS(now), in.Humor, in.Energia, in.Dor, in.Nota).Scan(&id)
 	if err != nil {
 		return Checkin{}, err
 	}
-	id, _ := res.LastInsertId()
 	c := Checkin{ID: id, At: kit.Out(now), Humor: in.Humor, Energia: in.Energia, Dor: in.Dor, Nota: in.Nota, Alerta: NeedsAttention(in.Humor, in.Dor)}
 	detail := map[string]any{"humor": in.Humor, "energia": in.Energia, "dor": in.Dor, "alerta": c.Alerta}
 	if err := s.deps.Activity.Record(ctx, st.ID, "checkin", now, detail); err != nil {

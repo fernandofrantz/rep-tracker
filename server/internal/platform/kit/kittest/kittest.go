@@ -1,45 +1,49 @@
 // Package kittest tem dublês para testar os domínios sem o servidor inteiro:
-// banco SQLite temporário com as tabelas base, Auth fixo e Notifier que grava.
+// banco de teste migrado (SQLite temporário ou Postgres), Auth fixo e Notifier que grava.
 package kittest
 
 import (
 	"context"
 	"database/sql"
 	"net/http"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	_ "modernc.org/sqlite"
-
+	"rep-tracker/server/internal/platform/db"
+	"rep-tracker/server/internal/platform/db/dbtest"
 	"rep-tracker/server/internal/platform/kit"
 )
 
-const baseSchema = `
-CREATE TABLE trainers (id INTEGER PRIMARY KEY, email TEXT, name TEXT);
-CREATE TABLE students (id INTEGER PRIMARY KEY, trainer_id INTEGER REFERENCES trainers(id) ON DELETE CASCADE, name TEXT);
-CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, kind TEXT, at TEXT, detail TEXT);
-CREATE TABLE anamneses (student_id INTEGER PRIMARY KEY, answers_json TEXT, source TEXT, imported_at TEXT);
-INSERT INTO trainers VALUES (1, 'p@p.com', 'Carla');
-INSERT INTO students VALUES (10, 1, 'Marina Tavares'), (11, 1, 'Lucas Santos');
-INSERT INTO trainers VALUES (2, 'outro@p.com', 'Outro');
-INSERT INTO students VALUES (20, 2, 'Aluno de Outro');
-`
+// fixtures usa ids fixos; no Postgres isso pede OVERRIDING SYSTEM VALUE (colunas GENERATED ALWAYS).
+func fixtures(pg bool) []string {
+	ov := ""
+	if pg {
+		ov = " OVERRIDING SYSTEM VALUE"
+	}
+	const ts = "'2026-01-01T00:00:00.000000000Z'"
+	return []string{
+		"INSERT INTO trainers(id, email, password_hash, name, created_at)" + ov + " VALUES (1, 'p@p.com', 'x', 'Carla', " + ts + "), (2, 'outro@p.com', 'x', 'Outro', " + ts + ")",
+		"INSERT INTO students(id, trainer_id, name, email, invite_code, created_at)" + ov + " VALUES (10, 1, 'Marina Tavares', 'm@x.com', 'A', " + ts + "), (11, 1, 'Lucas Santos', 'l@x.com', 'B', " + ts + "), (20, 2, 'Aluno de Outro', 'o@x.com', 'C', " + ts + ")",
+	}
+}
 
-// DB abre um SQLite temporário com treinador 1 (alunos 10 e 11) e treinador 2 (aluno 20).
+// DB abre um banco de teste migrado (SQLite temporário, ou Postgres com REP_TEST_DATABASE_URL)
+// com treinador 1 (alunos 10 e 11) e treinador 2 (aluno 20).
 func DB(t testing.TB) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	o := dbtest.Options(t)
+	d, err := db.OpenWith(context.Background(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	if _, err := db.Exec(baseSchema); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { d.Close() })
+	for _, q := range fixtures(o.Driver == db.Postgres) {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return db
+	return d
 }
 
 // Auth: header "Authorization: Bearer t1" = treinador 1; "Bearer s10" = aluno 10.

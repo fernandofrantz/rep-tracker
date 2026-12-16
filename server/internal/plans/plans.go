@@ -16,6 +16,7 @@ import (
 	"rep-tracker/server/internal/auth"
 	"rep-tracker/server/internal/platform/clock"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/kit"
 	"rep-tracker/server/internal/students"
 )
 
@@ -114,6 +115,8 @@ type Plan struct {
 	StudentID int64     `json:"student_id"`
 	Title     string    `json:"title"`
 	Notes     string    `json:"notes"`
+	Frequency int       `json:"frequency"` // treinos por semana (0 = não informado)
+	Split     string    `json:"split"`     // divisão: ABC, PPL, Upper/Lower...
 	Days      []PlanDay `json:"days"`
 	Active    bool      `json:"active"`
 	CreatedAt string    `json:"created_at"`
@@ -121,10 +124,24 @@ type Plan struct {
 }
 
 type planInput struct {
-	Title  *string   `json:"title"`
-	Notes  *string   `json:"notes"`
-	Days   []PlanDay `json:"days"`
-	Active *bool     `json:"active"`
+	Title     *string   `json:"title"`
+	Notes     *string   `json:"notes"`
+	Days      []PlanDay `json:"days"`
+	Active    *bool     `json:"active"`
+	Frequency *int      `json:"frequency"`
+	Split     *string   `json:"split"`
+}
+
+// schedule aplica frequência e divisão do corpo sobre os valores atuais.
+func (in planInput) schedule(freq int, split string) (int, string, error) {
+	if in.Frequency != nil {
+		freq = *in.Frequency
+	}
+	if in.Split != nil {
+		split = *in.Split
+	}
+	split, err := kit.CheckSchedule(freq, split)
+	return freq, split, err
 }
 
 func cleanDays(days []PlanDay) ([]PlanDay, string) {
@@ -153,12 +170,12 @@ func cleanDays(days []PlanDay) ([]PlanDay, string) {
 	return out, ""
 }
 
-const planCols = "id, student_id, title, notes, days_json, active, created_at, updated_at"
+const planCols = "id, student_id, title, notes, frequency, split, days_json, active, created_at, updated_at"
 
 func scanPlan(sc interface{ Scan(...any) error }) (*Plan, error) {
 	p := &Plan{}
 	var raw, created, updated string
-	if err := sc.Scan(&p.ID, &p.StudentID, &p.Title, &p.Notes, &raw, &p.Active, &created, &updated); err != nil {
+	if err := sc.Scan(&p.ID, &p.StudentID, &p.Title, &p.Notes, &p.Frequency, &p.Split, &raw, &p.Active, &created, &updated); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(raw), &p.Days); err != nil {
@@ -189,7 +206,7 @@ func (s *Service) plansOf(studentID int64) ([]Plan, error) {
 }
 
 func (s *Service) ActivePlan(studentID int64) (*Plan, error) {
-	p, err := scanPlan(s.db.QueryRow("SELECT "+planCols+" FROM plans WHERE student_id = ? AND active = 1 ORDER BY id DESC LIMIT 1", studentID))
+	p, err := scanPlan(s.db.QueryRow("SELECT "+planCols+" FROM plans WHERE student_id = ? AND active = TRUE ORDER BY id DESC LIMIT 1", studentID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -237,16 +254,21 @@ func (s *Service) CreatePlan(w http.ResponseWriter, r *http.Request) {
 	if in.Notes != nil {
 		notes = strings.TrimSpace(*in.Notes)
 	}
+	freq, split, err := in.schedule(0, "")
+	if err != nil {
+		httpx.WriteErr(w, 400, err.Error())
+		return
+	}
 	active := in.Active == nil || *in.Active
 	raw, _ := json.Marshal(days)
 	now := clock.TS(s.now())
-	res, err := s.db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-		sid, auth.TrainerID(r), strings.TrimSpace(*in.Title), notes, string(raw), active, now, now)
+	var id int64
+	err = s.db.QueryRow("INSERT INTO plans(student_id, trainer_id, title, notes, frequency, split, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id",
+		sid, auth.TrainerID(r), strings.TrimSpace(*in.Title), notes, freq, split, string(raw), active, now, now).Scan(&id)
 	if err != nil {
 		httpx.Internal(w, err)
 		return
 	}
-	id, _ := res.LastInsertId()
 	if active {
 		if err := s.setOnlyActive(sid, id); err != nil {
 			httpx.Internal(w, err)
@@ -268,7 +290,7 @@ func (s *Service) OwnedPlan(w http.ResponseWriter, r *http.Request) (*Plan, bool
 		httpx.WriteErr(w, 400, "id de ficha inválido")
 		return nil, false
 	}
-	p, err := scanPlan(s.db.QueryRow("SELECT p.id, p.student_id, p.title, p.notes, p.days_json, p.active, p.created_at, p.updated_at FROM plans p JOIN students s ON s.id = p.student_id WHERE p.id = ? AND s.trainer_id = ?", id, auth.TrainerID(r)))
+	p, err := scanPlan(s.db.QueryRow("SELECT p.id, p.student_id, p.title, p.notes, p.frequency, p.split, p.days_json, p.active, p.created_at, p.updated_at FROM plans p JOIN students s ON s.id = p.student_id WHERE p.id = ? AND s.trainer_id = ?", id, auth.TrainerID(r)))
 	if errors.Is(err, sql.ErrNoRows) {
 		httpx.WriteErr(w, 404, "ficha não encontrada")
 		return nil, false
@@ -315,9 +337,14 @@ func (s *Service) PutPlan(w http.ResponseWriter, r *http.Request) {
 	if in.Active != nil {
 		p.Active = *in.Active
 	}
+	var err error
+	if p.Frequency, p.Split, err = in.schedule(p.Frequency, p.Split); err != nil {
+		httpx.WriteErr(w, 400, err.Error())
+		return
+	}
 	raw, _ := json.Marshal(p.Days)
-	if _, err := s.db.Exec("UPDATE plans SET title = ?, notes = ?, days_json = ?, active = ?, updated_at = ? WHERE id = ?",
-		p.Title, p.Notes, string(raw), p.Active, clock.TS(s.now()), p.ID); err != nil {
+	if _, err := s.db.Exec("UPDATE plans SET title = ?, notes = ?, frequency = ?, split = ?, days_json = ?, active = ?, updated_at = ? WHERE id = ?",
+		p.Title, p.Notes, p.Frequency, p.Split, string(raw), p.Active, clock.TS(s.now()), p.ID); err != nil {
 		httpx.Internal(w, err)
 		return
 	}

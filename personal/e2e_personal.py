@@ -36,9 +36,9 @@ async def run(p, w, h, tag):
     check('#/bem-vindo' in pg.url, f'[{tag}] cadastro leva ao onboarding')
     await pg.fill('#mName', 'Carla Mendes'); await pg.fill('#mCref', '012345-G/RS')
     await shot('02-onboarding', False)
-    await pg.click('#meForm [type=submit]'); await pg.wait_for_selector('.stats')
+    await pg.click('#meForm [type=submit]'); await pg.wait_for_selector('.calm')
     await shot('03-painel-vazio')
-    check('Nenhum aluno' in await pg.inner_text('#list'), f'[{tag}] painel vazio com chamada pra registrar')
+    check('Adicionar aluno' in await pg.inner_text('.calm'), f'[{tag}] sem alunos: tela calma com chamada pra adicionar')
 
     for name, email in alunos:
         if await pg.locator('#again').count(): await pg.click('#again')

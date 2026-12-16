@@ -10,33 +10,11 @@ import (
 	"rep-tracker/server/internal/platform/kit"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS plan_templates (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
-	title TEXT NOT NULL,
-	notes TEXT NOT NULL DEFAULT '',
-	frequency INTEGER NOT NULL DEFAULT 0,
-	split TEXT NOT NULL DEFAULT '',
-	days_json TEXT NOT NULL DEFAULT '[]',
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS plan_templates_trainer ON plan_templates(trainer_id);
-CREATE TABLE IF NOT EXISTS plan_template_seeds (
-	trainer_id INTEGER PRIMARY KEY REFERENCES trainers(id) ON DELETE CASCADE
-);`
-
-func migrate(ctx context.Context, db kit.DB) error {
-	_, err := db.ExecContext(ctx, schema)
-	return err
-}
-
 type store struct{ db kit.DB }
 
 // markSeeded devolve true só para quem marcou primeiro (planta os padrão uma única vez).
 func (s store) markSeeded(ctx context.Context, trainerID int64) (bool, error) {
-	res, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO plan_template_seeds(trainer_id) VALUES (?)", trainerID)
+	res, err := s.db.ExecContext(ctx, "INSERT INTO plan_template_seeds(trainer_id) VALUES (?) ON CONFLICT DO NOTHING", trainerID)
 	if err != nil {
 		return false, err
 	}
@@ -57,12 +35,10 @@ func (s store) insert(ctx context.Context, trainerID int64, r row, at time.Time)
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.db.ExecContext(ctx, "INSERT INTO plan_templates(trainer_id, title, notes, frequency, split, days_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-		trainerID, r.title, r.notes, r.frequency, r.split, string(raw), kit.TS(at), kit.TS(at))
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
+	var id int64
+	err = s.db.QueryRowContext(ctx, "INSERT INTO plan_templates(trainer_id, title, notes, frequency, split, days_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+		trainerID, r.title, r.notes, r.frequency, r.split, string(raw), kit.TS(at), kit.TS(at)).Scan(&id)
+	return id, err
 }
 
 const cols = "id, title, notes, frequency, split, days_json, created_at, updated_at"
@@ -136,16 +112,13 @@ func (s store) delete(ctx context.Context, trainerID, id int64) error {
 }
 
 // insertPlan cria a ficha ativa do aluno e desativa as outras (mesma regra de plans).
-func (s store) insertPlan(ctx context.Context, trainerID, studentID int64, title, notes, daysJSON string, at time.Time) (int64, error) {
-	res, err := s.db.ExecContext(ctx, "INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?)",
-		studentID, trainerID, title, notes, daysJSON, kit.TS(at), kit.TS(at))
+func (s store) insertPlan(ctx context.Context, trainerID, studentID int64, t *Template, daysJSON string, at time.Time) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, "INSERT INTO plans(student_id, trainer_id, title, notes, frequency, split, days_json, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,TRUE,?,?) RETURNING id",
+		studentID, trainerID, t.Title, t.Notes, t.Frequency, t.Split, daysJSON, kit.TS(at), kit.TS(at)).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	_, err = s.db.ExecContext(ctx, "UPDATE plans SET active = 0 WHERE student_id = ? AND id <> ?", studentID, id)
+	_, err = s.db.ExecContext(ctx, "UPDATE plans SET active = FALSE WHERE student_id = ? AND id <> ?", studentID, id)
 	return id, err
 }

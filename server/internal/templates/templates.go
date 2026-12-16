@@ -28,13 +28,10 @@ type Service struct {
 	store store
 }
 
-// New migra o schema e monta o serviço.
+// New monta o serviço (o schema vem das migrações em server/migrations).
 func New(ctx context.Context, deps Deps) (*Service, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
-	}
-	if err := migrate(ctx, deps.DB); err != nil {
-		return nil, err
 	}
 	return &Service{deps: deps, store: store{db: deps.DB}}, nil
 }
@@ -136,14 +133,11 @@ func clean(days []Day) ([]Day, error) {
 	return out, nil
 }
 
-// checkSplit valida a frequência semanal (0 = não informada, senão 2 a 6) e o rótulo da divisão.
+// checkSplit aplica a regra de rotina da ficha (kit.CheckSchedule) com erro de validação.
 func checkSplit(freq int, split string) (string, error) {
-	if freq != 0 && (freq < 2 || freq > 6) {
-		return "", validationError("treinos por semana: de 2 a 6")
-	}
-	split = strings.TrimSpace(split)
-	if len([]rune(split)) > 30 {
-		return "", validationError("divisão com no máximo 30 caracteres")
+	split, err := kit.CheckSchedule(freq, split)
+	if err != nil {
+		return "", validationError(err.Error())
 	}
 	return split, nil
 }
@@ -284,7 +278,7 @@ func (s *Service) Apply(ctx context.Context, trainerID, id, studentID int64) (*A
 	if err != nil {
 		return nil, err
 	}
-	planID, err := s.store.insertPlan(ctx, trainerID, studentID, t.Title, t.Notes, string(raw), s.deps.Now())
+	planID, err := s.store.insertPlan(ctx, trainerID, studentID, t, string(raw), s.deps.Now())
 	if err != nil {
 		return nil, err
 	}

@@ -1,100 +1,77 @@
-// Package db abre o SQLite e garante o schema base.
+// Package db abre o banco (Postgres em produção, SQLite em dev/testes) e roda as migrações versionadas.
+//
+// Os domínios recebem um *sql.DB comum e escrevem SQL portátil com "?" como placeholder.
+// No Postgres, o driver "rep-pgx" (pgx.go) reescreve "?" para "$n" e devolve TIMESTAMPTZ
+// no mesmo texto que o kit grava, então o código dos domínios não muda de dialeto pra dialeto.
 package db
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS trainers (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	email TEXT NOT NULL UNIQUE,
-	password_hash TEXT NOT NULL,
-	name TEXT NOT NULL DEFAULT '',
-	cref TEXT NOT NULL DEFAULT '',
-	phone TEXT NOT NULL DEFAULT '',
-	created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS trainer_tokens (
-	token TEXT PRIMARY KEY,
-	trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
-	created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS students (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	trainer_id INTEGER NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
-	name TEXT NOT NULL,
-	email TEXT NOT NULL,
-	phone TEXT NOT NULL DEFAULT '',
-	goal TEXT NOT NULL DEFAULT '',
-	birthdate TEXT NOT NULL DEFAULT '',
-	invite_code TEXT NOT NULL,
-	created_at TEXT NOT NULL,
-	UNIQUE(trainer_id, email)
-);
-CREATE TABLE IF NOT EXISTS student_tokens (
-	token TEXT PRIMARY KEY,
-	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-	created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS events (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-	kind TEXT NOT NULL,
-	at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS events_student_at ON events(student_id, at);
-CREATE TABLE IF NOT EXISTS anamneses (
-	student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
-	answers_json TEXT NOT NULL,
-	source TEXT NOT NULL,
-	imported_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS plans (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-	trainer_id INTEGER NOT NULL,
-	title TEXT NOT NULL,
-	notes TEXT NOT NULL DEFAULT '',
-	days_json TEXT NOT NULL DEFAULT '[]',
-	active INTEGER NOT NULL DEFAULT 1,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS plans_student ON plans(student_id);
-CREATE TABLE IF NOT EXISTS outbox (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	trainer_id INTEGER,
-	to_email TEXT NOT NULL,
-	subject TEXT NOT NULL,
-	body TEXT NOT NULL,
-	created_at TEXT NOT NULL
-);
-`
+// Driver é o dialeto do banco.
+type Driver string
 
+const (
+	Postgres Driver = "postgres"
+	SQLite   Driver = "sqlite"
+)
+
+// Options diz qual banco abrir.
+type Options struct {
+	Driver   Driver // postgres ou sqlite
+	DSN      string // URL do Postgres (postgres://...) ou caminho do arquivo SQLite
+	MaxConns int    // só Postgres; 0 = 10
+}
+
+// Open abre o banco e aplica as migrações pendentes.
 func Open(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	return OpenWith(context.Background(), Options{Driver: SQLite, DSN: path})
+}
+
+// OpenWith abre o banco descrito em o e aplica as migrações pendentes.
+func OpenWith(ctx context.Context, o Options) (*sql.DB, error) {
+	d, err := Connect(o)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, err
+	if err := Migrate(ctx, d, o.Driver); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("migrações: %w", err)
 	}
-	// Migração aditiva: detalhe opcional (JSON) nos eventos, ex.: treino registrado.
-	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name = 'detail'").Scan(&n); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if n == 0 {
-		if _, err := db.Exec("ALTER TABLE events ADD COLUMN detail TEXT"); err != nil {
-			db.Close()
+	return d, nil
+}
+
+// Connect só abre a conexão (sem migrar).
+func Connect(o Options) (*sql.DB, error) {
+	switch o.Driver {
+	case Postgres:
+		d, err := sql.Open(pgDriverName, o.DSN)
+		if err != nil {
 			return nil, err
 		}
+		n := o.MaxConns
+		if n <= 0 {
+			n = 10
+		}
+		d.SetMaxOpenConns(n)
+		d.SetMaxIdleConns(n)
+		d.SetConnMaxIdleTime(5 * time.Minute)
+		d.SetConnMaxLifetime(30 * time.Minute)
+		return d, nil
+	case SQLite, "":
+		d, err := sql.Open("sqlite", "file:"+o.DSN+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+		if err != nil {
+			return nil, err
+		}
+		d.SetMaxOpenConns(1)
+		return d, nil
+	default:
+		return nil, fmt.Errorf("driver de banco desconhecido %q (use postgres ou sqlite)", o.Driver)
 	}
-	return db, nil
 }

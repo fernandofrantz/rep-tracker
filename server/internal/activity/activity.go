@@ -89,7 +89,11 @@ type Activity struct {
 
 // eventsSince lista eventos (mais novos primeiro) a partir de um instante UTC (vazio = tudo).
 func (s *Service) EventsSince(studentID int64, since string) ([]Event, error) {
-	rows, err := s.db.Query("SELECT at, kind, detail FROM events WHERE student_id = ? AND at >= ? ORDER BY at DESC, id DESC", studentID, since)
+	q, args := "SELECT at, kind, detail FROM events WHERE student_id = ?", []any{studentID}
+	if since != "" { // "" = desde sempre (no Postgres "" não é um timestamptz válido)
+		q, args = q+" AND at >= ?", append(args, since)
+	}
+	rows, err := s.db.Query(q+" ORDER BY at DESC, id DESC", args...)
 	if err != nil {
 		return nil, err
 	}

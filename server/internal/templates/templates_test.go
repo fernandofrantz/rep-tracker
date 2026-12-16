@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"rep-tracker/server/internal/platform/kit"
 	"rep-tracker/server/internal/platform/kit/kittest"
@@ -15,9 +16,6 @@ import (
 func newSvc(t *testing.T) (*Service, *sql.DB) {
 	t.Helper()
 	db := kittest.DB(t)
-	if _, err := db.Exec(`CREATE TABLE plans (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, trainer_id INTEGER, title TEXT, notes TEXT, days_json TEXT, active INTEGER, created_at TEXT, updated_at TEXT)`); err != nil {
-		t.Fatal(err)
-	}
 	s, err := New(context.Background(), Deps{DB: db, Auth: kittest.Auth{DB: db}, Now: kittest.NewClock().Now})
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +85,7 @@ func TestAplicarCopiaEFichaNaoAcompanhaModelo(t *testing.T) {
 		t.Fatal(err)
 	}
 	// aluno já tinha uma ficha ativa: a nova passa a ser a única ativa
-	if _, err := db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (10,1,'antiga','','[]',1,'','')"); err != nil {
+	if _, err := db.Exec("INSERT INTO plans(student_id, trainer_id, title, notes, days_json, active, created_at, updated_at) VALUES (10,1,'antiga','','[]',TRUE,?,?)", kit.TS(time.Now()), kit.TS(time.Now())); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Apply(ctx, 1, tpl.ID, 10)
@@ -99,7 +97,7 @@ func TestAplicarCopiaEFichaNaoAcompanhaModelo(t *testing.T) {
 		t.Fatal(err)
 	}
 	var title, days string
-	var active int
+	var active bool
 	if err := db.QueryRow("SELECT title, days_json, active FROM plans WHERE id = ?", got.PlanID).Scan(&title, &days, &active); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +105,8 @@ func TestAplicarCopiaEFichaNaoAcompanhaModelo(t *testing.T) {
 	if err := json.Unmarshal([]byte(days), &d); err != nil {
 		t.Fatal(err)
 	}
-	if title != "Meu A" || active != 1 || len(d) != 1 || d[0].Name != "A" || d[0].Exercises[0].Name != "Supino reto com barra" {
-		t.Fatalf("ficha deveria ser a cópia original: %q %d %s", title, active, days)
+	if title != "Meu A" || !active || len(d) != 1 || d[0].Name != "A" || d[0].Exercises[0].Name != "Supino reto com barra" {
+		t.Fatalf("ficha deveria ser a cópia original: %q %v %s", title, active, days)
 	}
 	// editar a ficha não muda o modelo
 	if _, err := db.Exec("UPDATE plans SET title = 'editada', days_json = '[]' WHERE id = ?", got.PlanID); err != nil {
@@ -117,9 +115,9 @@ func TestAplicarCopiaEFichaNaoAcompanhaModelo(t *testing.T) {
 	if now, _ := s.Get(ctx, 1, tpl.ID); now.Title != "Mudou" || len(now.Days) != 1 || now.Days[0].Name != "Z" {
 		t.Fatalf("modelo mudou por causa da ficha: %+v", now)
 	}
-	var otherActive int
-	if err := db.QueryRow("SELECT active FROM plans WHERE title = 'antiga'").Scan(&otherActive); err != nil || otherActive != 0 {
-		t.Fatalf("ficha antiga deveria ficar inativa: %d %v", otherActive, err)
+	var otherActive bool
+	if err := db.QueryRow("SELECT active FROM plans WHERE title = 'antiga'").Scan(&otherActive); err != nil || otherActive {
+		t.Fatalf("ficha antiga deveria ficar inativa: %v %v", otherActive, err)
 	}
 }
 
