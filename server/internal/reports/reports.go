@@ -16,6 +16,7 @@ import (
 	"rep-tracker/server/internal/platform/ai"
 	"rep-tracker/server/internal/platform/clock"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/navigation"
 )
 
 type Service struct {
@@ -43,6 +44,8 @@ type StudentWeek struct {
 }
 
 type Action struct {
+	Alvo *navigation.Alvo `json:"alvo,omitempty"`
+
 	Prioridade  int    `json:"prioridade"`
 	StudentID   int64  `json:"student_id"`
 	StudentName string `json:"student_name"`
@@ -136,6 +139,7 @@ func (s *Service) build(trainerID int64) (*Report, error) {
 		cur := insights.ComputeInsights(f, now)
 		for _, in := range cur {
 			if in.Severity != "good" && !before[in.Kind] {
+				in.Alvo = in.Destino()
 				rep.NovosAlertas = append(rep.NovosAlertas, in)
 			}
 		}
@@ -166,7 +170,7 @@ func (s *Service) build(trainerID int64) (*Report, error) {
 				if sw.Trend == "caiu" {
 					score += 5
 				}
-				cands = append(cands, cand{score, Action{StudentID: f.ID, StudentName: f.Name, Texto: text}})
+				cands = append(cands, cand{score, Action{Alvo: in.Destino(), StudentID: f.ID, StudentName: f.Name, Texto: text}})
 			}
 		}
 	}

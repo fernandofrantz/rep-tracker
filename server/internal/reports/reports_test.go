@@ -43,6 +43,9 @@ func TestWeeklyDemo(t *testing.T) {
 	}
 	seen := map[int64]bool{}
 	for _, a := range rep.Acoes {
+		if a.Alvo == nil || a.Alvo.StudentID != a.StudentID || a.Alvo.Aba == "" {
+			t.Fatalf("ação sem destino específico: %+v", a)
+		}
 		if seen[a.StudentID] {
 			t.Fatal("ação repetida para o mesmo aluno")
 		}

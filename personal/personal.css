@@ -536,3 +536,9 @@ button.ex-row:hover .or-t b{color:var(--acc)}
 .pc-line .status{white-space:normal}
 .tabs-bar{-webkit-overflow-scrolling:touch}
 @media (max-width:560px){.tabs-bar{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
+
+/* Destinos de alertas */
+.realce{outline:2px solid var(--acc);outline-offset:3px;scroll-margin-top:calc(184px + var(--st))}
+.sheet .realce{scroll-margin-top:48px}
+.faixa{display:flex;align-items:center;justify-content:space-between;gap:12px}
+a.ins{color:inherit;text-decoration:none}

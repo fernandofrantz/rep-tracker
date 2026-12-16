@@ -26,7 +26,19 @@ func TestCaixaELeitura(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	s.Notify(ctx, kit.Notification{TrainerID: 1, StudentID: 10, Kind: "peso", Title: "Marina se pesou: 68,4 kg (−0,6 kg)"})
+	ch, cancelar := s.hub.subscribe(1)
+	defer cancelar()
+	if err := s.Notify(ctx, kit.Notification{TrainerID: 1, StudentID: 10, Kind: "peso", Title: "Marina se pesou: 68,4 kg (−0,6 kg)"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case n := <-ch:
+		if n.Alvo == nil || n.Alvo.Hash != "#/aluno/10/corpo" {
+			t.Fatalf("destino incorreto no SSE: %+v", n.Alvo)
+		}
+	default:
+		t.Fatal("notificação não publicada")
+	}
 	s.Notify(ctx, kit.Notification{TrainerID: 2, Kind: "x", Title: "de outro treinador"})
 	cases := []struct {
 		method, path, tok string
@@ -35,6 +47,7 @@ func TestCaixaELeitura(t *testing.T) {
 	}{
 		{"GET", "/api/v1/notificacoes", "t1", 200, `"nao_lidas":1`},
 		{"GET", "/api/v1/notificacoes", "t1", 200, "Marina se pesou"},
+		{"GET", "/api/v1/notificacoes", "t1", 200, `"hash":"#/aluno/10/corpo"`},
 		{"POST", "/api/v1/notificacoes/2/lida", "t1", 404, "não encontrada"},
 		{"POST", "/api/v1/notificacoes/1/lida", "t1", 200, `"nao_lidas":0`},
 		{"GET", "/api/v1/push/vapid-public-key", "", 200, `"key":"B`},

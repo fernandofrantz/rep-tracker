@@ -6,7 +6,19 @@ self.addEventListener('push', e => {
   const title = d.titulo || d.title || 'rep·tracker';
   e.waitUntil(self.registration.showNotification(title, { body: d.texto || d.body || d.mensagem || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.id ? 'n' + d.id : undefined, data: { url: d.url || (d.student_id ? '/personal/#/aluno/' + d.student_id : '/personal/') } }));
 });
+function caminhoInterno(url) {
+  if (typeof url !== 'string' || !url.startsWith('/personal/')) return '/personal/';
+  const destino = new URL(url, self.location.origin);
+  return destino.pathname.startsWith('/personal/') ? url : '/personal/';
+}
+
 self.addEventListener('notificationclick', e => {
-  e.notification.close(); const url = (e.notification.data && e.notification.data.url) || '/personal/';
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { const c = cs.find(x => x.url.includes('/personal/')); if (c) { c.navigate(url); return c.focus(); } return self.clients.openWindow(url); }));
+  e.notification.close();
+  const url = caminhoInterno(e.notification.data?.url);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async janelas => {
+    const aberta = janelas.find(j => new URL(j.url).pathname.startsWith('/personal/'));
+    if (!aberta) return self.clients.openWindow(url);
+    const destino = await aberta.navigate(url);
+    return (destino || aberta).focus();
+  }));
 });

@@ -5,6 +5,10 @@ const TK = 'pv_token', ME = 'pv_me';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+if (typeof document === 'undefined') {
+  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese };
+  return;
+}
 const IS_ALUNO = document.body.classList.contains('aluno');
 
 /* ---------- ícones (traço único) ---------- */
@@ -112,18 +116,53 @@ document.addEventListener('keydown', e => {
 /* ---------- roteador ---------- */
 const app = $('#app');
 let me = JSON.parse(localStorage.getItem(ME) || 'null');
+function separarHash(hash) {
+  const i = hash.indexOf('?');
+  const params = new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
+  return { caminho: i < 0 ? hash : hash.slice(0, i), foco: params.get('foco'), item: params.get('item') };
+}
+
+function destinoNotificacao(n) {
+  if (n.alvo?.hash) return n.alvo.hash;
+  if (n.kind === 'video_request') {
+    const ex = n.dados?.exercise_id || n.dados?.exercise?.trim();
+    return '#/biblioteca' + (ex ? '/' + encodeURIComponent(ex) : '');
+  }
+  if (!n.student_id) return '#/';
+  const aba = n.kind === 'checkin' ? '/checkins' : n.kind === 'peso' ? '/corpo' : '';
+  return '#/aluno/' + encodeURIComponent(n.student_id) + aba;
+}
+
+function destinoInsight(x) {
+  return esc(x.alvo?.hash || '#/aluno/' + encodeURIComponent(x.student_id));
+}
+
+let tituloAlerta = '';
+function abrirAlerta(hash, titulo) {
+  tituloAlerta = titulo;
+  if (location.hash === hash) route();
+  else location.hash = hash;
+}
+document.addEventListener('click', e => {
+  const link = e.target.closest('a.achip, a.ins');
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  abrirAlerta(link.hash, $('.dot + div b', link)?.textContent || $('span:last-child', link)?.textContent);
+});
 const routes = [
   [/^#\/entrar$/, () => vAuth('login')], [/^#\/criar$/, () => vAuth('signup')],
   [/^#\/bem-vindo$/, () => vOnboarding(true)], [/^#\/perfil$/, () => vOnboarding(false)],
-  [/^#\/novo$/, vNew], [/^#\/treinos$/, vTemplates], [/^#\/biblioteca$/, () => vLib()], [/^#\/biblioteca\/([^/]+)$/, m => vLib(decodeURIComponent(m[1]))], [/^#\/anamnese$/, vForms], [/^#\/aluno\/([^/]+)(?:\/([a-z]+))?$/, m => vStudent(decodeURIComponent(m[1]), m[2])], [/^(#\/?)?$/, vDash],
+  [/^#\/novo$/, vNew], [/^#\/treinos$/, vTemplates], [/^#\/biblioteca$/, (_, r) => vLib(r.item, r)], [/^#\/biblioteca\/([^/]+)$/, (m, r) => vLib(decodeURIComponent(m[1]), r)], [/^#\/anamnese$/, vForms], [/^#\/aluno\/([^/]+)(?:\/([a-z]+))?$/, (m, r) => vStudent(decodeURIComponent(m[1]), m[2], r)], [/^(#\/?)?$/, vDash],
 ];
 let navId = 0;
 async function route() {
   navId++; closeSheet(); window.scrollTo(0, 0);
-  const h = location.hash; const pub = /^#\/(entrar|criar)$/.test(h);
-  if (!localStorage.getItem(TK) && !pub) { location.replace('#/entrar'); return; }
+  const rota = separarHash(location.hash);
+  rota.titulo = tituloAlerta; tituloAlerta = '';
+  const h = rota.caminho; const pub = /^#\/(entrar|criar)$/.test(h);
+  if (!localStorage.getItem(TK) && !pub) { if (/^#\/(aluno|biblioteca)\b/.test(h)) { try { sessionStorage.setItem('pv_depois', location.hash); } catch {} } location.replace('#/entrar'); return; }
   if (localStorage.getItem(TK) && pub) { location.replace('#/'); return; }
-  for (const [re, fn] of routes) { const m = h.match(re); if (m) { try { await fn(m); } catch (e) { vError(e); } return; } }
+  for (const [re, fn] of routes) { const m = h.match(re); if (m) { try { await fn(m, rota); } catch (e) { vError(e); } return; } }
   location.replace('#/');
 }
 window.addEventListener('hashchange', route);
@@ -173,7 +212,8 @@ function vAuth(mode) {
     try {
       const r = await api(sign ? '/auth/signup' : '/auth/login', { method: 'POST', body: { email, password } });
       localStorage.setItem(TK, r.token); me = r.trainer || { email }; localStorage.setItem(ME, JSON.stringify(me));
-      location.hash = (sign || !me.name) ? '#/bem-vindo' : '#/';
+      let depois = ''; try { depois = sessionStorage.getItem('pv_depois') || ''; sessionStorage.removeItem('pv_depois'); } catch {}
+      location.hash = (sign || !me.name) ? '#/bem-vindo' : /^#\/(aluno|biblioteca)\b/.test(depois) ? depois : '#/';
     } catch (e) { busy(b, false); showErr(err, e); }
   });
 }
@@ -217,7 +257,7 @@ function statusOf(s, sum, ins) {
   return { k: 'ok', t: 'Em dia', d: '' };
 }
 const SRV_ST = { em_dia: { k: 'ok', t: 'Em dia' }, atencao: { k: 'risk', t: 'Atenção' }, inativo: { k: 'off', t: 'Inativo' }, pendente: { k: 'pend', t: 'Pendente' } };
-function statusFromSrv(code, ins) { const b = SRV_ST[code]; if (!b) return null; const why = (ins || []).find(x => x.severity !== 'good' && x.kind !== 'anamnese_flag'); return { ...b, d: b.k === 'pend' ? 'Nunca acessou' : why ? why.title : b.k === 'off' ? '14+ dias sem treino' : '' }; }
+function statusFromSrv(code, ins) { const b = SRV_ST[code]; if (!b) return null; const why = (ins || []).find(x => x.severity !== 'good' && x.kind !== 'anamnese_flag' && x.kind !== 'anamnese_missing'); return { ...b, d: b.k === 'pend' ? 'Nunca acessou' : why ? why.title : b.k === 'off' ? '14+ dias sem treino' : '' }; }
 const ST_CHIP = { ok: 'acc', risk: 'bad', pend: 'warn', off: '' };
 let crmFilter = 'todos';
 async function vDash() {
@@ -246,16 +286,24 @@ async function vDash() {
   const now = new Date(); const dia = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   const hr = now.getHours(); const greet = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   // alertas: insights do servidor (bad/warn) ou, sem eles, regras simples da lista
-  const seen = new Set();
-  let alerts = ins.filter(x => x.severity !== 'good').filter(x => !seen.has(x.student_id) && seen.add(x.student_id)).slice(0, 8).map(x => ({ sev: x.severity, id: x.student_id, name: x.student_name, t: x.title }));
-  if (!insAll) alerts = rows.filter(r => r.st.k === 'risk' || r.st.k === 'pend').map(r => ({ sev: r.st.k === 'risk' ? 'bad' : 'pend', id: r.s.id, name: r.s.name, t: r.st.d }));
+  const vistos = new Map();
+  let alerts = ins.filter(x => x.severity !== 'good').filter(x => {
+    const n = vistos.get(x.student_id) || 0;
+    vistos.set(x.student_id, n + 1);
+    return n < 2;
+  }).slice(0, 8).map(x => ({ sev: x.severity, href: destinoInsight(x), name: x.student_name, t: x.title }));
+  if (!ins.length) alerts = rows.filter(r => ['risk', 'pend', 'off'].includes(r.st.k)).sort((a, b) => (a.st.k === 'pend') - (b.st.k === 'pend')).slice(0, 8).map(r => {
+    const pend = r.st.k === 'pend';
+    return { sev: pend ? 'pend' : 'bad', name: r.s.name, t: r.st.d || r.st.t,
+      href: '#/aluno/' + encodeURIComponent(r.s.id) + (pend ? '/resumo?foco=convite' : '/historico?foco=ultimo-treino') };
+  });
   app.innerHTML = '<div class="shell">' + topbar() +
     '<section class="hello rise"><span class="lbl">' + esc(dia) + '</span><h1>' + greet + ', <em>' + esc(firstName(me.name)) + '.</em></h1></section>' +
     '<section class="stats">' +
     '<button class="stat rise" data-f="ativos" style="--k:1"><span class="lbl">Ativos</span><span class="num acc">' + cnt('ok') + '</span><span class="cap">em dia com o treino</span></button>' +
     '<button class="stat rise" data-f="risco" style="--k:2"><span class="lbl">Em risco</span><span class="num' + (cnt('risk') ? ' bad' : '') + '">' + cnt('risk') + '</span><span class="cap">sumiram ou travaram</span></button>' +
     '<button class="stat rise" data-f="pend" style="--k:3"><span class="lbl">Pendências</span><span class="num' + (pend ? ' warn' : '') + '">' + pend + '</span><span class="cap">convite ou anamnese</span></button></section>' +
-    (alerts.length ? '<section class="alerts rise" style="--k:4" aria-label="Alertas"><span class="lbl">Pra olhar hoje</span><div class="alert-row">' + alerts.map(a => '<a class="achip ' + (a.sev === 'bad' ? 'bad' : a.sev === 'pend' ? 'warn' : 'mid') + '" href="#/aluno/' + encodeURIComponent(a.id) + '"><span class="dot"></span><b>' + esc(firstName(a.name)) + '</b><span>' + esc(a.t) + '</span></a>').join('') + '</div></section>' : '') +
+    (alerts.length ? '<section class="alerts rise" style="--k:4" aria-label="Alertas"><span class="lbl">Pra olhar hoje</span><div class="alert-row">' + alerts.map(a => '<a class="achip ' + (a.sev === 'bad' ? 'bad' : a.sev === 'pend' ? 'warn' : 'mid') + '" href="' + a.href + '"><span class="dot"></span><b>' + esc(firstName(a.name)) + '</b><span>' + esc(a.t) + '</span></a>').join('') + '</div></section>' : '') +
     '<div id="weekBox"></div>' + '<div class="sec-h rise" style="--k:4"><h2>Meus alunos</h2><a class="btn pri sm" href="#/novo" id="newBtn">' + ic('plus') + 'Registrar aluno</a></div>' +
     (st.length ? '<div class="filters rise" style="--k:5" role="group" aria-label="Filtro">' + [['todos', 'Todos', st.length], ['risco', 'Em risco', cnt('risk')], ['pend', 'Pendentes', pend], ['ativos', 'Ativos', cnt('ok')]].map(f => '<button class="fchip" data-f="' + f[0] + '" aria-pressed="' + (crmFilter === f[0]) + '">' + f[1] + ' <span>' + f[2] + '</span></button>').join('') + '</div>' : '') +
     (st.length > 4 ? '<label class="search rise" style="--k:5">' + ic('search') + '<input id="q" type="search" placeholder="Buscar por nome ou código" aria-label="Buscar aluno"></label>' : '') +
@@ -368,7 +416,45 @@ async function loadSchema() {
   SCHEMA = formTpl ? { secoes: formTpl.sections.map(s => ({ titulo: s.title, perguntas: (s.questions || []).map(q => ({ pergunta: q.question, tipo: q.type, opcoes: q.options || [], obrigatoria: !!q.required })) })) } : (window.ANAMNESE_SCHEMA || { secoes: [] });
 }
 const dmy = v => { const d = parseD(v); return d ? String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear() : '—'; };
-async function vStudent(id, wantTab) {
+function realcar(el) {
+  if (!el) return;
+  el.classList.add('realce');
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => el.classList.remove('realce'), 3200);
+}
+
+function faixa(painel, texto) {
+  painel.insertAdjacentHTML('afterbegin', '<div class="faixa small mut"><span>Você veio ver: ' + esc(texto) + '</span><button class="btn sm ghost" aria-label="Dispensar aviso">×</button></div>');
+  const aviso = painel.firstElementChild;
+  $('button', aviso).onclick = () => aviso.remove();
+}
+
+function focarAluno(tab, foco, titulo, s, my) {
+  const painel = $('.tabpane[data-pane="' + tab + '"]');
+  if (my !== navId || !painel || painel.hidden) return;
+  const motivos = { convite: 'código de convite', frequencia: 'frequência de treino', aderencia: 'aderência mensal',
+    'ultimo-treino': 'último treino', carga: 'carga dos exercícios', humor: 'humor no check-in', dor: 'dor relatada',
+    pendencias: 'anamnese pendente', alertas: 'alertas da anamnese', checkins: 'check-ins', corpo: 'peso e medidas', historico: 'histórico de atividades' };
+  const motivo = titulo || motivos[foco] || motivos[tab];
+  if (!motivo) return;
+  let alvo;
+  if (tab === 'resumo' && foco === 'convite') {
+    painel.insertAdjacentHTML('afterbegin', '<section class="card invite"><span class="lbl">Código de convite</span><span class="num code">' + esc(s.invite_code || 'Indisponível') + '</span>' +
+      (s.invite_code ? '<button class="btn sm">Copiar código</button>' : '') + '</section>');
+    alvo = $('.invite', painel);
+    const copiar = $('button', alvo);
+    if (copiar) copiar.onclick = async () => {
+      try { await navigator.clipboard.writeText(s.invite_code); toast('Código copiado'); }
+      catch { toast('Código: ' + s.invite_code); }
+    };
+  } else if (tab === 'treino') alvo = $('#sgCard') || $('#plansCard');
+  else if (tab === 'anamnese') alvo = foco === 'alertas' && $('#flags .alert') ? $('#flags') : $('#anCard');
+  else alvo = $('.card', painel);
+  faixa(painel, motivo);
+  realcar(alvo);
+}
+
+async function vStudent(id, wantTab, { foco, titulo } = {}) {
   curStudent = String(id);
   const my = navId; const enc = encodeURIComponent(id);
   app.innerHTML = '<div class="shell">' + topbar() + '<div class="skel" style="height:320px;margin-top:20px"></div><div class="skel" style="height:160px;margin-top:12px"></div></div>'; bindTop();
@@ -419,11 +505,21 @@ const meta = sum && sum.meta_semanal, tps = sum && sum.treinos_por_semana;
     '</div></div>';
   bindTop();
   showTab(tab);
-  $$('.tab').forEach(b => b.onclick = () => { history.replaceState(null, '', '#/aluno/' + enc + (b.dataset.tab === 'resumo' ? '' : '/' + b.dataset.tab)); showTab(b.dataset.tab); });
+  $$('.tab').forEach(b => b.onclick = () => { history.replaceState(null, '', '#/aluno/' + enc + (b.dataset.tab === 'resumo' ? '' : '/' + b.dataset.tab)); $('.tabpane .faixa')?.remove(); showTab(b.dataset.tab); });
   drawTimeline(events, 12);
-  drawAnamnese(s, an); drawFlags(an);
+  drawAnamnese(s, an, foco); drawFlags(an);
+  if (foco === 'alertas' && !$('#flags .alert')) {
+    const alerta = ins?.find(x => x.kind === 'anamnese_flag');
+    if (alerta) $('#flags').innerHTML = '<section class="alert bad"><b>Atenção antes de prescrever</b><p>' + esc(alerta.detail) + '</p></section>';
+  }
   drawInsights(s, ins);
-  drawExtras(s, my, an, ins);
+  const extras = drawExtras(s, my, an, ins);
+  const hashInicial = location.hash;
+  const focar = () => {
+    if (location.hash === hashInicial) focarAluno(tab, foco, titulo, s, my);
+  };
+  if (['treino', 'checkins', 'corpo'].includes(tab)) extras.then(focar);
+  else focar();
   markVideos();
   $('#moreBtn').onclick = e => {
     e.stopPropagation(); const box = e.currentTarget.parentElement; const open = $('.menu-pop', box); if (open) return open.remove();
@@ -443,14 +539,14 @@ const KPRIO = { drop_after_load: 0, stopped: 1, anamnese_flag: 2, load_then_abse
 function pcHighlights(ins) {
   const l = (Array.isArray(ins) ? ins : []).filter(x => x.kind !== 'anamnese_flag').slice().sort((a, b) => ({ bad: 0, warn: 1, good: 2 }[a.severity] - { bad: 0, warn: 1, good: 2 }[b.severity]) || ((KPRIO[a.kind] ?? 5) - (KPRIO[b.kind] ?? 5))).slice(0, 2);
   if (!l.length) return '';
-  return '<div class="hl">' + l.map(x => '<div class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b>' + (x.detail ? '<span>' + esc(x.detail) + '</span>' : '') + '</div></div>').join('') + '</div>';
+  return '<div class="hl">' + l.map(x => '<a href="' + destinoInsight(x) + '" class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b>' + (x.detail ? '<span>' + esc(x.detail) + '</span>' : '') + '</div></a>').join('') + '</div>';
 }
 function drawInsights(s, ins) {
   const box = $('#insCard'); const list = (Array.isArray(ins) ? ins : []).filter(x => !(x.kind === 'anamnese_flag' && $('#flags .alert')));
   const sevOrder = { bad: 0, warn: 1, good: 2 };
   box.innerHTML = '<div class="panel-h"><div><h2>Insights</h2><div class="sub">' + (ins ? 'O que os dados dizem sobre ' + esc(firstName(s.name)) : 'Aparecem quando o servidor de insights estiver ligado') + '</div></div><button class="btn sm" id="aiBtn">' + ic('spark') + 'Resumo com IA</button></div>' +
     '<div id="aiOut"></div>' +
-    (list.length ? '<div class="ins-list">' + list.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).map(x => '<div class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b><span>' + esc(x.detail || '') + '</span></div></div>').join('') + '</div>'
+    (list.length ? '<div class="ins-list">' + list.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).map(x => '<a href="' + destinoInsight(x) + '" class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b><span>' + esc(x.detail || '') + '</span></div></a>').join('') + '</div>'
       : '<p class="mut" style="margin:0">Nada pra destacar ainda. Com alguns treinos registrados, aparecem sequências, quedas de frequência e progressão de carga.</p>');
   $('#aiBtn').onclick = async e => {
     const b = e.currentTarget; busy(b, true, 'Lendo o histórico…');
@@ -541,13 +637,21 @@ function ansHtml(q, health) {
   if (health && q.tipo === 'múltipla escolha' && /^sim$/i.test(a)) return '<span class="qa-a yes">Sim</span>';
   return '<span class="qa-a">' + esc(a) + '</span>';
 }
-function drawAnamnese(s, an) {
+function pendenciasAnamnese(secoes, n) {
+  if (!n) return '<h3>Anamnese completa</h3>';
+  return '<h3>' + (n === 1 ? 'Falta responder 1 pergunta' : 'Faltam responder ' + n + ' perguntas') + '</h3>' + secoes.map(sec => {
+    const faltam = sec.itens.filter(q => !q.resposta);
+    return faltam.length ? '<h4>' + esc(sec.titulo) + '</h4><ul class="small">' + faltam.map(q => '<li>' + esc(q.pergunta) + '</li>').join('') + '</ul>' : '';
+  }).join('');
+}
+function drawAnamnese(s, an, foco) {
   const box = $('#anCard'); const answers = (an && an.answers) || [];
   const stampQ = answers.find(x => /^(carimbo|timestamp)/i.test(x.question));
   const g = groupAnamnese(answers);
   const total = g.secs.reduce((t, x) => t + x.itens.length, 0), done = g.secs.reduce((t, x) => t + x.itens.filter(q => q.resposta).length, 0);
   const isForm = an && /form|csv|google/i.test(an.source || '');
   box.innerHTML = '<div class="panel-h"><div><h2>Anamnese</h2>' + (an ? '<div class="sub">' + done + ' de ' + total + ' perguntas respondidas' + (stampQ && stampQ.answer ? ' · em ' + esc(String(stampQ.answer).split(' ')[0]) : '') + '</div>' : '') + '</div><div class="btnrow"><button class="btn sm" id="impBtn">' + ic('upload') + 'Importar CSV</button><button class="btn sm ghost" id="edBtn">' + ic('edit') + (an ? 'Editar' : 'Preencher') + '</button></div></div>' +
+    (an && foco === 'pendencias' ? pendenciasAnamnese(g.secs, total - done) : '') +
     (an ? '<div class="src"><span class="chip ' + (isForm ? 'acc' : '') + '">' + ic(isForm ? 'upload' : 'edit') + (isForm ? 'Importada do Google Forms' : 'Preenchida por você') + '</span>' + (an.imported_at ? '<span class="small faint">atualizada em ' + esc(fmtDate(parseD(an.imported_at))) + '</span>' : '') + '</div>' +
       g.secs.concat(g.outras.length ? [{ titulo: 'Outras respostas', itens: g.outras }] : []).map(sec => {
         const it = sec.itens.filter(q => q.resposta); if (!it.length) return '';
@@ -704,7 +808,8 @@ function exSheet(x, reload) {
 /* ---------- biblioteca de exercícios ---------- */
 let libGroup = '';
 let libCache = null;
-async function vLib(focusId) {
+async function vLib(focusId, { foco, titulo } = {}) {
+  if (focusId || titulo) libGroup = '';
   const my = navId;
   app.innerHTML = '<div class="shell">' + topbar() + '<div class="narrow"><div class="skel" style="margin-top:20px"></div><div class="skel" style="margin-top:10px"></div></div></div>'; bindTop();
   const grupos = await optional('/exercises/grupos'); if (my !== navId) return;
@@ -716,26 +821,46 @@ async function vLib(focusId) {
   bindTop();
   let t;
   const load = async () => {
+    if (my !== navId) return;
     const q = $('#lq').value.trim(); const box = $('#libList');
     const r = await optional('/exercises?q=' + encodeURIComponent(q) + '&grupo=' + encodeURIComponent(libGroup));
-    if (!$('#libList')) return;
+    if (my !== navId || !$('#libList')) return;
     const list = Array.isArray(r) ? r : (r && r.exercises) || [];
     box.innerHTML = r === null ? '<div class="empty slim"><h3>Não deu pra carregar agora</h3><p>Confere a conexão e tenta de novo.</p></div>'
       : !list.length ? (q || libGroup ? '<div class="empty slim"><h3>Nada com "' + esc(q || libGroup) + '"</h3><p>Tenta outro nome ou cria o exercício.</p></div>' : '<div class="empty slim"><h3>Tua biblioteca tá vazia</h3><p>Adiciona os exercícios que tu passa pros alunos.</p></div>')
       : list.map(x => '<button class="ex-row" data-id="' + esc(x.id) + '"><span class="pm-ic">' + ic('workout') + '</span><span class="or-t"><b>' + esc(x.name) + (x.video_url ? ' <span class="vbadge" title="Tem vídeo">▶</span>' : '') + '</b><span>' + (x.privado ? 'Exercício particular · ' : '') + esc([x.grupo, x.equipamento].filter(Boolean).join(' · ')) + '</span></span>' + (x.privado ? '<span class="chip acc">Seu</span>' : ic('chev')) + '</button>').join('');
     libCache = list.length ? list : libCache;
     $$('.ex-row[data-id]', box).forEach(b => b.onclick = () => exSheet(list.find(x => String(x.id) === b.dataset.id), load));
-    if (focusId) { const x = list.find(e => String(e.id) === String(focusId) || norm(e.name) === norm(focusId)); focusId = null; if (x) exSheet(x, load); }
+    if (focusId && r) {
+      const pedido = focusId; focusId = null;
+      const x = list.find(e => String(e.id) === pedido) || list.find(e => e.name === pedido) || list.find(e => norm(e.name) === norm(pedido));
+      if (x) {
+        exSheet(x, load);
+        faixa($('#sheetBody'), titulo || (foco === 'video' ? 'vídeo solicitado' : 'vídeo do exercício'));
+        realcar($('#vUrl'));
+      } else if (/^\d+$/.test(pedido)) toast('Exercício não encontrado.');
+      else novoExercicio(pedido);
+    }
   };
   $('#lq').oninput = () => { clearTimeout(t); t = setTimeout(load, 200); };
   $$('.fchip[data-g]').forEach(b => b.onclick = () => { libGroup = b.dataset.g; $$('.fchip[data-g]').forEach(x => x.setAttribute('aria-pressed', x.dataset.g === libGroup)); load(); });
-  $('#newEx').onclick = () => openSheet('<h2>Novo exercício</h2><p class="hint">Fica só na sua biblioteca.</p><form class="form" id="exForm"><label class="field"><span class="lbl">Nome</span><input id="exName" required placeholder="Ex.: Remada adaptada"></label><label class="field"><span class="lbl">Grupo muscular</span><select id="exG">' + (Array.isArray(grupos) ? grupos : ['Peito', 'Costas', 'Pernas']).map(g => '<option>' + esc(g) + '</option>').join('') + '</select></label><label class="field"><span class="lbl">Equipamento <span class="opt">· opcional</span></span><input id="exEq" placeholder="Ex.: Halteres"></label><p class="err" id="exErr" hidden></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn pri" type="submit">Salvar exercício</button></div></form>', root => {
+  $('#newEx').onclick = () => novoExercicio();
+  const novoExercicio = pedido => openSheet('<h2>Novo exercício</h2><p class="hint">Fica só na sua biblioteca.</p><form class="form" id="exForm"><label class="field"><span class="lbl">Nome</span><input id="exName" required placeholder="Ex.: Remada adaptada"></label><label class="field"><span class="lbl">Grupo muscular</span><select id="exG">' + (Array.isArray(grupos) ? grupos : ['Peito', 'Costas', 'Pernas']).map(g => '<option>' + esc(g) + '</option>').join('') + '</select></label><label class="field"><span class="lbl">Equipamento <span class="opt">· opcional</span></span><input id="exEq" placeholder="Ex.: Halteres"></label><p class="err" id="exErr" hidden></p><div class="actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn pri" type="submit">Salvar exercício</button></div></form>', root => {
+    if (pedido) {
+      $('#exName', root).value = pedido;
+      faixa(root, titulo || 'exercício ainda sem cadastro');
+    }
     $('#exForm', root).onsubmit = async ev => {
       ev.preventDefault(); const b = ev.target.querySelector('[type=submit]'); const name = $('#exName', root).value.trim();
       if (!name) return showErr($('#exErr', root), new Error('Dá um nome pro exercício.'));
       busy(b, true);
-      try { await api('/exercises', { method: 'POST', body: { name, grupo: $('#exG', root).value, equipamento: $('#exEq', root).value.trim() } }); closeSheet(); toast('Exercício criado'); load(); }
-      catch (x) { busy(b, false); showErr($('#exErr', root), x); }
+      try {
+        const criado = await api('/exercises', { method: 'POST', body: { name, grupo: $('#exG', root).value, equipamento: $('#exEq', root).value.trim() } });
+        if (my !== navId) return;
+        closeSheet(); toast('Exercício criado');
+        if (pedido) location.hash = '#/biblioteca/' + criado.id;
+        else load();
+      } catch (x) { busy(b, false); showErr($('#exErr', root), x); }
     };
   });
   load();
@@ -766,12 +891,11 @@ function drawNotifs() {
   const box = $('#nList'); if (!box) return;
   box.innerHTML = !notif.ok ? '<div class="empty slim"><h3>Notificações ainda não estão ligadas</h3><p>Quando o servidor liberar, os avisos dos alunos aparecem aqui.</p></div>'
     : !notif.list.length ? '<div class="empty slim"><h3>Tudo em dia por aqui</h3><p>Quando um aluno treinar, se pesar ou fizer check-in, você fica sabendo aqui.</p></div>'
-    : notif.list.slice(0, 40).map(n => '<button class="nrow' + (nRead(n) ? '' : ' unread') + (n.prioridade === 'alta' ? ' alta' : '') + '" data-id="' + esc(n.id) + '" data-s="' + esc(n.student_id || '') + '"><span class="dot"></span><span class="or-t"><b>' + esc(nTitle(n)) + '</b>' + (nBody(n) ? '<span>' + esc(nBody(n)) + '</span>' : '') + '</span><span class="tl-at">' + esc(nAt(n) ? ago(nAt(n)) : '') + '</span>' + (isVideoReq(n) ? '<span class="nvid" data-ex="' + esc(n.exercise_id || n.exercicio_id || n.exercise || n.exercicio || '') + '">▶ Abrir exercício</span>' : '') + '</button>').join('');
+    : notif.list.slice(0, 40).map(n => '<button class="nrow' + (nRead(n) ? '' : ' unread') + (n.prioridade === 'alta' ? ' alta' : '') + '" data-id="' + esc(n.id) + '"><span class="dot"></span><span class="or-t"><b>' + esc(nTitle(n)) + '</b>' + (nBody(n) ? '<span>' + esc(nBody(n)) + '</span>' : '') + '</span><span class="tl-at">' + esc(nAt(n) ? ago(nAt(n)) : '') + '</span>' + (isVideoReq(n) ? '<span class="nvid">▶ Abrir exercício</span>' : '') + '</button>').join('');
   $$('.nrow', box).forEach(b => b.onclick = async () => {
     const n = notif.list.find(x => String(x.id) === b.dataset.id);
     if (n && !nRead(n)) { n.lida = true; notifBadge(); b.classList.remove('unread'); api('/notificacoes/' + encodeURIComponent(n.id) + '/lida', { method: 'POST', body: {} }).catch(() => {}); }
-    const vx = $('.nvid', b); if (vx && vx.dataset.ex) { closeSheet(); location.hash = '#/biblioteca/' + encodeURIComponent(vx.dataset.ex); return; }
-    if (b.dataset.s) { closeSheet(); location.hash = '#/aluno/' + encodeURIComponent(b.dataset.s); }
+    if (n) abrirAlerta(destinoNotificacao(n), nTitle(n));
   });
 }
 function openNotif() {
@@ -901,7 +1025,7 @@ function weekHtml(w, loadingAi) {
   return '<section class="card week rise" style="--k:4"><div class="panel-h"><div><span class="lbl">Semana · ' + esc(w.semana ? fmtDate(parseD(w.semana.inicio)) + ' a ' + fmtDate(parseD(w.semana.fim)) : '') + '</span><h2 style="margin-top:6px">O que fazer esta semana</h2></div>' +
     '<div class="wk-n"><span class="num">' + (t.esta_semana ?? '—') + '</span><span><b>treinos</b>' + (vv ? '<span class="' + (v > 0 ? 'ok-t' : v < 0 ? 'bad-t' : 'faint') + '">' + vv + ' vs. semana passada</span>' : '') + '</span></div></div>' +
     (up || down ? '<div class="wk-chips">' + (up ? '<span class="chip acc">' + plural(up, 'aluno melhorou', 'alunos melhoraram') + '</span>' : '') + (down ? '<span class="chip bad"><span class="dot"></span>' + plural(down, 'aluno caiu', 'alunos caíram') + '</span>' : '') + '</div>' : '') +
-    (acts.length ? '<ol class="wk-acts">' + acts.map((a, i) => '<li><a href="#/aluno/' + encodeURIComponent(a.student_id) + '"><span class="wk-i num">' + (i + 1) + '</span><span>' + esc(a.texto) + '</span>' + ic('chev') + '</a></li>').join('') + '</ol>' : '<p class="mut" style="margin:0">Nada urgente essa semana. Bom sinal.</p>') +
+    (acts.length ? '<ol class="wk-acts">' + acts.map((a, i) => '<li><a href="' + destinoInsight(a) + '"><span class="wk-i num">' + (i + 1) + '</span><span>' + esc(a.texto) + '</span>' + ic('chev') + '</a></li>').join('') + '</ol>' : '<p class="mut" style="margin:0">Nada urgente essa semana. Bom sinal.</p>') +
     '<div class="wk-txt" id="wkTxt">' + (loadingAi ? '<div class="ai loading"><span class="lbl"><span class="dot live"></span> A IA está escrevendo o resumo da semana · pode levar até 1 min</span><div class="skel" style="height:14px;margin-top:12px;border-radius:7px"></div><div class="skel" style="height:14px;margin-top:8px;width:75%;border-radius:7px"></div></div>'
       : w.texto && (w._ia || w.fonte === 'deepseek') ? '<div class="ai' + (w.fonte === 'deepseek' ? '' : ' plain') + '"><span class="lbl">' + (w.fonte === 'deepseek' ? 'Resumo com IA · fonte: DeepSeek' : w.erro && w._ia ? 'Resumo automático · fonte: regras (' + esc(w.erro) + ')' : 'Resumo da semana') + '</span><p>' + esc(w.texto) + '</p></div>' : '') + '</div>' +
     (w.fonte === 'deepseek' || loadingAi ? '' : '<button class="btn sm" id="wkAi">' + ic('spark') + 'Resumo com IA</button>') + '</section>';

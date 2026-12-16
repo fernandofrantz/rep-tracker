@@ -4,7 +4,6 @@ package insights
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 	"rep-tracker/server/internal/platform/ai"
 	"rep-tracker/server/internal/platform/clock"
 	"rep-tracker/server/internal/platform/httpx"
+	"rep-tracker/server/internal/platform/navigation"
 	"rep-tracker/server/internal/students"
 )
 
@@ -42,6 +42,8 @@ func New(db *sql.DB, now func() time.Time, owner Owner) *Service {
 // eventos do aluno (entradas e treinos com cargas). Tudo em pt-BR.
 
 type Insight struct {
+	Alvo *navigation.Alvo `json:"alvo,omitempty"`
+
 	StudentID   int64  `json:"student_id"`
 	StudentName string `json:"student_name"`
 	Kind        string `json:"kind"`
@@ -73,6 +75,8 @@ type StudentFacts struct {
 	Goal      int // treinos por semana esperados
 	Events    []evt
 	Answers   []students.Answer
+
+	semAnamnese bool
 }
 
 type Summary struct {
@@ -529,11 +533,7 @@ func (s *Service) LoadFacts(where string, args ...any) ([]*StudentFacts, error) 
 			f.Events = append(f.Events, e)
 		}
 		er.Close()
-		var raw string
-		err = s.db.QueryRow("SELECT answers_json FROM anamneses WHERE student_id = ?", f.ID).Scan(&raw)
-		if err == nil {
-			_ = json.Unmarshal([]byte(raw), &f.Answers)
-		} else if !errors.Is(err, sql.ErrNoRows) {
+		if err := s.carregarAnamnese(f); err != nil {
 			return nil, err
 		}
 		// Meta semanal: dias da ficha ativa (2 a 6), senão 4.
@@ -571,7 +571,7 @@ func (s *Service) StudentInsights(w http.ResponseWriter, r *http.Request) {
 	}
 	per := map[int64][]Insight{f.ID: ComputeInsights(f, s.now())}
 	s.withCheckins([]*StudentFacts{f}, per)
-	ins := per[f.ID]
+	ins := s.completarInsights(f, per[f.ID])
 	if ins == nil {
 		ins = []Insight{}
 	}
@@ -591,7 +591,7 @@ func (s *Service) AllInsights(w http.ResponseWriter, r *http.Request) {
 	s.withCheckins(list, per)
 	all := []Insight{}
 	for _, f := range list {
-		all = append(all, per[f.ID]...)
+		all = append(all, s.completarInsights(f, per[f.ID])...)
 	}
 	sortInsights(all)
 	httpx.WriteJSON(w, 200, map[string]any{"insights": all})

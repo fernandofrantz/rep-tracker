@@ -8,12 +8,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"rep-tracker/server/internal/platform/kit"
+	"rep-tracker/server/internal/platform/navigation"
 )
 
 // Deps são as dependências do domínio.
@@ -28,6 +29,8 @@ type Deps struct {
 
 // Notification como sai na API.
 type Notification struct {
+	Alvo *navigation.Alvo `json:"alvo,omitempty"`
+
 	ID        int64          `json:"id"`
 	StudentID *int64         `json:"student_id"`
 	Kind      string         `json:"kind"`
@@ -97,10 +100,11 @@ func (s *Service) Notify(ctx context.Context, in kit.Notification) error {
 
 // pushPayload é o JSON que o service worker recebe (ver contrato).
 func pushPayload(n Notification) map[string]any {
-	url := "/personal/#notificacoes"
-	if n.StudentID != nil {
-		url = fmt.Sprintf("/personal/#/aluno/%d", *n.StudentID)
+	alvo := n.Alvo
+	if alvo == nil {
+		alvo = n.destino()
 	}
+	url := "/personal/" + alvo.Hash
 	return map[string]any{"id": n.ID, "title": n.Title, "body": n.Body, "kind": n.Kind,
 		"prioridade": n.Priority, "student_id": n.StudentID, "url": url}
 }
@@ -147,7 +151,9 @@ func scanNotification(sc interface{ Scan(...any) error }) (Notification, error) 
 		n.StudentID = &sid.Int64
 	}
 	if data.Valid && data.String != "" {
-		_ = json.Unmarshal([]byte(data.String), &n.Data)
+		dec := json.NewDecoder(strings.NewReader(data.String))
+		dec.UseNumber() // Preserva os identificadores inteiros dos exercícios.
+		_ = dec.Decode(&n.Data)
 	}
 	if t, err := kit.ParseTS(created); err == nil {
 		n.CreatedAt = kit.Out(t)
@@ -158,5 +164,6 @@ func scanNotification(sc interface{ Scan(...any) error }) (Notification, error) 
 			n.ReadAt = &v
 		}
 	}
+	n.Alvo = n.destino()
 	return n, nil
 }
