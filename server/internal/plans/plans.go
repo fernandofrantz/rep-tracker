@@ -438,6 +438,31 @@ type exerciseDone struct {
 	SetsDone FlexInt    `json:"sets_done"`
 	Reps     FlexString `json:"reps"`
 	Load     FlexString `json:"load"`
+	Cam      *camCount  `json:"cam,omitempty"`
+}
+
+// camCount é o que a câmera do app do aluno contou num exercício: reps (ou segundos,
+// nas posições seguradas) por série, repetições válidas e a nota média da execução.
+type camCount struct {
+	Reps  []int `json:"reps"`
+	Secs  []int `json:"secs,omitempty"`
+	Valid int   `json:"valid"`
+	Score *int  `json:"score,omitempty"`
+}
+
+func (c *camCount) valid() bool {
+	ok := func(xs []int) bool {
+		if len(xs) > 50 {
+			return false
+		}
+		for _, x := range xs {
+			if x < 0 || x > 1000 {
+				return false
+			}
+		}
+		return true
+	}
+	return ok(c.Reps) && ok(c.Secs) && c.Valid >= 0 && (c.Score == nil || (*c.Score >= 0 && *c.Score <= 100))
 }
 
 // O aluno registra um treino. Corpo opcional: {plan_day, exercises_done:[{name, sets_done, reps, load}]}.
@@ -463,6 +488,10 @@ func (s *Service) StudentWorkout(w http.ResponseWriter, r *http.Request) {
 	done := []exerciseDone{}
 	for _, e := range in.ExercisesDone {
 		e.Name = strings.TrimSpace(e.Name)
+		if e.Cam != nil && !e.Cam.valid() {
+			httpx.WriteErr(w, 400, "contagem da câmera inválida")
+			return
+		}
 		if e.Name != "" {
 			done = append(done, e)
 		}

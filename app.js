@@ -364,12 +364,15 @@ function say(t) {
 /* ---------- banco de dados local (JSON no navegador) ---------- */
 // Um único documento JSON guardado no navegador. Estrutura pronta para ir para um servidor depois:
 // { version, lastUser, users: { [id]: { id, name, created, kg: {exercício: carga}, workouts: [ ... ] } } }
-const DB_KEY = 'rt_db';
+// ?embed=aluno: aberto num iframe pelo app do aluno (aluno/captura.js), com perfil local próprio
+const EMBED = new URLSearchParams(location.search).get('embed') === 'aluno';
+const DB_KEY = EMBED ? 'rt_db_aluno' : 'rt_db';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 let db = store.get(DB_KEY, null);
 if (!db || !db.users) db = { version: 1, lastUser: null, users: {} };
 const saveDb = () => store.set(DB_KEY, db);
 let me = db.lastUser && db.users[db.lastUser] ? db.users[db.lastUser] : null;
+if (EMBED && !me) { me = createUser('Aluno'); me.mods = {}; db.lastUser = me.id; saveDb() }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // dados da versão anterior (sem perfis) vão para a primeira pessoa criada
@@ -582,7 +585,9 @@ function showReview(sets, { title, video, timeOf, meta = {} }) {
     if (window.onWorkoutSaved) try { window.onWorkoutSaved(me.workouts[0]) } catch (_) {}
   };
 }
-$('closeVid').addEventListener('click', () => { vRun++; $('vidv').hidden = true; $('home').hidden = false; renderHome() });
+// de volta pra tela inicial; no app do aluno, quem abriu a câmera fecha o iframe
+const toHome = () => { if (window.onCameraClosed) return window.onCameraClosed(); $('home').hidden = false; renderHome() };
+$('closeVid').addEventListener('click', () => { vRun++; $('vidv').hidden = true; toHome() });
 
 /* ---------- câmera ---------- */
 const video = $('video'), ov = $('ov'), view = $('view');
@@ -880,11 +885,11 @@ $('coachBtn').addEventListener('click', () => { coachOpen = !coachOpen; cfg.coac
 $('coachBtn').classList.toggle('on', coachOpen);
 function endLive() {
   camOn = false; stopStream(); try { wake && wake.release() } catch (_) {} wake = null; closeSheet();
-  if (!sess) { $('cam').hidden = true; $('home').hidden = false; return }
+  if (!sess) { $('cam').hidden = true; toHome(); return }
   for (const h of Object.values(holds || {})) if (h.active) { const r = h.result(); if (r && r.dur >= 1) holdSet(sess, r) }
   sess.close(); sess.sets.sort((a, b) => a.start - b.start);
   const sets = sess.sets.slice(); sess = null; coachFill(coach, sets);
-  if (!sets.length) { $('cam').hidden = true; $('home').hidden = false; renderHome(); return }
+  if (!sets.length) { $('cam').hidden = true; toHome(); return }
   store.set('rt_session', { start: sessStart, sets: sets.map(x => ({ ...x, trace: undefined })) });
   const endMs = Date.now();
   showReview(sets, { title: 'Resumo do treino', timeOf: s => 'às ' + clock(s.start * 1000), meta: { startMs: sessStart, endMs, duration: (endMs - sessStart) / 1000, source: 'ao vivo' } });
