@@ -214,7 +214,7 @@ function render() {
     '<div class="kpi rise" style="--k:4"><span class="lbl">30 dias</span><span class="num">' + active + '</span><p>' + (active === 1 ? 'dia ativo' : 'dias ativos') + '</p></div></section>' +
     (window.AL.anamneseCard ? window.AL.anamneseCard() : '') + (window.AL.checkinCard ? window.AL.checkinCard() : '') +
     '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Teu histórico</span><div class="sub">' + plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</div></div></div>' + heatmap(days, (s.created_at || '').slice(0, 10)) + '</section>' +
-    '<div id="train">' + trainHtml(plan, suggested) + '</div>' + msgCard() + (window.AL.metricsCard ? window.AL.metricsCard() : '') + (window.AL.evolucaoCard ? window.AL.evolucaoCard(me) : '') + logCard(events) +
+    '<div id="train">' + trainHtml(plan, suggested) + '</div>' + msgCard() + (window.AL.metricsCard ? window.AL.metricsCard() : '') + (window.AL.evolucaoCard ? window.AL.evolucaoCard(me) : '') + (window.AL.corpoCard ? window.AL.corpoCard(me) : '') + logCard(events) +
     '<section class="card rise" style="--k:8"><div class="export"><span class="ico-wrap">' + ic('down') + '</span><div style="flex:1"><b>Baixar meu histórico</b><p>Tudo em JSON: fichas, treinos, anamnese. É teu.</p></div></div><button class="btn full" id="exp" style="margin-top:14px">' + ic('down') + ' Baixar</button></section>' +
     '</div>' +
     dockHtml();
@@ -267,7 +267,7 @@ window.AL_rerenderTrain = rerenderTrain;
 
 function bind(plan) {
   $('#out').onclick = () => { localStorage.removeItem(TK); state = { me: null, day: 0, done: {} }; viewLogin(); };
-  document.querySelectorAll('.tab').forEach(t => t.onclick = () => { state.day = +t.dataset.day; state.done = {}; rerenderPlan(plan); });
+  document.querySelectorAll('#plan .tab').forEach(t => t.onclick = () => { state.day = +t.dataset.day; state.done = {}; rerenderPlan(plan); });
   document.querySelectorAll('.ex').forEach(el => {
     const i = +el.dataset.ex, e = plan.days[state.day].exercises[i];
     const swap = el.querySelector('.swap'), day = state.day;

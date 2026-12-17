@@ -76,6 +76,17 @@ async def main():
         cam = next((d.get('cam') for d in done if d.get('cam')), None)
         print('   registrado:', json.dumps(done, ensure_ascii=False)[:300])
         check(cam is not None and len(cam['reps']) == len(sets), 'treino registrado guarda a contagem da câmera')
+
+        # Meu corpo: equilíbrio muscular e recordes (vindos da aba Evolução do protótipo)
+        await pg.click('.sheet .box button'); await pg.wait_for_selector('#corpo .bodymap', timeout=5000)
+        day = await pg.eval_on_selector('#plan .tab[aria-selected=true]', 'b => b.dataset.day')
+        check(await pg.locator('#corpo .musc').count() == 10, 'Meu corpo mostra o mapa e os 10 grupos musculares')
+        await pg.click('#corpo [data-cd="30"]')
+        check(await pg.get_attribute('#corpo [data-cd="30"]', 'aria-selected') == 'true', 'alterna 7/30 dias')
+        await pg.click('#corpo [data-cv=rec]')
+        check(await pg.locator('#corpo .rec').count() >= 1, 'Recordes lista a maior carga por exercício')
+        check(await pg.eval_on_selector('#plan .tab[aria-selected=true]', 'b => b.dataset.day') == day, 'abas do Meu corpo não mexem no dia da ficha')
+        await pg.screenshot(path=OUT + '/5b-corpo.png', full_page=True)
         await b.close()
 
         if Y4M:
