@@ -7,6 +7,33 @@
 - Qualquer chamada a modelo de IA no servidor passa por `api/_lib/ai.js` (ver `docs/tecnico/conector-ia.md`). Nunca chame um provedor direto.
 - Novas decisões de produto vão para `docs/produto/`; bugs vão para `docs/prototipo/bugs-conhecidos.md`.
 
+## HANDOFF — features da main no app do aluno (branch aluno-features-main, 17/12/2026; a partir de feedback-plinio 279299b)
+
+**Objetivo:** trazer pro aluno/ o que a linha main (protótipo na raiz) tinha e o aluno/ não tinha, reaproveitando o protótipo em vez de reescrever.
+
+**Inventário (main → aluno/):**
+- Câmera ao vivo (contagem, séries, coach, posições seguradas) → **trazido**: botão "Câmera" no exercício da ficha (aluno/captura.js).
+- Análise de vídeo gravado (mesmo motor) → **trazido**: "Analisar um vídeo" na mesma folha.
+- Equilíbrio muscular (mapa do corpo, 7/30 dias) e Recordes (maior carga, 1RM Epley) → **trazidos**: card "Meu corpo" com duas abas (aluno/musculos.js).
+- Iniciar/finalizar treino com cronômetro, descanso, "última vez", recorde ao salvar, carga por exercício, frequência, peso e medidas → **já existiam** no aluno/ (sessões, extras.js, evolucao.js).
+- **Fora:** nutrição (TACO, foto do prato, metas, água): precisa de domínio novo no servidor e de levar o `api/food-photo.js` (Vercel) pro conector de IA do Go. Fotos de progresso e calendário com foto: guardam imagem no aparelho (IndexedDB); no aluno teria que ir pro servidor. Cronômetro de WOD e progressão de calistenia: telas inteiras próprias, sem lugar na ficha do personal ainda. Tema claro, módulos, perfis locais, programas próprios e links #p/#r: substituídos pela conta e pelo personal. Ajustes da câmera (ângulo por exercício, voz): ficam com o padrão; dentro do aluno não tem tela pra eles.
+
+**Como a câmera entra (decisão):** o aluno abre `/index.html?embed=aluno` num iframe de tela cheia (mesma origem) e liga nos ganchos que o protótipo já tinha: `camTarget` / `onCameraSets` (as séries do resumo voltam) e um novo `onCameraClosed` (fechar sem séries). Nada do motor foi copiado. As séries viram a linha do exercício: `sets_done` = nº de séries, `reps` = menor série (o servidor lê o 1º número pra sugestão de carga), `load` = carga do resumo, senão a já digitada, senão a da ficha, e `cam: {reps:[...], secs?, valid, score?}`.
+
+**Arquivos compartilhados que mudaram (mínimo):**
+- `app.js`: `EMBED` → perfil local próprio (`rt_db_aluno`, criado sozinho) e `toHome()` chama `onCameraClosed` se existir.
+- `shell.js`: no embed não registra o service worker da raiz (senão ele passaria a servir /aluno/ do cache) e o tema é sempre escuro.
+- `index.html`: tema escuro no embed já no primeiro desenho.
+- `server/Dockerfile`: copia o protótipo (index.html, js, wasm, manifest) pra /site. Efeito colateral: `/` da imagem passa a abrir o protótipo em vez da listagem de pastas.
+- `server/internal/plans/plans.go`: `POST /student/workout` guarda `cam` (tipado e validado: até 50 séries, 0–1000, nota 0–100). O fim de sessão já guardava o JSON inteiro.
+
+**Verificado:** gofmt, go build, go vet, go test ./... (SQLite e Postgres), node --test tests/aluno.test.js personal/personal.test.js, tests/e2e.py (protótipo), tests/e2e_modelos.py, tests/e2e_carga.py, personal/e2e_personal.py e o novo tests/e2e_captura.py, contra uma cópia do rep.db numa porta própria, sem REP_DEV_ROUTES. O e2e_captura usa `correct.webm` (agachamento, repositório twixupmysleeve/posture convertido pra VP9): conta 3 de 3 dentro do aluno, registra o treino com a contagem e abre a câmera ao vivo com câmera falsa (.y4m). O mesmo e2e rodou contra uma pasta montada exatamente como os COPY do Dockerfile, sem 404.
+
+**Falta:**
+- Testar num celular de verdade (permissão de câmera dentro do iframe no iOS Safari, lente 0,5×).
+- O personal ainda não mostra `cam` (reps por série, nota) na linha do tempo; personal/ ficou intocado nesta rodada.
+- `docker build` de verdade (sem Docker na máquina).
+
 ## HANDOFF — rodada final (branch personal-view-final, 16/12/2026, ~07:34; empilhado sobre personal-view)
 
 **Branches (empilhadas, cada uma sobre a anterior, todas no GitHub, nenhuma em personal-view ainda):** personal-view-pg-merge → personal-view-issue1 → personal-view-ia-rapida → personal-view-carga → personal-view-login-limite → personal-view-docker → personal-view-final. Pra levar tudo: `git merge --ff-only personal-view-final` em personal-view (é fast-forward; personal-view-postgres já está dentro).

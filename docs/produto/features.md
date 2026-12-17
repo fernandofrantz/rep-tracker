@@ -12,6 +12,7 @@ Status: ✅ existe no protótipo · 🟡 parcial · ⬜ não começou
 | Contar repetições, válidas × parciais | 🟡 | ver resultados em `../prototipo/estado-atual.md` |
 | Separar séries e medir descanso | ✅ | 15 s sem repetição fecha a série |
 | Câmera dentro do treino | ✅ | botão Câmera no exercício; as séries contadas entram no treino em andamento |
+| Câmera no app do aluno (servidor) | ✅ | botão Câmera no exercício da ficha (ao vivo ou vídeo gravado); séries, reps e nota vão pro treino registrado |
 | Trajetória e velocidade por repetição | 🟡 | estimativas; o ponto rastreado é o corpo, não a barra |
 | Agachamento com salto separado | ✅ | séries emendadas |
 | Ler a carga (anilhas) pela imagem | ⬜ | difícil; hoje a carga é digitada |
@@ -49,7 +50,7 @@ Coach pela câmera (inspirado em apps que mostram nota por repetição): ✅ not
 | Peso | ✅ registro e gráfico com meta |
 | Medidas corporais | ✅ cintura, quadril, peito, braço, coxa, % gordura, com variação desde a primeira |
 | Fotos de progresso | ✅ galeria no aparelho (IndexedDB), comparação com a primeira foto |
-| Equilíbrio muscular | ✅ mapa do corpo (frente e costas) com séries por músculo em 7 ou 30 dias; aponta grupos pouco treinados |
+| Equilíbrio muscular | ✅ mapa do corpo (frente e costas) com séries por músculo em 7 ou 30 dias; aponta grupos pouco treinados; no app do aluno, card "Meu corpo" junto com Recordes |
 | Calendário de treinos com foto | ✅ estilo check-in: dias treinados marcados, foto do dia, foto ao concluir o treino |
 | Tema claro e escuro | ✅ Automático, Claro ou Escuro (Perfil → Aparência) e atalho na tela Hoje |
 | Rede social (grupos, feed, amigos) | ⬜ ver `social.md` (precisa de servidor) |
