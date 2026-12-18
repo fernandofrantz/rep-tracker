@@ -6,7 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 if (typeof document === 'undefined') {
-  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays, trainedCount, adherence, metricTile, statusSentence, homeActions };
+  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays, trainedCount, adherence, metricTile, statusSentence, homeActions, anamnesePendingText, storyText, anamneseSource, alunoLink, tplList, planSaveTarget };
   return;
 }
 const IS_ALUNO = document.body.classList.contains('aluno');
@@ -485,6 +485,33 @@ async function vInvited(s) {
   } catch {}
 }
 
+/* ---------- status da anamnese do aluno ---------- */
+// A anamnese do treinador (ou o modelo padrão) já aparece sozinha no app do aluno; sem respostas, ela está aguardando.
+function anamnesePendingText(name, tpl) {
+  const first = firstName(name) || 'o aluno';
+  const title = tpl && String(tpl.title || '').trim();
+  return title ? 'Anamnese enviada para ' + first + ' (' + title + ') · aguardando resposta no app.'
+    : 'Anamnese pronta para ' + first + ' responder no app · aguardando resposta.';
+}
+function storyText(note, an, name, tpl, stats) {
+  if (!an && (!note || note.kind === 'anamnese_missing')) return anamnesePendingText(name, tpl);
+  return note?.detail || note?.title || statusSentence(stats);
+}
+function anamneseSource(an) {
+  const src = String(an?.source || '');
+  if (src === 'aluno') return { label: 'Respondida pelo aluno', icon: 'check', cls: 'good' };
+  if (/form|csv|google/i.test(src)) return { label: 'Importada do Google Forms', icon: 'upload', cls: 'acc' };
+  return { label: 'Preenchida por você', icon: 'edit', cls: '' };
+}
+function alunoLink(s, origin) {
+  return origin + '/aluno/' + (s && s.invite_code ? '?codigo=' + encodeURIComponent(s.invite_code) + '&email=' + encodeURIComponent(s.email || '') : '');
+}
+function tplList(r) { return Array.isArray(r) ? r : (r && Array.isArray(r.templates) ? r.templates : []); }
+function planSaveTarget(ficha, t, studentId) {
+  if (ficha) return t ? { path: '/plans/' + t.id, method: 'PUT' } : { path: '/students/' + encodeURIComponent(studentId) + '/plans', method: 'POST' };
+  return t ? { path: '/plan-templates/' + t.id, method: 'PUT' } : { path: '/plan-templates', method: 'POST' };
+}
+
 /* ---------- perfil do aluno ---------- */
 const KIND_IC = { body_metrics: 'scale', checkin: 'heart', weight: 'scale' };
 const KIND = { exercise_swap: 'Trocou exercício', swap_request: 'Pediu troca', login: 'Entrou no app', workout: 'Registrou um treino', anamnese: 'Anamnese atualizada', created: 'Cadastrado por você', load_change: 'Carga alterada', body_metrics: 'Pesagem', checkin: 'Check-in', video_request: 'Pediu um vídeo', session: 'Fez uma sessão', weight: 'Pesagem' };
@@ -575,15 +602,15 @@ async function vStudent(id, wantTab, { foco, titulo, item, plan } = {}) {
     esc([s.goal, since && 'desde ' + since].filter(Boolean).join(' · ')) + '</p></div></div>' +
     '<div class="s-metric"><b class="' + (value >= 100 ? 'long' : '') + '">' + esc(value ?? '—') + '</b><span>' + caption + '</span></div></section>' +
     '<div class="s-tiles">' + metricTile('Aderência', adh, '%') + metricTile('Ritmo', pace, 'x/sem') + metricTile('Meta', goal, 'x/sem') + metricTile('Treinos', stats.total) + '</div>' +
-    '<div class="s-story"><b>' + (praise ? 'Mandou bem' : 'O que aconteceu') + '</b>' + esc(note?.detail || note?.title || statusSentence(stats)) + '</div>' +
+    '<div class="s-story"><b>' + (praise ? 'Mandou bem' : 'O que aconteceu') + '</b>' + esc(storyText(note, an, s.name, formTpl, stats)) + '</div>' +
     '<div class="s-dock">' + contact + '</div>' +
 
     '<div class="tabs-bar" role="tablist" aria-label="Seções do aluno">' + TABS.map(t => '<button role="tab" class="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + '<i class="tdot" hidden></i></button>').join('') + '</div>' +
     '<div class="tabpanes">' +
     '<section class="tabpane" data-pane="resumo"><div class="card"><div class="pc-mini">Último treino · ' + esc(lastWorkout ? ago(lastWorkout) : '—') + ' · Acessos em 7 dias · ' + esc(s.logins_last_7d ?? '—') + '</div><div class="panel-h"><div><h2>Frequência de treino</h2><div class="sub">' + (total ? plural(total, 'registro', 'registros') + ' no último ano' : 'Último ano') + '</div></div></div>' +
       (total ? heatmap(days) + '<p class="small faint" style="margin:8px 0 0">Cada quadrado mostra os registros de um dia.</p>' : '<div class="empty slim"><h3>Ainda sem treinos registrados</h3><p>Assim que ele treinar, os dias aparecem aqui.</p></div>') + '</div>' +
-      pcHighlights(ins) + '<section class="card" id="insCard"></section></section>' +
-    '<section class="tabpane" data-pane="treino"><section class="card" id="plansCard"><div class="panel-h"><h2>Ficha de treino</h2></div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<details class="an-sec ficha" open><summary><span><span class="tl-ic" style="display:inline-grid;vertical-align:middle;margin-right:10px">' + ic('workout') + '</span>' + esc(p.title || p.name || 'Ficha') + '</span><span class="small faint">' + esc([tplMeta(p), Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : ''].filter(Boolean).join(' · ')) + '</span></summary>' + (p.days || []).map((d, i) => '<div class="fday"><span class="lbl">' + esc(d.name || '') + '</span>' + dayExercises(d).map((e, j) => '<div class="fex" data-plan="' + esc(p.id) + '" data-item="' + i + '-' + j + '" data-ex="' + esc(e.name) + '"><b>' + esc(e.name) + '<span class="vslot">' + (e.video_url ? ' <span class="vbadge">▶</span>' : '') + '</span>' + (e.notes ? '<small class="mut">' + esc(e.notes) + '</small>' : '') + '</b><span>' + esc([e.sets && e.reps ? e.sets + '×' + e.reps : '', e.load].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>').join('') + '<button class="btn ghost sm fedit" type="button" data-plan="' + esc(p.id) + '">Editar ficha</button></details>').join('') + '</div>' : '<p class="mut" style="margin:0">Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</p>') + '</section><div id="treinoExtra" class="tabstack"></div></section>' +
+      pcHighlights(ins, s.name) + '<section class="card" id="insCard"></section></section>' +
+    '<section class="tabpane" data-pane="treino"><section class="card" id="plansCard"><div class="panel-h"><h2>Ficha de treino</h2>' + (pl.length ? '<div class="btnrow plan-acts"><button class="btn sm pri" type="button" id="applyTpl">' + ic('plus') + 'Aplicar modelo</button><button class="btn sm ghost" type="button" id="newPlan">' + ic('edit') + 'Criar ficha</button></div>' : '') + '</div>' + (pl.length ? '<div class="plist">' + pl.map(p => '<details class="an-sec ficha" open><summary><span><span class="tl-ic" style="display:inline-grid;vertical-align:middle;margin-right:10px">' + ic('workout') + '</span>' + esc(p.title || p.name || 'Ficha') + '</span><span class="small faint">' + esc([tplMeta(p), Array.isArray(p.days) ? plural(p.days.length, 'dia', 'dias') : ''].filter(Boolean).join(' · ')) + '</span></summary>' + (p.days || []).map((d, i) => '<div class="fday"><span class="lbl">' + esc(d.name || '') + '</span>' + dayExercises(d).map((e, j) => '<div class="fex" data-plan="' + esc(p.id) + '" data-item="' + i + '-' + j + '" data-ex="' + esc(e.name) + '"><b>' + esc(e.name) + '<span class="vslot">' + (e.video_url ? ' <span class="vbadge">▶</span>' : '') + '</span>' + (e.notes ? '<small class="mut">' + esc(e.notes) + '</small>' : '') + '</b><span>' + esc([e.sets && e.reps ? e.sets + '×' + e.reps : '', e.load].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>').join('') + '<button class="btn ghost sm fedit" type="button" data-plan="' + esc(p.id) + '">Editar ficha</button></details>').join('') + '</div>' : '<div class="empty plan-empty"><h3>Nenhuma ficha montada pra ' + esc(firstName(s.name)) + ' ainda.</h3><p>Aplique um dos seus modelos ou monte a ficha do zero.</p><div class="btnrow plan-acts"><button class="btn pri" type="button" id="applyTpl">' + ic('plus') + 'Aplicar modelo</button><button class="btn" type="button" id="newPlan">' + ic('edit') + 'Criar ficha</button></div></div>') + '</section><div id="treinoExtra" class="tabstack"></div></section>' +
     '<section class="tabpane" data-pane="corpo"><div id="corpoBox" class="tabstack"><div class="skel" style="height:180px"></div></div></section>' +
     '<section class="tabpane" data-pane="checkins"><div id="ckBox" class="tabstack"><div class="skel" style="height:160px"></div></div></section>' +
     '<section class="tabpane" data-pane="anamnese"><div id="flags"></div><section class="card" id="anCard"></section></section>' +
@@ -602,6 +629,9 @@ async function vStudent(id, wantTab, { foco, titulo, item, plan } = {}) {
       catch { prompt('Copie a mensagem', message); }
     };
     $$('.fedit').forEach(b => b.onclick = () => tplForm(pl.find(p => String(p.id) === b.dataset.plan), route, true));
+    const backToTreino = () => vStudent(id, 'treino');
+    const applyBtn = $('#applyTpl'); if (applyBtn) applyBtn.onclick = () => applyTemplateSheet(s, backToTreino);
+    const newPlanBtn = $('#newPlan'); if (newPlanBtn) newPlanBtn.onclick = () => tplForm(null, () => { toast('Ficha criada pra ' + firstName(s.name)); backToTreino(); }, true, s.id);
     $$('.tab').forEach(b => b.onclick = () => { history.replaceState(null, '', '#/aluno/' + enc + (b.dataset.tab === 'resumo' ? '' : '/' + b.dataset.tab)); $('.tabpane .faixa')?.remove(); showTab(b.dataset.tab); });
     drawTimeline(events, 12);
     drawAnamnese(s, an, foco); drawFlags(an);
@@ -636,17 +666,17 @@ function showTab(t) {
 }
 function tabDot(t, lvl) { const d = $('.tab[data-tab="' + t + '"] .tdot'); if (d) { d.hidden = false; d.className = 'tdot ' + (lvl || ''); } }
 const KPRIO = { drop_after_load: 0, stopped: 1, anamnese_flag: 2, load_then_absent: 0, streak: 3, load_progress: 4, returning: 4 };
-function pcHighlights(ins) {
+function pcHighlights(ins, name) {
   const l = (Array.isArray(ins) ? ins : []).filter(x => x.kind !== 'anamnese_flag').slice().sort((a, b) => ({ bad: 0, warn: 1, good: 2 }[a.severity] - { bad: 0, warn: 1, good: 2 }[b.severity]) || ((KPRIO[a.kind] ?? 5) - (KPRIO[b.kind] ?? 5))).slice(0, 2);
   if (!l.length) return '';
-  return '<div class="hl">' + l.map(x => '<a href="' + destinoInsight(x) + '" class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b>' + (x.detail ? '<span>' + esc(x.detail) + '</span>' : '') + '</div></a>').join('') + '</div>';
+  return '<div class="hl">' + l.map(x => '<a href="' + destinoInsight(x) + '" class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b>' + (x.kind === 'anamnese_missing' ? '<span>' + esc(anamnesePendingText(name, formTpl)) + '</span>' : x.detail ? '<span>' + esc(x.detail) + '</span>' : '') + '</div></a>').join('') + '</div>';
 }
 function drawInsights(s, ins) {
   const box = $('#insCard'); const list = (Array.isArray(ins) ? ins : []).filter(x => !(x.kind === 'anamnese_flag' && $('#flags .alert')));
   const sevOrder = { bad: 0, warn: 1, good: 2 };
   box.innerHTML = '<div class="panel-h"><div><h2>Insights</h2><div class="sub">' + (ins ? 'O que os dados dizem sobre ' + esc(firstName(s.name)) : 'Aparecem quando o servidor de insights estiver ligado') + '</div></div><button class="btn sm" id="aiBtn">' + ic('spark') + 'Resumo com IA</button></div>' +
     '<div id="aiOut"></div>' +
-    (list.length ? '<div class="ins-list">' + list.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).map(x => '<a href="' + destinoInsight(x) + '" class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b><span>' + esc(x.detail || '') + '</span></div></a>').join('') + '</div>'
+    (list.length ? '<div class="ins-list">' + list.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).map(x => '<a href="' + destinoInsight(x) + '" class="ins ' + esc(x.severity) + '"><span class="dot"></span><div><b>' + esc(x.title) + '</b><span>' + esc(x.kind === 'anamnese_missing' ? anamnesePendingText(s.name, formTpl) : (x.detail || '')) + '</span></div></a>').join('') + '</div>'
       : '<p class="mut" style="margin:0">Nada pra destacar ainda. Com alguns treinos registrados, aparecem sequências, quedas de frequência e progressão de carga.</p>');
   $('#aiBtn').onclick = async e => {
     const b = e.currentTarget; busy(b, true, 'Lendo o histórico…');
@@ -751,19 +781,56 @@ function drawAnamnese(s, an, foco) {
   const stampQ = answers.find(x => /^(carimbo|timestamp)/i.test(x.question));
   const g = groupAnamnese(answers);
   const total = g.secs.reduce((t, x) => t + x.itens.length, 0), done = g.secs.reduce((t, x) => t + x.itens.filter(q => q.resposta).length, 0);
-  const isForm = an && /form|csv|google/i.test(an.source || '');
+  const src = anamneseSource(an);
   box.innerHTML = '<div class="panel-h"><div><h2>Anamnese</h2>' + (an ? '<div class="sub">' + done + ' de ' + total + ' perguntas respondidas' + (stampQ && stampQ.answer ? ' · em ' + esc(String(stampQ.answer).split(' ')[0]) : '') + '</div>' : '') + '</div><div class="btnrow"><button class="btn sm" id="impBtn">' + ic('upload') + 'Importar CSV</button><button class="btn sm ghost" id="edBtn">' + ic('edit') + (an ? 'Editar' : 'Preencher') + '</button></div></div>' +
     (an && foco === 'pendencias' ? pendenciasAnamnese(g.secs, total - done) : '') +
-    (an ? '<div class="src"><span class="chip ' + (isForm ? 'acc' : '') + '">' + ic(isForm ? 'upload' : 'edit') + (isForm ? 'Importada do Google Forms' : 'Preenchida por você') + '</span>' + (an.imported_at ? '<span class="small faint">atualizada em ' + esc(fmtDate(parseD(an.imported_at))) + '</span>' : '') + '</div>' +
+    (an ? '<div class="src"><span class="chip ' + src.cls + '">' + ic(src.icon) + src.label + '</span>' + (an.imported_at ? '<span class="small faint">atualizada em ' + esc(fmtDate(parseD(an.imported_at))) + '</span>' : '') + '</div>' +
       g.secs.concat(g.outras.length ? [{ titulo: 'Outras respostas', itens: g.outras }] : []).map(sec => {
         const it = sec.itens.filter(q => q.resposta); if (!it.length) return '';
         const health = HEALTH.test(sec.titulo);
         return '<details class="an-sec' + (health ? ' health' : '') + '"' + (health || /^1\./.test(sec.titulo) ? ' open' : '') + '><summary><span>' + esc(sec.titulo.replace(/^(\d+)\.\s*/, '')) + '</span><span class="small faint">' + (sec.titulo.match(/^\d+/) ? sec.titulo.match(/^\d+/)[0].padStart(2, '0') : '··') + '</span></summary><div class="qa">' +
           it.map(q => '<div class="qa-i"><span class="qa-q">' + esc(q.pergunta) + '</span>' + ansHtml(q, health) + '</div>').join('') + '</div></details>';
       }).join('')
-      : '<div class="empty" style="padding:28px 18px"><h3>Sem anamnese ainda.</h3><p>Importe as respostas do Google Forms (CSV) ou preencha à mão.</p></div>');
+      : anamneseWaiting(s));
   $('#impBtn').onclick = () => importSheet(s);
   $('#edBtn').onclick = () => editSheet(s, answers);
+  const cp = $('#copyAlunoLink');
+  if (cp) cp.onclick = async () => {
+    const link = alunoLink(s, location.origin);
+    try { await navigator.clipboard.writeText(link); toast('Link pro aluno copiado'); } catch { prompt('Copie o link pro aluno', link); }
+  };
+}
+
+function anamneseWaiting(s) {
+  const first = firstName(s.name) || 'o aluno';
+  const nq = (SCHEMA?.secoes || []).reduce((t, x) => t + (x.perguntas || []).length, 0);
+  const title = (formTpl && String(formTpl.title || '').trim()) || 'Anamnese padrão';
+  return '<div class="an-wait"><span class="chip warn an-wait-pill">' + ic('history') + 'Anamnese enviada pro aluno · aguardando resposta</span>' +
+    '<h3>' + esc(title) + '</h3><p class="small mut">' + plural(nq, 'pergunta', 'perguntas') + ' · aparece automaticamente quando ' + esc(first) + ' entra no app do aluno. Assim que ' + esc(first) + ' responder, as respostas aparecem aqui.</p>' +
+    '<div class="btnrow"><button class="btn sm pri" type="button" id="copyAlunoLink">Copiar link pro aluno</button><a class="btn sm ghost" href="#/anamnese">Trocar formulário</a></div>' +
+    '<p class="small faint">Ou use <b>Importar CSV</b> / <b>Preencher</b> acima pra registrar as respostas você mesmo.</p></div>';
+}
+
+/* aplicar um modelo de treino na ficha de um aluno já cadastrado */
+async function applyTemplateSheet(s, done) {
+  const first = firstName(s.name) || 'o aluno';
+  let list = [];
+  try { list = tplList(await loadTemplates(true)); } catch (e) { toast(e.message); return; }
+  const body = list.length
+    ? '<p class="hint">' + esc(first) + ' recebe uma cópia do modelo, que você pode ajustar depois.</p><div class="tpl-pick" id="applyList">' +
+      list.map(t => '<button type="button" class="tpl-opt apply-opt" data-id="' + esc(t.id) + '"><span><b>' + esc(t.title) + '</b><span class="small mut">' + esc([tplMeta(t), Array.isArray(t.days) ? plural(t.days.length, 'dia', 'dias') : ''].filter(Boolean).join(' · ')) + '</span></span>' + ic('chev') + '</button>').join('') + '</div>'
+    : '<div class="empty"><h3>Você ainda não tem modelos</h3><p>Crie o primeiro modelo pra aplicar nos seus alunos, ou monte a ficha do zero.</p><div class="btnrow" style="justify-content:center"><a class="btn pri" href="#/treinos" data-close>Criar primeiro modelo</a><button class="btn" type="button" id="applyScratch">Criar ficha do zero</button></div></div>';
+  openSheet('<h2>Aplicar modelo pra ' + esc(first) + '</h2>' + body + '<p class="err" id="applyErr" hidden></p><div class="actions"><button class="btn ghost" data-close>Cancelar</button></div>', root => {
+    const scratch = $('#applyScratch', root);
+    if (scratch) scratch.onclick = () => { closeSheet(); tplForm(null, () => { toast('Ficha criada pra ' + first); done && done(); }, true, s.id); };
+    $$('.apply-opt', root).forEach(b => b.onclick = async () => {
+      const err = $('#applyErr', root); err.hidden = true; busy(b, true, 'Aplicando…');
+      try {
+        await api('/plan-templates/' + encodeURIComponent(b.dataset.id) + '/apply', { method: 'POST', body: { student_id: s.id } });
+        closeSheet(); toast('Ficha aplicada pra ' + first); done && done();
+      } catch (e) { busy(b, false); showErr(err, e); }
+    });
+  });
 }
 
 /* ---------- importar CSV ---------- */
@@ -1328,7 +1395,7 @@ function bindDays(root, days, rerender) {
 }
 
 /* mesmo formulário para o modelo (Meus treinos) e para a ficha do aluno (ficha = true) */
-function tplForm(t, done, ficha) {
+function tplForm(t, done, ficha, studentId) {
   const isNew = !t, what = ficha ? 'ficha' : 'modelo';
   const st = { freq: t ? t.frequency : 3, split: t ? t.split : 'ABC', days: t ? (t.days || []).map(d => ({ name: d.name || '', exercises: dayExercises(d) })) : [] };
   const fit = () => { // ajusta o número de dias à frequência e ao nome da divisão; nunca joga fora dia com exercício
@@ -1344,7 +1411,7 @@ function tplForm(t, done, ficha) {
   };
   const freqs = (ficha ? [0] : []).concat([2, 3, 4, 5, 6]), splits = (ficha ? [['', 'Sem divisão']] : []).concat(SPLITS);
   if (st.split && !splits.some(s => s[0] === st.split)) splits.push([st.split, st.split]);
-  openSheet('<h2>' + (isNew ? 'Novo modelo' : 'Editar ' + what) + '</h2><form class="form" id="tplF" novalidate>' +
+  openSheet('<h2>' + (isNew ? (ficha ? 'Nova ficha' : 'Novo modelo') : 'Editar ' + what) + '</h2><form class="form" id="tplF" novalidate>' +
     '<label class="field"><span class="lbl">Nome</span><input id="tTitle" maxlength="80" placeholder="Ex.: Hipertrofia ABC" value="' + esc(t ? t.title : '') + '"></label>' +
     '<div class="row2"><label class="field"><span class="lbl">Treinos por semana</span><select id="tFreq">' + freqs.map(n => '<option value="' + n + '"' + (n === st.freq ? ' selected' : '') + '>' + (n ? n + 'x' : 'Sem definir') + '</option>').join('') + '</select></label>' +
     '<label class="field"><span class="lbl">Divisão</span><select id="tSplit">' + splits.map(s => '<option value="' + esc(s[0]) + '"' + (s[0] === st.split ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('') + '</select></label></div>' +
@@ -1361,8 +1428,8 @@ function tplForm(t, done, ficha) {
         const body = { title, notes: $('#tNotes', root).value, frequency: +$('#tFreq', root).value, split: $('#tSplit', root).value,
           days: st.days.map(d => ({ name: d.name.trim(), exercises: d.exercises })) };
         busy(b, true);
-        const path = ficha ? '/plans/' + t.id : '/plan-templates' + (isNew ? '' : '/' + t.id);
-        try { await api(path, { method: isNew ? 'POST' : 'PUT', body }); tplCache = null; closeSheet(); toast(ficha ? 'Ficha salva' : 'Modelo salvo'); done && done(); }
+        const target = planSaveTarget(ficha, t, studentId);
+        try { await api(target.path, { method: target.method, body }); tplCache = null; closeSheet(); if (!(ficha && isNew)) toast(ficha ? 'Ficha salva' : 'Modelo salvo'); done && done(); }
         catch (e) { busy(b, false); showErr(err, e); }
       };
       const del = $('#tDel', root);

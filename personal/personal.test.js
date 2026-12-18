@@ -143,3 +143,54 @@ test('prioriza saúde e afastamentos longos, agrupa vídeos e mantém o destino 
   assert.equal(actions[4].hash, '#/biblioteca/17');
   assert.equal(actions[4].notificationId, '9');
 });
+
+const { anamnesePendingText, storyText, anamneseSource, alunoLink, tplList, planSaveTarget } = require('./personal.js');
+const personalSrc = readFileSync(require('node:path').join(__dirname, 'personal.js'), 'utf8');
+
+test('aba Treino do aluno aplica modelo e cria ficha nova (vazia ou com ficha)', () => {
+  // botões presentes no estado vazio e no cabeçalho quando já existe ficha
+  assert.match(personalSrc, /id="applyTpl"/);
+  assert.match(personalSrc, /id="newPlan"/);
+  assert.match(personalSrc, /pl\.length \? '<div class="btnrow plan-acts"><button class="btn sm pri" type="button" id="applyTpl"/);
+  assert.match(personalSrc, /plan-empty[\s\S]*id="applyTpl"[\s\S]*id="newPlan"/);
+  assert.match(personalSrc, /applyBtn\.onclick = \(\) => applyTemplateSheet\(s, backToTreino\)/);
+  assert.match(personalSrc, /newPlanBtn\.onclick = \(\) => tplForm\(null, .*true, s\.id\)/);
+  // aplicar modelo usa POST /plan-templates/:id/apply com o aluno
+  assert.match(personalSrc, /'\/plan-templates\/' \+ encodeURIComponent\(b\.dataset\.id\) \+ '\/apply', \{ method: 'POST', body: \{ student_id: s\.id \} \}/);
+  assert.match(personalSrc, /toast\('Ficha aplicada pra ' \+ first\)/);
+  assert.match(personalSrc, /Criar primeiro modelo/);
+  assert.match(personalSrc, /Criar ficha do zero/);
+  // destinos de gravação
+  assert.deepEqual(planSaveTarget(true, null, 180), { path: '/students/180/plans', method: 'POST' });
+  assert.deepEqual(planSaveTarget(true, { id: 7 }, 180), { path: '/plans/7', method: 'PUT' });
+  assert.deepEqual(planSaveTarget(false, null), { path: '/plan-templates', method: 'POST' });
+  assert.deepEqual(planSaveTarget(false, { id: 3 }), { path: '/plan-templates/3', method: 'PUT' });
+  assert.deepEqual(tplList([{ id: 1 }]), [{ id: 1 }]);
+  assert.deepEqual(tplList({ templates: [{ id: 2 }] }), [{ id: 2 }]);
+  assert.deepEqual(tplList(null), []);
+});
+
+test('anamnese enviada e aguardando resposta aparece no Resumo e na aba Anamnese', () => {
+  const missing = { kind: 'anamnese_missing', severity: 'warn', title: 'Anamnese pendente', detail: 'Ainda não há anamnese. Importe o CSV ou preencha o formulário.' };
+  const stats = { state: 'novo' };
+  assert.equal(storyText(missing, null, 'Paulo Silva', { title: 'Avaliação inicial' }, stats), 'Anamnese enviada para Paulo (Avaliação inicial) · aguardando resposta no app.');
+  assert.equal(storyText(missing, null, 'Paulo', null, stats), 'Anamnese pronta para Paulo responder no app · aguardando resposta.');
+  assert.doesNotMatch(storyText(missing, null, 'Paulo', null, stats), /Importe o CSV/);
+  // com anamnese respondida, mantém o texto do insight
+  assert.equal(storyText({ kind: 'streak', detail: 'Treinou 3x' }, { answers: [] }, 'Paulo', null, stats), 'Treinou 3x');
+  // alerta mais grave continua tendo prioridade
+  assert.equal(storyText({ kind: 'stopped', severity: 'bad', detail: 'Sumiu há 10 dias' }, null, 'Paulo', null, stats), 'Sumiu há 10 dias');
+  assert.equal(anamnesePendingText('', null), 'Anamnese pronta para o aluno responder no app · aguardando resposta.');
+  // aba Anamnese: banner de status + link + trocar formulário
+  assert.match(personalSrc, /: anamneseWaiting\(s\)\)/);
+  assert.match(personalSrc, /Anamnese enviada pro aluno · aguardando resposta/);
+  assert.match(personalSrc, /id="copyAlunoLink">Copiar link pro aluno/);
+  assert.match(personalSrc, /href="#\/anamnese">Trocar formulário/);
+  assert.doesNotMatch(personalSrc, /Sem anamnese ainda\./);
+  assert.equal(alunoLink({ invite_code: 'AB12', email: 'paulo@openhealth.app' }, 'https://x.test'), 'https://x.test/aluno/?codigo=AB12&email=paulo%40openhealth.app');
+  assert.equal(alunoLink({ email: 'p@x' }, 'https://x.test'), 'https://x.test/aluno/');
+  // selo de origem
+  assert.equal(anamneseSource({ source: 'aluno' }).label, 'Respondida pelo aluno');
+  assert.equal(anamneseSource({ source: 'csv' }).label, 'Importada do Google Forms');
+  assert.equal(anamneseSource({ source: 'manual' }).label, 'Preenchida por você');
+});
