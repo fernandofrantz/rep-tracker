@@ -1,5 +1,5 @@
 /* Aluno */
-.shell.prof{max-width:900px;padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.shell.prof{max-width:900px}
 .s-detail,.s-tiles,.s-story{overflow-wrap:anywhere}
 .s-detail{position:relative;border-radius:42px;margin:10px 0 8px;padding:64px 22px 26px;background:var(--white);color:var(--ink)}
 .s-detail[data-state="sumiu"]{background:var(--coral)}
@@ -30,8 +30,8 @@
 .s-tile em{font:inherit;font-size:15px;letter-spacing:-.02em;color:var(--faint)}
 .s-story{margin-top:8px;border-radius:30px;background:var(--ink);color:var(--cream);padding:20px;font-size:15.5px;line-height:1.45}
 .s-story b{display:block;font:600 15px/1.4 var(--disp);letter-spacing:-.03em;color:var(--sun);margin-bottom:6px}
-.s-dock{position:fixed;inset:auto 16px calc(20px + env(safe-area-inset-bottom));z-index:5;max-width:480px;margin:auto}
-.s-dock>*{display:flex;justify-content:center;align-items:center;width:100%;min-height:64px;padding:12px 18px;border:0;border-radius:32px;background:var(--ink);color:var(--cream);font:700 17px var(--sans);text-decoration:none;text-align:center;overflow-wrap:anywhere;box-shadow:0 18px 34px -14px #0D0D12AA;transition:transform .25s var(--spring)}
+.s-dock{display:block;margin:10px 0 4px;max-width:100%}
+.s-dock>*{display:flex;justify-content:center;align-items:center;width:100%;min-height:58px;padding:12px 18px;border:0;border-radius:32px;background:#0D0D12;color:var(--cream);font:700 17px var(--sans);text-decoration:none;text-align:center;overflow-wrap:anywhere;box-shadow:0 18px 34px -14px #0D0D12AA;transition:transform .25s var(--spring)}
 .s-dock>*:active{transform:scale(.95)}
 @media(max-width:540px){.shell.prof{padding-inline:10px}.prof .top{margin-inline:0;padding-inline:6px}}
 @media(min-width:760px){
@@ -40,7 +40,6 @@
   .s-who{min-width:0}
   .filters{margin-inline:0;padding-inline:0;flex-wrap:wrap}
 }
-@media(max-height:480px){.s-dock{position:static;margin:12px auto}}
 .tabs-bar{position:sticky;top:var(--st,0px);z-index:4;display:flex;overflow-x:auto;scrollbar-width:none;gap:4px;padding:12px 0;background:var(--cream)}
 .tab{position:relative;flex:none;min-height:44px;padding:0 15px;border-radius:var(--pill);border:0;background:var(--white);color:var(--ink);font-weight:650;font-size:14.5px;transition:transform .25s var(--spring)}
 .tab:hover{background:var(--mint)}
