@@ -3,8 +3,8 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
-  const title = d.titulo || d.title || 'rep·tracker';
-  e.waitUntil(self.registration.showNotification(title, { body: d.texto || d.body || d.mensagem || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.id ? 'n' + d.id : undefined, data: { url: d.url || (d.student_id ? '/personal/#/aluno/' + d.student_id : '/personal/') } }));
+  const title = d.titulo || d.title || 'sobe ↗';
+  e.waitUntil(self.registration.showNotification(title, { body: d.texto || d.body || d.mensagem || '', icon: '/personal/icon-sobe.svg', badge: '/personal/icon-sobe.svg', tag: d.id ? 'n' + d.id : undefined, data: { url: d.url || (d.student_id ? '/personal/#/aluno/' + d.student_id : '/personal/') } }));
 });
 function caminhoInterno(url) {
   if (typeof url !== 'string' || !url.startsWith('/personal/')) return '/personal/';
