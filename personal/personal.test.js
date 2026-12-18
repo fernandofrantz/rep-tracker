@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
-const { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays } = require('./personal.js');
+const { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays, trainedCount, adherence, metricTile, statusSentence, homeActions } = require('./personal.js');
 
 test('separa os parâmetros antes de interpretar a rota', () => {
   assert.deepEqual(separarHash('#/aluno/12/anamnese?foco=pendencias&item=A%2FB'), {
@@ -90,4 +90,45 @@ test('preserva a ficha e os índices no destino da troca', () => {
   assert.deepEqual(separarHash(destinoNotificacao({ kind: 'swap_request', alvo: { hash } })), {
     caminho: '#/aluno/12/treino', foco: 'troca', item: '2-3', plan: '42'
   });
+});
+
+test('conta pessoas distintas que treinaram na semana, sem inventar dados ausentes', () => {
+  const rows = [3, 1, 0, 2, 0, 0, 5, 0].map((week, id) => ({ id, week }));
+  assert.equal(trainedCount(rows), 4);
+  assert.equal(trainedCount([...rows, { id: '1', week: 2 }]), 4);
+  assert.equal(trainedCount([]), 0);
+  assert.equal(trainedCount([{ id: 1, week: null }]), null);
+});
+
+test('aderência de quem nunca treinou aparece como travessão e 0% real continua visível', () => {
+  const display = (total, pct) => metricTile('Aderência', adherence(total, pct), '%');
+  assert.match(display(0, 0), /<b>—<\/b>/);
+  assert.match(display(0, 65), /<b>—<\/b>/);
+  assert.match(display(3, 0), /<b>0<em>%/);
+  assert.match(display(3, null), /<b>—<\/b>/);
+  assert.equal(adherence(3, 72.6), 73);
+});
+
+test('descreve o ritmo com dias, treinos e meta sem confundir ausência com falta de dados', () => {
+  assert.equal(statusSentence({ state: 'sumiu', days: 16 }), 'Sumiu há 16 dias');
+  assert.equal(statusSentence({ state: 'novo', week: 0 }), 'Ainda não fez o primeiro treino');
+  assert.equal(statusSentence({ state: 'baixa', week: 1, goal: 3 }), '1 de 3 treinos nesta semana');
+  assert.equal(statusSentence({ state: 'ok', week: 3 }), 'Treinou 3x nesta semana');
+  assert.equal(statusSentence({ state: 'unknown' }), 'Sem dados desta semana');
+});
+
+test('prioriza saúde e afastamentos longos, agrupa vídeos e mantém o destino do servidor', () => {
+  const students = [
+    { id: '1', name: 'Ana', state: 'novo', ins: [] },
+    { id: '2', name: 'Luiz', state: 'sumiu', days: 8, ins: [] },
+    { id: '3', name: 'Rafael Silva', state: 'sumiu', days: 16, ins: [{ kind: 'stopped' }] },
+    { id: '4', name: 'Lia', state: 'ok', ins: [{ kind: 'anamnese_flag', title: 'Alerta' }, { kind: 'dor_relatada', alvo: { hash: '#/aluno/4/checkins?foco=dor' } }] }
+  ];
+  const video = { kind: 'video_request', student_id: 2, dados: { exercise: 'Remada', exercise_id: 17 } };
+  const actions = homeActions(students, [{ ...video, id: 9 }, { ...video, id: 8 }, { ...video, id: 7, lida: true, dados: { exercise: 'Barra' } }]);
+  assert.deepEqual(actions.map(a => a.tone), ['hot', 'hot', 'hot', 'warm', 'plain']);
+  assert.equal(actions[0].hash, '#/aluno/4/checkins?foco=dor');
+  assert.equal(actions[1].title, 'Rafael sumiu há 16 dias');
+  assert.equal(actions[4].hash, '#/biblioteca/17');
+  assert.equal(actions[4].notificationId, '9');
 });
