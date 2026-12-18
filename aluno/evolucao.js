@@ -43,7 +43,7 @@ function spark(pts) {
   let d = 'M' + X(pts[0]).toFixed(1) + ' ' + Y(pts[0]).toFixed(1);
   for (let i = 1; i < pts.length; i++) d += ' H' + X(pts[i]).toFixed(1) + ' V' + Y(pts[i]).toFixed(1);
   const e = pts[pts.length - 1];
-  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="#c6f432" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><circle cx="' + X(e).toFixed(1) + '" cy="' + Y(e).toFixed(1) + '" r="3.2" fill="#c6f432"/></svg>';
+  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><circle cx="' + X(e).toFixed(1) + '" cy="' + Y(e).toFixed(1) + '" r="3.2" fill="currentColor"/></svg>';
 }
 
 AL.evolucaoCard = me => {
@@ -62,9 +62,9 @@ AL.evolucaoCard = me => {
     const a = s.pts[0].kg, b = s.pts[s.pts.length - 1].kg, d = b - a;
     return '<div class="lrow"><b class="ln">' + esc(s.name) + '</b><span class="chip ' + (d >= 0 ? 'acc' : '') + '">' + (d >= 0 ? '+' : '') + fmtKg(d).replace(' kg', '') + ' kg</span><div class="ls">' + spark(s.pts) + '<span>' + fmtKg(a) + ' → ' + fmtKg(b) + '<br>' + plural(s.pts.length - 1, 'subida', 'subidas') + '</span></div></div>';
   }).join('');
-  return '<section class="card rise" style="--k:7" id="evo"><div class="card-h"><div><span class="lbl">Minha evolução</span><div class="sub">Últimas 8 semanas</div></div></div>' +
+  return '<section id="evo"><div class="card-h"><div><span class="lbl">Minha evolução</span><div class="sub">Últimas 8 semanas</div></div></div>' +
     '<div class="evo-k"><div><span class="lbl">Sequência</span><span class="num">' + streak + '</span><p>' + (streak === 1 ? 'semana' : 'semanas') + ' com treino</p></div><div><span class="lbl">Média</span><span class="num">' + (Math.round(avg * 10) / 10).toString().replace('.', ',') + '</span><p>treinos por semana</p></div></div>' +
-    '<div class="wk"><span class="lbl">Esta semana</span><div class="chips"><span class="chip acc">' + plural(cur.f, 'musculação', 'musculações') + '</span><span class="chip">' + plural(cur.c, 'cardio', 'cardios') + (cur.min ? ' · ' + cur.min + ' min' : '') + '</span></div><span class="lg"><i class="fr"></i>musculação <i class="cd"></i>cardio</span></div>' + '<div class="bars" style="--g:' + goalY + 'px" role="img" aria-label="Treinos por semana nas últimas 8 semanas: ' + w.map(x => x.n).join(', ') + '">' + bars + '<em class="goal" aria-hidden="true">meta ' + goal + '</em></div>' +
-    (rows ? '<div class="lhead"><span class="lbl">Carga por exercício</span></div><div class="loads">' + rows + '</div>' : '') + '</section>';
+    '<div class="card evo-chart"><div class="wk"><span class="lbl">Esta semana</span><div class="chips"><span class="chip' + (cur.f >= goal ? ' acc' : '') + '">' + plural(cur.f, 'musculação', 'musculações') + '</span><span class="chip warn">' + plural(cur.c, 'cardio', 'cardios') + (cur.min ? ' · ' + cur.min + ' min' : '') + '</span></div><span class="lg"><span><i class="fr"></i>musculação</span><span><i class="cd"></i>cardio</span><span><i class="met"></i>meta atingida</span></span></div>' + '<div class="bars" style="--g:' + goalY + 'px" role="img" aria-label="Treinos por semana nas últimas 8 semanas: ' + w.map(x => x.f + ' de musculação e ' + x.c + ' de cardio').join(', ') + '. Meta semanal de musculação: ' + goal + '">' + bars + '<em class="goal" aria-hidden="true">meta ' + goal + '</em></div>' +
+    (rows ? '<div class="lhead"><span class="lbl">Carga por exercício</span></div><div class="loads">' + rows + '</div>' : '') + '</div></section>';
 };
 })();

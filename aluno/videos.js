@@ -12,9 +12,12 @@ const wasAsked = e => !!e.video_requested || !!asked()[String(e.name).toLowerCas
 
 const PLAY = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
 
-AL.videoBtn = e => e.video_url
-  ? '<button type="button" class="vid has" data-vid="' + esc(e.name) + '" aria-label="Ver vídeo de ' + esc(e.name) + '">' + PLAY + '<span>Ver vídeo</span></button>'
-  : '<button type="button" class="vid none" data-vid="' + esc(e.name) + '" aria-label="' + esc(e.name) + ': ainda sem vídeo' + (wasAsked(e) ? ', pedido enviado' : '') + '"><span class="vq">' + (wasAsked(e) ? '✓' : '?') + '</span><span>' + (wasAsked(e) ? 'Pedido enviado' : 'Ver vídeo') + '</span></button>';
+AL.videoBtn = e => {
+  const name = esc(e.name);
+  if (e.video_url) return `<button type="button" class="vid has" data-vid="${name}" aria-label="Ver vídeo de ${name}">${PLAY}<span>Ver vídeo</span></button>`;
+  const done = wasAsked(e);
+  return `<button type="button" class="vid none${done ? ' sent' : ''}" data-vid="${name}" aria-label="${name}: ainda sem vídeo${done ? ', pedido enviado' : ''}"><span class="vq">${done ? '✓' : '?'}</span><span>${done ? 'Pedido enviado' : 'Ver vídeo'}</span></button>`;
+};
 
 function sheet(html) {
   document.querySelectorAll('.vsheet').forEach(s => s.remove());
@@ -35,7 +38,7 @@ AL.openSwap = async (plan, day, index, e, onSwap) => {
   const sh = sheet('<div class="vh"><div><h2>Trocar exercício</h2><p>' + esc(e.name) + '</p></div><button class="iconbtn" data-close aria-label="Fechar">' + ic('x') + '</button></div>' +
     '<div class="swap-form"><label class="field"><span class="lbl">Alternativas do mesmo grupo</span><input type="search" placeholder="Buscar exercício" disabled></label>' +
     '<div class="swap-list" aria-live="polite">Buscando alternativas…</div>' +
-    '<button class="btn pri full" data-confirm disabled>Confirmar troca</button>' +
+    '<button class="btn pri full" data-confirm disabled>Confirmar troca ↗</button>' +
     '<label class="field"><span class="lbl">Motivo · opcional</span><input type="text" maxlength="500" placeholder="Conte ao personal"></label>' +
     '<button class="btn full" data-request>Pedir troca ao personal</button>' +
     '<small>Ao pedir, sua ficha continua igual.</small><div role="alert"></div></div>');
@@ -118,7 +121,12 @@ function openAsk(e) {
       markAsked(e.name); e.video_requested = true;
       b.className = 'btn full sent'; b.textContent = 'Pedido enviado ✓';
       toast('Pedido enviado para ' + trainer + '.');
-      document.querySelectorAll('.vid.none').forEach(x => { if (x.dataset.vid === e.name) { x.querySelector('.vq').textContent = '✓'; x.querySelector('span:last-child').textContent = 'Pedido enviado'; } });
+      document.querySelectorAll('.vid.none').forEach(x => {
+        if (x.dataset.vid !== e.name) return;
+        x.classList.add('sent');
+        x.setAttribute('aria-label', e.name + ': ainda sem vídeo, pedido enviado');
+        x.querySelector('.vq').textContent = '✓'; x.querySelector('span:last-child').textContent = 'Pedido enviado';
+      });
     } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Pedir vídeo ao personal'; }
   };
 };

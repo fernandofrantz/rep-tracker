@@ -37,7 +37,7 @@ const IC = {
 };
 
 /* ---------- tema claro / escuro ---------- */
-const themePref = () => { try { return localStorage.getItem('rt_theme') || 'auto' } catch (_) { return 'auto' } };
+const themePref = () => { if (/[?&]embed=/.test(location.search)) return 'dark'; try { return localStorage.getItem('rt_theme') || 'auto' } catch (_) { return 'auto' } };
 function applyTheme() {
   const p = themePref(), d = p === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : p;
   document.documentElement.dataset.theme = d;
@@ -1265,7 +1265,7 @@ function camSheet() {
 }
 
 /* ---------- início ---------- */
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/[?&]embed=/.test(location.search)) navigator.serviceWorker.register('/sw.js').catch(() => {});
 if (location.hash) pendingHash = location.hash;
 if (me()) RT.renderHome();   // redesenha tudo já com os nomes da biblioteca de exercícios
 }

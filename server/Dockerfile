@@ -17,6 +17,9 @@ COPY aluno/ /site/aluno/
 # fontes e ícones que personal/ e aluno/ pedem na raiz do site
 COPY fonts/ /site/fonts/
 COPY icon.svg icon-192.png icon-512.png apple-touch-icon.png /site/
+# protótipo (câmera): o app do aluno abre /index.html?embed=aluno num iframe pra contar repetições
+COPY index.html app.js coach.js shell.js foods.js loader.js models.js pose.js pose_solution_packed_assets_loader.js \
+     pose_solution_simd_wasm_bin.js pose_solution_simd_wasm_bin.wasm pose_solution_wasm_bin.js pose_solution_wasm_bin.wasm manifest.webmanifest /site/
 # Produção: REP_DB_DRIVER=postgres e REP_DATABASE_URL vindo de um Secret. Migrações: rode a imagem com -migrate-only num Job.
 ENV REP_ADDR=:8787 REP_DB=/data/rep.db REP_ROOT=/site
 VOLUME ["/data"]

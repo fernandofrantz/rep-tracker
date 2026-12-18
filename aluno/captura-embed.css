@@ -1,0 +1,118 @@
+/* Carregada apenas no iframe de captura do aluno. */
+@font-face {
+  font-family: Unbounded;
+  src: url("/aluno/assets/fonts/unbounded.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/aluno/assets/fonts/inter-tight.woff2") format("woff2");
+  font-weight: 300 800;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --blue: #2B2EFF;
+  --cream: #FFF4E4;
+  --surface: #FFFFFF;
+  --coral: #FF5B3A;
+  --mint: #A6F4CF;
+  --sun: #FFD84D;
+  --ink: #0D0D12;
+  --mut: rgb(13 13 18 / 68%);
+  --faint: rgb(13 13 18 / 55%);
+  --line: rgb(13 13 18 / 12%);
+  --sans: "Inter Tight", system-ui, sans-serif;
+  --disp: Unbounded, system-ui, sans-serif;
+  --glass: rgb(13 13 18 / 88%);
+  --focus: var(--blue);
+  --chart: var(--blue);
+  --warn: var(--coral);
+  --scrim: rgb(13 13 18 / 50%);
+}
+html,body { background:var(--cream); font-family:var(--sans) }
+h1,h2,h3,.num,.cp-score,.cp-h b,.cr-avg,.kg input {
+  font-family:var(--disp); letter-spacing:-.045em; font-variant-numeric:tabular-nums
+}
+
+/* Câmera ao vivo */
+#cam,.bot,.vstage { background:var(--ink); color:var(--cream); --focus:var(--sun) }
+#cam .top { background:transparent; gap:6px }
+#cam .pill,.zooms button,.ic {
+  min-height:44px; background:var(--glass); color:var(--cream);
+  border:1px solid rgb(255 244 228 / 32%)
+}
+#cam .pill { padding:0 10px }
+#cam button.pill { flex:none; min-width:44px; justify-content:center }
+#cam select { text-overflow:ellipsis }
+#cam .pill.on,.zooms button.on,.go-btn { background:var(--blue); color:var(--cream) }
+.go-btn.stop { background:var(--coral); color:var(--ink) }
+#wkBtn { background:var(--mint); color:var(--ink) }
+.hud { max-width:94% }
+#cnt { color:var(--sun); font-size:clamp(60px,17vw,94px); text-shadow:0 2px 12px var(--ink) }
+#stage.coach-open .hud { max-width:43% }
+#stage.coach-open #cnt { font-size:clamp(32px,10vw,62px) }
+#hudlab:not(:empty),#msg { background:var(--glass); color:var(--cream); border-radius:18px; padding:6px 12px; text-shadow:none }
+#msg.go { background:var(--mint); color:var(--ink) }
+#msg.warn { background:var(--sun); color:var(--ink) }
+
+/* Coach ao vivo e na análise de vídeo */
+#stage.coach-open .coach-panel,.coach-panel.static {
+  background:var(--glass); border:0; border-radius:20px
+}
+.coach-panel { color:var(--cream) }
+.cp-h b { font-size:13px; text-transform:none; overflow-wrap:anywhere }
+.cp-score { font-size:23px; flex:none }
+.cp-mini .cp-score { background:var(--ink); border-radius:16px; padding:6px; font-size:28px }
+.cp-v .num { font-size:26px }
+.cp-reps b,.cp-n span,.cp-m i,.cp-n small,.cr-avg small,.cr-n small { font-family:var(--sans) }
+.cp-reps b { font-size:15px }
+.cp-ph i.on { background:var(--blue); color:var(--cream) }
+.cp-reps span.on { border-color:var(--mint) }
+.coach-panel :is(b,.cp-score).ok { color:var(--mint) }
+.coach-panel :is(b,.cp-score).warn { color:var(--sun) }
+.coach-panel :is(b,.cp-score).bad { color:var(--coral) }
+.cp-m i,.cp-m i.ok,.cp-cue { background:var(--mint); color:var(--ink) }
+.cp-m i.warn,.cp-cue.warn { background:var(--sun); color:var(--ink) }
+.cp-m i.bad,.cp-cue.bad { background:var(--coral); color:var(--ink) }
+:is(.coach-panel,.cr) u.ok { background:var(--mint)!important }
+:is(.coach-panel,.cr) u.warn { background:var(--sun)!important }
+:is(.coach-panel,.cr) u.bad { background:var(--coral)!important }
+
+/* Análise e revisão das séries */
+#vidv,.sheet .in { max-width:520px }
+.sheet .in,.card { background:var(--surface); border:0; border-radius:34px }
+.sheet .in { border-radius:34px 34px 0 0 }
+.vstage { border-radius:24px }
+#vbox .bar { height:10px; border-radius:999px }
+#vprog { background:var(--blue) }
+#vstat { font-weight:600 }
+.btn,.btn.ghost,.chip,.kg button {
+  border:0; border-radius:999px; background:var(--cream); font-weight:700; min-height:44px
+}
+#closeVid { background:var(--surface) }
+.btn.pri { background:var(--ink); color:var(--cream); white-space:normal }
+.chip.on { background:var(--blue); color:var(--cream) }
+button[data-a=del] { background:rgb(255 91 58 / 12%) }
+.kg input[type=number] { border-radius:18px; background:var(--surface); font-size:17px; padding:0 6px }
+.big { color:var(--blue); font-size:44px }
+.cr-n span,.cr-reps b { font:700 16px/1.25 var(--disp); letter-spacing:-.04em }
+.cr-reps button,.cr-chart svg { background:var(--cream) }
+.cr-reps button.on { border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue) }
+.cr :is(.cr-avg,b):is(.ok,.warn,.bad),td:is(.ok,.wr) { color:var(--ink); border-radius:8px; padding:4px }
+.cr :is(.cr-avg,b).ok,td.ok { background:var(--mint) }
+.cr :is(.cr-avg,b).warn,td.wr { background:var(--sun) }
+.cr :is(.cr-avg,b).bad { background:var(--coral) }
+.path { background:var(--ink) }
+.path polyline { stroke:var(--mint) }
+.path polyline:nth-of-type(5n+2) { stroke:var(--cream) }
+.path polyline:nth-of-type(5n+3) { stroke:var(--sun) }
+.path polyline:nth-of-type(5n+4) { stroke:var(--coral) }
+.path polyline:nth-of-type(5n) { stroke:var(--blue) }
+.card table { display:block; overflow-x:auto }
+@media (max-width:380px) {
+  .duo { grid-template-columns:1fr }
+  .cr-n { grid-template-columns:repeat(2,1fr) }
+  #cam .pill { padding-inline:6px }
+}
