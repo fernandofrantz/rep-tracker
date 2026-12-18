@@ -1,4 +1,4 @@
-/* App do aluno — rep-tracker. Vanilla, sem build. Fala com /api/v1/student/*. */
+/* App do aluno — sobe ↗. Vanilla, sem build. Fala com /api/v1/student/*. */
 (() => {
 'use strict';
 const TK = 'rt_aluno_token';
@@ -6,6 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = {
+  upRight: '<path d="M7 17L17 7M8 7h9v9"/>',
   check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
   out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/>',
   down: '<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>',
@@ -46,31 +47,49 @@ async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+function brandHtml() {
+  return '<span class="brand" aria-label="sobe ↗">sobe<span class="mark">' + ic('upRight') + '</span></span>';
+}
+
+function animateCounts(root = document) {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.requestAnimationFrame) return;
+  root.querySelectorAll('[data-count]').forEach(el => {
+    const value = Number(el.dataset.count);
+    if (!value || el.dataset.counted) return;
+    el.dataset.counted = 'true';
+    const start = performance.now();
+    function frame(now) {
+      if (!el.isConnected) return;
+      const k = Math.max(0, Math.min(1, (now - start) / 700));
+      el.textContent = Math.round(value * (1 - (1 - k) ** 3));
+      if (k < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
 /* ---------- login ---------- */
 function previewGrid() {
   // Prévia ilustrativa (não são dados reais): mostra como o histórico fica.
   const lv = ['', 'a', 'b', 'c2', 'd'];
   let cells = '';
   for (let c = 0; c < 18; c++) for (let r = 0; r < 4; r++) { const x = (c * 7 + r * 13 + c * r * 3) % 11; const k = x < 4 ? 0 : x < 6 ? 1 : x < 8 ? 2 : x < 10 ? 3 : 4; cells += '<i class="' + lv[Math.min(4, k + (c > 9 ? 1 : 0) * (k ? 1 : 0))] + '"></i>'; }
-  return '<div class="prev rise" style="--k:3" aria-hidden="true"><div class="prev-cap"><b>Teu histórico</b><span>cada quadrado é um dia</span></div>' + cells + '</div>';
+  return '<div class="prev" aria-hidden="true"><div class="prev-cap"><b>Teu histórico</b><span>cada quadrado é um dia</span></div>' + cells + '</div>';
 }
 
 function viewLogin(err) {
-  document.title = 'Entrar · rep-tracker';
+  document.title = 'Entrar · sobe ↗';
   const q = new URLSearchParams(location.search);
-  app.innerHTML = '<div class="hero-glow"></div><section class="login">' +
-    '<div><div class="brand rise"><span class="mark">' + ic('bolt') + '</span>rep-tracker</div>' +
-    '<h1 class="rise" style="--k:1">Teu treino.<br><em>Teu histórico.</em></h1>' +
-    '<p class="lead rise" style="--k:2">Entra com o e-mail e o código de convite que teu personal te mandou.</p>' +
-    previewGrid() +
-    '<div class="perks rise" style="--k:4"><div class="perk"><span class="ico-wrap">' + ic('clip') + '</span><span><b>Ficha por dia</b> e registro de treino em 2 toques</span></div>' +
-    '<div class="perk"><span class="ico-wrap">' + ic('chart') + '</span><span><b>Tua evolução</b> de carga e frequência, semana a semana</span></div></div></div>' +
-    '<form id="lf" class="rise" style="--k:3" novalidate>' +
+  app.innerHTML = '<section class="login"><header class="hero">' + brandHtml() +
+    '<h1>Teu treino, pra cima.</h1>' +
+    '<p class="lead">Entra com o e-mail e o código que teu personal te mandou.</p></header>' +
+    '<form id="lf" class="card" novalidate>' +
     '<label class="field"><span class="lbl">E-mail</span><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" required></label>' +
     '<label class="field"><span class="lbl">Código de convite</span><input id="cd" class="code" maxlength="6" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="······" required></label>' +
     '<p class="err" id="le"' + (err ? '' : ' hidden') + '>' + esc(err || '') + '</p>' +
-    '<button class="btn pri full" type="submit">Entrar ' + ic('arrow') + '</button></form>' +
-    '<div class="own rise" style="--k:4">' + ic('lock') + '<span>O histórico é teu. Se trocar de personal ou de academia, ele vai junto — e tu pode baixar tudo quando quiser.</span></div>' +
+    '<button class="btn pri full" type="submit">Entrar ' + ic('upRight') + '</button></form>' +
+    previewGrid() +
+    '<div class="own">' + ic('lock') + '<span><b>O histórico é teu.</b> Se trocar de personal ou de academia, ele vai junto — e tu pode baixar tudo quando quiser.</span></div>' +
     '</section>';
   if (q.get('email')) $('#em').value = q.get('email');
   if (q.get('codigo')) $('#cd').value = q.get('codigo').toUpperCase();
@@ -86,7 +105,7 @@ function viewLogin(err) {
       localStorage.setItem(TK, r.token);
       history.replaceState(null, '', location.pathname);
       await viewHome();
-    } catch (e) { le.textContent = e.message; le.hidden = false; b.disabled = false; b.innerHTML = 'Entrar ' + ic('arrow'); }
+    } catch (e) { le.textContent = e.message; le.hidden = false; b.disabled = false; b.innerHTML = 'Entrar ' + ic('upRight'); }
   });
 }
 
@@ -154,7 +173,7 @@ function nextDayIndex(plan, events) {
 }
 
 function planCard(plan, suggested) {
-  if (!plan) return '<section class="void rise" style="--k:5;margin-bottom:10px"><h2>Teu personal ainda não mandou treino</h2><p>Quando chegar, ele aparece aqui. Enquanto isso, dá pra registrar um treino livre.</p></section>';
+  if (!plan) return '<section class="void"><h2>Teu personal ainda não mandou treino</h2><p>Quando chegar, ele aparece aqui. Enquanto isso, dá pra registrar um treino livre.</p></section>';
   const day = plan.days[state.day] || { name: '', exercises: [] };
   const tabs = plan.days.length > 1 ? '<div class="tabs" role="tablist">' + plan.days.map((d, i) =>
     '<button class="tab" role="tab" data-day="' + i + '" aria-selected="' + (i === state.day) + '">' + esc(d.name) + (i === suggested ? '<span class="nx">hoje</span>' : '') + '</button>').join('') + '</div>' : '';
@@ -166,15 +185,20 @@ function planCard(plan, suggested) {
       '<div class="vid-row">' + (window.AL.camBtn ? window.AL.camBtn(e, i) : '') + (window.AL.videoBtn ? window.AL.videoBtn(e) : '') + '</div>' +
       (on ? '<div class="ex-in"><label>Séries<input inputmode="numeric" data-f="sets_done" value="' + esc(on.sets_done) + '"></label><label>Reps<input inputmode="text" data-f="reps" value="' + esc(on.reps) + '"></label><label>Carga<input inputmode="decimal" data-f="load" value="' + esc(on.load) + '"></label></div><div class="ex-act">' + (e.rest_s ? '<button type="button" class="btn sm" data-rest="' + e.rest_s + '">' + ic('timer') + ' Descansar ' + e.rest_s + 's</button>' : '') + '<span class="chip acc pr" ' + (X && window.AL.isPR(e.name, on.load) ? '' : 'hidden') + '>' + ic('trophy') + ' Novo recorde</span></div>' : '') + '</div>';
   }).join('') : '<p class="empty">Esse dia ainda não tem exercícios.</p>';
-  return '<section class="card feat rise" style="--k:5" id="plan"><div class="card-h"><div><span class="lbl">Ficha ativa</span><h3 style="margin-top:6px;font-size:20px">' + esc(plan.title) + '</h3></div></div>' +
-    (plan.notes ? '<p class="plan-notes">' + esc(plan.notes) + '</p>' : '') + tabs + '<div class="exs">' + exs + '</div></section>';
+  const total = day.exercises.length;
+  const done = day.exercises.filter((_, i) => state.done[i]).length;
+  const progress = total ? `<div class="progress${done === total ? ' complete' : ''}"><span>${done} de ${plural(total, 'exercício', 'exercícios')}</span>
+    <progress max="${total}" value="${done}" aria-label="Exercícios concluídos"></progress></div>` : '';
+  return '<section id="plan"><h3>' + esc(plan.title) + '</h3>' +
+    (plan.notes ? '<p class="plan-notes">' + esc(plan.notes) + '</p>' : '') +
+    tabs + progress + '<div class="exs">' + exs + '</div></section>';
 }
 
 function logCard(events) {
   const ws = events.filter(e => e.kind === 'workout').slice(0, 5);
   if (!ws.length) return '';
   const X = window.AL.ex;
-  return '<section class="card rise" style="--k:7"><div class="card-h"><div><span class="lbl">Últimos treinos</span></div></div><div class="log">' + ws.map(e => {
+  return '<section class="card"><div class="card-h"><div><span class="lbl">Últimos treinos</span></div></div><div class="log">' + ws.map(e => {
     const d = new Date(e.at), det = e.detail || {};
     const ex = (det.exercises_done || []), cardio = det.kind === 'cardio';
     const title = cardio ? 'Cardio' + (det.modality ? ' · ' + det.modality : '') : (det.plan_day || 'Treino livre');
@@ -190,35 +214,69 @@ function msgCard() {
   const tr = state.me.trainer || {}, evs = ((state.me.activity || {}).events || []).filter(e => e.kind === 'load_change' && e.detail).slice(0, 3);
   if (!evs.length) return '';
   const nm = tr.name || 'Teu personal';
-  return '<section class="card rise" style="--k:6"><div class="card-h"><div><span class="lbl">Do teu personal</span></div></div><div class="msgs">' + evs.map(e => {
+  return '<section class="card"><div class="card-h"><div><span class="lbl">Do teu personal</span></div></div><div class="msgs">' + evs.map(e => {
     const d = e.detail, dt = new Date(e.at);
     return '<div class="msg"><span class="ava">' + esc(initials(nm)) + '</span><div class="bub"><b>' + esc(first(nm)) + '</b> subiu a carga de <b>' + esc(d.exercise) + '</b>: ' + esc(d.old || '—') + ' → <span class="up">' + esc(d.new) + '</span><small>' + dt.getDate() + ' ' + MES[dt.getMonth()] + '</small></div></div>';
   }).join('') + '</div></section>';
 }
 
-function render() {
-  const me = state.me, s = me.student, act = me.activity || { days: [], events: [] };
-  const plan = me.active_plan && me.active_plan.days && me.active_plan.days.length ? me.active_plan : null;
-  const days = act.days || [], events = act.events || [];
+function heroHtml(me, days) {
+  const name = me.student.name;
+  const n = Number(me.stats?.workouts_last_7d) || 0;
+  const recent = days.slice(-7);
+  const max = Math.max(1, ...recent.map(d => d.count));
+  const bars = recent.map((d, i) => {
+    const label = DIA[new Date(d.date + 'T12:00:00').getDay()];
+    const count = Number(d.count) || 0;
+    return `<div role="img" aria-label="${label}, ${plural(count, 'registro', 'registros')}">
+      <i class="${count ? '' : 'zero'}" style="--i:${i};height:${10 + 42 * count / max}px"></i>${label}</div>`;
+  }).join('');
+  return `<header class="hero">
+    <div class="top">${brandHtml()}<span class="ava" title="${esc(name)}">${esc(initials(name))}</span>
+      <button class="iconbtn" id="out" aria-label="Sair">${ic('out')}</button></div>
+    <h1>Bora, ${esc(first(name))}.</h1>
+    <p>${me.trainer?.name ? 'com ' + esc(me.trainer.name) : 'sobe ↗'}</p>
+    <div class="headline"><span class="sr">${n}</span><span aria-hidden="true" data-count="${n}">${n}</span>
+      <span>${n === 1 ? 'treino' : 'treinos'} nos<br>últimos 7 dias</span></div>
+    ${bars ? '<div class="sky">' + bars + '</div><small>Registros por dia</small>' : ''}
+  </header>`;
+}
+
+function insightsHtml() {
+  const auto = window.AL.ex?.autoClosed ? `<section class="note">
+    <b>Treino encerrado automaticamente</b>
+    <p>Teu último treino ficou aberto e foi fechado sem duração. Registra os exercícios abaixo pra não perder o treino.</p>
+    <button class="btn sm" id="autoOk">Entendi</button></section>` : '';
+  const deckCards = (window.AL.checkinCard?.() || '') + (window.AL.anamneseCard?.() || '');
+  const msg = msgCard();
+  return deckCards || msg || auto ? '<section><h2>Agora</h2>' + auto + (deckCards ? '<div class="deck">' + deckCards + '</div>' : '') + msg + '</section>' : '';
+}
+
+function activityHtml(days, events, student) {
   const active = days.slice(-30).filter(d => d.count > 0).length;
   const st = streak(days);
-  const w7 = (me.stats && me.stats.workouts_last_7d) || 0;
+  return (window.AL.evolucaoCard?.(state.me) || '') +
+    `<section class="kpis"><div><span class="lbl">Sequência</span><span class="num">${st}</span><p>${st === 1 ? 'dia seguido' : 'dias seguidos'}</p></div>
+    <div><span class="lbl">30 dias</span><span class="num">${active}</span><p>${active === 1 ? 'dia ativo' : 'dias ativos'}</p></div></section>` +
+    (window.AL.corpoCard?.(state.me) || '') + (window.AL.metricsCard?.() || '') +
+    '<section class="card"><h3>Teu histórico</h3><p class="sub">' +
+    plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</p>' +
+    heatmap(days, (student.created_at || '').slice(0, 10)) + '</section>' + logCard(events);
+}
+
+function render() {
+  const me = state.me, days = me.activity?.days || [], events = me.activity?.events || [];
+  const plan = me.active_plan?.days?.length ? me.active_plan : null;
   const suggested = plan ? nextDayIndex(plan, events) : -1;
-  document.title = 'Meu treino · rep-tracker';
-  app.innerHTML = '<div class="wrap">' +
-    '<header class="top rise"><span class="ava">' + esc(initials(s.name)) + '</span><div class="who"><b>' + esc(s.name) + '</b><span>' + (me.trainer && me.trainer.name ? 'com ' + esc(me.trainer.name) : 'rep-tracker') + '</span></div>' +
-    '<button class="iconbtn" id="out" aria-label="Sair">' + ic('out') + '</button></header>' +
-    '<h1 class="hello rise" style="--k:1">Bora, <em>' + esc(first(s.name)) + '</em>.</h1>' +
-    '<section class="kpis"><div class="kpi hero rise" style="--k:2"><span class="lbl">Treinos em 7 dias</span><span class="num">' + w7 + '</span><p>' + (w7 >= 3 ? 'Semana forte. Segue assim.' : w7 ? 'Bom ritmo, dá pra mais um.' : 'Bora começar a semana.') + '</p></div>' +
-    '<div class="kpi rise" style="--k:3"><span class="lbl">Sequência</span><span class="num">' + st + '</span><p>' + (st === 1 ? 'dia seguido' : 'dias seguidos') + '</p></div>' +
-    '<div class="kpi rise" style="--k:4"><span class="lbl">30 dias</span><span class="num">' + active + '</span><p>' + (active === 1 ? 'dia ativo' : 'dias ativos') + '</p></div></section>' +
-    (window.AL.anamneseCard ? window.AL.anamneseCard() : '') + (window.AL.checkinCard ? window.AL.checkinCard() : '') +
-    '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Teu histórico</span><div class="sub">' + plural(days.reduce((t, d) => t + d.count, 0), 'registro', 'registros') + ' no último ano</div></div></div>' + heatmap(days, (s.created_at || '').slice(0, 10)) + '</section>' +
-    '<div id="train">' + trainHtml(plan, suggested) + '</div>' + msgCard() + (window.AL.metricsCard ? window.AL.metricsCard() : '') + (window.AL.evolucaoCard ? window.AL.evolucaoCard(me) : '') + (window.AL.corpoCard ? window.AL.corpoCard(me) : '') + logCard(events) +
-    '<section class="card rise" style="--k:8"><div class="export"><span class="ico-wrap">' + ic('down') + '</span><div style="flex:1"><b>Baixar meu histórico</b><p>Tudo em JSON: fichas, treinos, anamnese. É teu.</p></div></div><button class="btn full" id="exp" style="margin-top:14px">' + ic('down') + ' Baixar</button></section>' +
+  document.title = 'Meu treino · sobe ↗';
+  window.AL.ex?.hist?.();
+  app.innerHTML = '<div class="wrap">' + heroHtml(me, days) + insightsHtml() +
+    '<div id="train">' + trainHtml(plan, suggested) + '</div>' + activityHtml(days, events, me.student) +
+    '<section class="card"><div class="export"><span class="ico-wrap">' + ic('down') + '</span><div style="flex:1"><b>Baixar meu histórico</b><p>Tudo em JSON: fichas, treinos, anamnese. É teu.</p></div></div><button class="btn full" id="exp" style="margin-top:14px">' + ic('down') + ' Baixar</button></section>' +
     '</div>' +
     dockHtml();
   const hw = $('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
+  animateCounts(app);
   bindHeat();
   if (window.AL.bindAnamnese) window.AL.bindAnamnese();
   bind(plan);
@@ -228,8 +286,7 @@ function render() {
 
 function trainHtml(plan, suggested) {
   const X = window.AL.ex;
-  const auto = X && X.autoClosed ? '<section class="note rise" style="--k:4"><span class="chip">encerrado automaticamente</span><p>Teu último treino ficou aberto e foi fechado sozinho, por isso não mostro a duração dele. Pra não perder, registra os exercícios abaixo.</p><button class="btn sm" id="autoOk">Entendi</button></section>' : '';
-  return auto + (X ? window.AL.kindSwitch() : '') + (X && X.kind === 'cardio' ? window.AL.cardioCard() : planCard(plan, suggested));
+  return '<h2>Treino de hoje</h2>' + (X ? window.AL.kindSwitch() : '') + (X && X.kind === 'cardio' ? window.AL.cardioCard() : planCard(plan, suggested));
 }
 
 function dockHtml() {
@@ -241,8 +298,10 @@ function dockHtml() {
 function syncDock(plan) {
   const X = window.AL.ex, n = Object.keys(state.done).length, b = $('#reg');
   if (!b || !X) return;
-  if (X.session) b.innerHTML = 'Finalizar treino' + (n ? ' <span class="count">' + n + '</span>' : '');
-  else { b.textContent = 'Iniciar treino'; const q = $('#quick'); if (q) q.innerHTML = n ? 'Só registrar <span class="count" style="background:#ffffff14">' + n + '</span>' : 'Só registrar'; }
+  const count = n && X.kind !== 'cardio' ? ' <span class="count">' + n + '</span>' : '';
+  b.innerHTML = (X.session ? 'Finalizar treino' + count : 'Iniciar treino') + ic('upRight');
+  const quick = $('#quick');
+  if (quick) quick.innerHTML = 'Só registrar' + count;
 }
 
 function bindExtras() {
@@ -250,7 +309,7 @@ function bindExtras() {
   if (window.AL.bindCheckin) window.AL.bindCheckin();
   if (window.AL.bindMetrics) window.AL.bindMetrics();
   window.AL.bindKind();
-  const ok = $('#autoOk'); if (ok) ok.onclick = () => { if (X.autoClosed && X.autoClosed.id) { try { localStorage.setItem('rt_' + state.me.student.id + '_auto_seen_' + X.autoClosed.id, 'true'); } catch {} } X.autoClosed = null; rerenderTrain(); };
+  const ok = $('#autoOk'); if (ok) ok.onclick = () => { if (X.autoClosed && X.autoClosed.id) { try { localStorage.setItem('rt_' + state.me.student.id + '_auto_seen_' + X.autoClosed.id, 'true'); } catch {} } X.autoClosed = null; ok.closest('.note').remove(); };
   X.startTick();
   if (window.AL.bindVideos) window.AL.bindVideos();
 }
@@ -266,6 +325,11 @@ function rerenderTrain() {
 window.AL_rerenderTrain = rerenderTrain;
 
 function bind(plan) {
+  const selected = $('#plan .tab[aria-selected="true"]');
+  if (selected) {
+    const tabs = selected.parentElement;
+    tabs.scrollLeft = selected.offsetLeft - (tabs.clientWidth - selected.offsetWidth) / 2;
+  }
   $('#out').onclick = () => { localStorage.removeItem(TK); state = { me: null, day: 0, done: {} }; viewLogin(); };
   document.querySelectorAll('#plan .tab').forEach(t => t.onclick = () => { state.day = +t.dataset.day; state.done = {}; rerenderPlan(plan); });
   document.querySelectorAll('.ex').forEach(el => {
@@ -296,7 +360,7 @@ function rerenderPlan(plan) {
   const old = $('#plan'); if (!old) return;
   const events = (state.me.activity && state.me.activity.events) || [];
   const tmp = document.createElement('div'); tmp.innerHTML = planCard(plan, nextDayIndex(plan, events));
-  const nu = tmp.firstChild; nu.classList.remove('rise'); old.replaceWith(nu);
+  old.replaceWith(tmp.firstChild);
   bind(plan); syncDock(plan);
   if (window.AL.bindVideos) window.AL.bindVideos();
 }
@@ -335,12 +399,14 @@ async function register(plan, timed) {
     } else await api('/student/workout', { method: 'POST', body });
     const n = exercises_done.length, dur = X.humanDur(secs);
     const sh = document.createElement('div'); sh.className = 'sheet';
-    sh.innerHTML = '<div class="box"><div class="big-check">' + ic('check') + '</div><h2>Treino registrado</h2><p>' + (cardio ? 'Cardio · ' + esc(body.modality) + ' · ' + body.minutes + ' min' : day ? esc(day.name) + (n ? ' · ' + plural(n, 'exercício', 'exercícios') : '') : 'Treino livre') + (dur ? ' · ' + dur : '') + '. Já tá no teu histórico' + (state.me.trainer && state.me.trainer.name ? ' e ' + esc(first(state.me.trainer.name)) + ' vê também' : '') + '.</p>' +
+    sh.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-label="Treino registrado"><div class="big-check">' + ic('check') + '</div><h2>Treino registrado</h2><p>' + (cardio ? 'Cardio · ' + esc(body.modality) + ' · ' + body.minutes + ' min' : day ? esc(day.name) + (n ? ' · ' + plural(n, 'exercício', 'exercícios') : '') : 'Treino livre') + (dur ? ' · ' + dur : '') + '. Já tá no teu histórico' + (state.me.trainer && state.me.trainer.name ? ' e ' + esc(first(state.me.trainer.name)) + ' vê também' : '') + '.</p>' +
       (auto ? '<p style="margin-top:-12px"><span class="chip">encerrado automaticamente</span></p>' : '') +
-      (prs.length ? '<div class="prs">' + prs.map(p => '<span class="chip acc">' + ic('trophy') + ' ' + esc(p.name) + ' · ' + esc(/[a-z]/i.test(p.load) ? p.load : p.load + ' kg') + '</span>').join('') + '</div>' : '') + '<button class="btn full">Fechar</button></div>';
+      (prs.length ? '<div class="prs">' + prs.map(p => '<span class="chip acc">' + ic('trophy') + ' ' + esc(p.name) + ' · ' + esc(/[a-z]/i.test(p.load) ? p.load : p.load + ' kg') + '</span>').join('') + '</div>' : '') + '<button class="btn pri full">Fechar</button></div>';
     document.body.appendChild(sh);
     const closeSheet = () => { sh.classList.add('out'); setTimeout(() => sh.remove(), 280); };
-    sh.querySelector('button').onclick = closeSheet;
+    const close = sh.querySelector('button');
+    close.onclick = closeSheet;
+    close.focus();
     sh.onclick = e => { if (e.target === sh) closeSheet(); };
     state.done = {}; X.cardio = { modality: '', minutes: '', distance: '' };
     state.me = await api('/student/me');
@@ -376,7 +442,7 @@ async function viewHome() {
   } catch (e) { if (localStorage.getItem(TK)) { app.innerHTML = '<div class="wrap"><section class="void" style="margin-top:40px"><h2>Não deu pra carregar agora</h2><p>Confere a conexão e tenta de novo.</p><button class="btn pri" id="retry">Tentar de novo</button></section></div>'; $('#retry').onclick = viewHome; } }
 }
 
-window.AL = { $, esc, ic, api, toast, plural, first, initials, MES, state, reload: viewHome, ctx: () => { const p = state.me && state.me.active_plan; return { plan: p, day: p && p.days ? p.days[state.day] : null }; }, rerenderTrain: () => rerenderTrain(), rerenderTop: () => render() };
+window.AL = { animateCounts, $, esc, ic, api, toast, plural, first, initials, MES, state, reload: viewHome, ctx: () => { const p = state.me && state.me.active_plan; return { plan: p, day: p && p.days ? p.days[state.day] : null }; }, rerenderTrain: () => rerenderTrain(), rerenderTop: () => render() };
 Object.defineProperty(window.AL, 'state', { get: () => state });
 
 function boot() {

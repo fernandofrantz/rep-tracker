@@ -16,11 +16,11 @@ AL.anamneseCard = () => {
   if (!an) return '';
   if (!an.done) {
     const sections = an.template.sections.length, qs = an.template.sections.reduce((t, s) => t + s.questions.length, 0);
-    return '<section class="card rise" style="--k:4"><div class="card-h"><div><span class="lbl">Anamnese</span><h3 style="margin-top:6px;font-size:20px">Conta teu histórico pro teu personal</h3></div><span class="chip warn"><i class="dot"></i>Pendente</span></div>' +
-      '<p class="mut" style="font-size:14px;margin-bottom:14px">São ' + plural(sections, 'seção', 'seções') + ' rápidas (uns 8 minutos). Teu personal monta o treino com base nelas, e as respostas ficam salvas no teu histórico.</p>' +
-      '<button class="btn full" id="anStart">Preencher anamnese</button></section>';
+    return '<section class="card pending"><span class="lbl">Anamnese pendente</span><h3>Conta teu histórico</h3>' +
+      '<p>' + plural(sections, 'seção', 'seções') + ' · ' + plural(qs, 'pergunta', 'perguntas') + '</p>' +
+      '<button class="btn pri" id="anStart">Preencher ' + ic('upRight') + '</button></section>';
   }
-  return '<section class="card rise" style="--k:4"><div class="export"><span class="ico-wrap">' + ic('clip') + '</span><div style="flex:1"><b>Anamnese respondida</b><p>' + plural(an.answers.length, 'resposta', 'respostas') + ' · ' + dateBr(an.answered_at) + '</p></div><button class="btn sm" id="anStart">Revisar</button></div></section>';
+  return '<section class="card answered"><div class="export"><span class="ico-wrap">' + ic('clip') + '</span><div style="flex:1"><b>Anamnese respondida</b><p>' + plural(an.answers.length, 'resposta', 'respostas') + ' · ' + dateBr(an.answered_at) + '</p></div><button class="btn sm" id="anStart">Revisar</button></div></section>';
 };
 AL.bindAnamnese = () => { const b = $('#anStart'); if (b) b.onclick = AL.openAnamnese; };
 
@@ -83,7 +83,7 @@ function field(q, i) {
     body = '<input class="in" id="' + id + '" data-q="' + i + '" inputmode="' + mode + '" value="' + esc(v) + '" autocomplete="off">';
   }
   const bad = S.errs.has(q.question);
-  return '<div class="q' + (bad ? ' bad' : '') + '" data-qi="' + i + '"><label class="ql"' + (/^(texto|parágrafo|data|hora|lista)/.test(t) ? ' for="' + id + '"' : '') + '>' + esc(q.question) + (q.required ? '<span class="req" aria-label="obrigatória"> *</span>' : '') + '</label>' + body + (bad ? '<p class="qe">Falta responder essa pra continuar.</p>' : '') + '</div>';
+  return '<div class="q' + (bad ? ' bad' : '') + '" data-qi="' + i + '"><label class="ql"' + (/^(texto|parágrafo|data|hora|lista)/.test(t) ? ' for="' + id + '"' : '') + '>' + esc(q.question) + (q.required ? '<span class="req" aria-label="obrigatória"> *</span>' : '') + '</label>' + body + (bad ? '<p class="qe" role="alert">Falta responder essa pra continuar.</p>' : '') + '</div>';
 }
 
 function drawSection(first) {
@@ -92,7 +92,7 @@ function drawSection(first) {
   const answered = secs.reduce((t, s) => t + s.questions.filter(q => S.answers[q.question]).length, 0);
   const total = secs.reduce((t, s) => t + s.questions.length, 0);
   f.innerHTML = '<div class="flow-in"><header class="flow-top"><button class="iconbtn" id="fx" aria-label="Fechar">' + ic('x') + '</button><div class="flow-c"><span class="lbl">Seção ' + (S.sec + 1) + ' de ' + n + '</span><span class="flow-n">' + answered + ' de ' + total + ' respondidas</span></div></header>' +
-    '<div class="steps" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + (S.sec + 1) + '">' + secs.map((_, i) => '<i class="' + (i < S.sec ? 'done' : i === S.sec ? 'cur' : '') + '"></i>').join('') + '</div>' +
+    '<div class="steps" role="progressbar" aria-label="Seções da anamnese" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + (S.sec + 1) + '">' + secs.map((_, i) => '<i class="' + (i < S.sec ? 'done' : i === S.sec ? 'cur' : '') + '"></i>').join('') + '</div>' +
     '<main class="flow-body' + (first ? ' rise' : '') + '"><h1>' + esc(secTitle(sec.title)) + '</h1>' + (sec.intro ? '<p class="mut">' + esc(sec.intro) + '</p>' : '') + '<div class="qs">' + vis(sec).map(o => field(o.q, o.i)).join('') + '</div>' + (vis(sec).length < sec.questions.length ? '<p class="skipn">' + ic('check') + ' Peso e altura já vieram das tuas medidas.</p>' : '') + '</main>' +
     '<footer class="flow-dock"><div class="in2">' + (S.sec > 0 ? '<button class="btn" id="fb">Voltar</button>' : '') + '<button class="btn pri" id="fn" style="flex:1">' + (last ? 'Enviar anamnese' : 'Continuar') + '</button></div></footer></div>';
   f.scrollTop = 0; const body = f.querySelector('.flow-in'); if (body) body.scrollTop = 0;
@@ -136,7 +136,7 @@ async function next() {
   const miss = vis(sec).map(o => o.q).filter(q => q.required && !S.answers[q.question]);
   if (miss.length) {
     S.errs = new Set(miss.map(q => q.question)); drawSection();
-    const first = document.querySelector('.q.bad'); if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const first = document.querySelector('.q.bad'); if (first) first.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     return;
   }
   persist();
@@ -155,7 +155,7 @@ async function next() {
       if (AL.ex && ((!B2.weight_kg && k > 20 && k < 400) || (!B2.height_cm && c > 90 && c < 250))) await AL.ex.saveMetrics(k > 20 && k < 400 && !B2.weight_kg ? k : (B2.weight_kg || k), c > 90 && c < 250 && !B2.height_cm ? c : null);
     } catch {}
     const f = $('#flow');
-    f.innerHTML = '<div class="flow-in"><main class="flow-body done-box"><div class="big-check">' + ic('check') + '</div><h1>Anamnese <em>enviada</em></h1><p class="mut">Valeu! ' + plural(answers.length, 'resposta salva', 'respostas salvas') + '. Teu personal já consegue ver e montar teu treino em cima disso.</p><button class="btn pri" id="fd" style="margin-top:22px">Voltar pro início</button></main></div>';
+    f.innerHTML = '<div class="flow-in"><main class="flow-body done-box"><div class="big-check">' + ic('check') + '</div><h1>Anamnese enviada</h1><p class="mut">Valeu! ' + plural(answers.length, 'resposta salva', 'respostas salvas') + '. Teu personal já consegue ver e montar teu treino em cima disso.</p><button class="btn pri" id="fd" style="margin-top:22px">Voltar pro início</button></main></div>';
     $('#fd').onclick = async () => { closeFlow(); await AL.reload(); };
   } catch (e) { b.disabled = false; b.textContent = 'Enviar anamnese'; toast(e.message); }
 }

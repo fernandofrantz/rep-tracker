@@ -57,7 +57,7 @@ function spark(vals, w = 120, h = 36) {
   const pts = vals.map((v, i) => [p + i / (vals.length - 1) * (w - p * 2), h - p - (v - lo) / rg * (h - p * 2)]);
   const d = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
   const e = pts[pts.length - 1];
-  return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="#c6f432" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="' + e[0].toFixed(1) + '" cy="' + e[1].toFixed(1) + '" r="3.2" fill="#c6f432"/></svg>';
+  return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="' + e[0].toFixed(1) + '" cy="' + e[1].toFixed(1) + '" r="3.2" fill="currentColor"/></svg>';
 }
 
 AL.metricsCard = () => {
@@ -68,13 +68,13 @@ AL.metricsCard = () => {
   const needH = !m.basics.height_cm;
   const imc = last && m.basics.height_cm ? last / Math.pow(m.basics.height_cm / 100, 2) : null;
   const when = ws.length ? new Date(ws[ws.length - 1].at) : null;
-  return '<section class="card rise" style="--k:5" id="metricsCard"><div class="card-h"><div><span class="lbl">Peso e medidas</span><div class="sub">' + (when ? 'Última pesagem: ' + when.getDate() + ' ' + MES[when.getMonth()] : 'Ainda sem pesagens') + '</div></div></div>' +
+  return '<section class="card" id="metricsCard"><div class="card-h"><div><span class="lbl">Peso e medidas</span><div class="sub">' + (when ? 'Última pesagem: ' + when.getDate() + ' ' + MES[when.getMonth()] : 'Ainda sem pesagens') + '</div></div></div>' +
     '<div class="mt-top"><div><span class="num mt-n">' + (last != null ? fmt(last) : '—') + '</span><span class="mt-u">kg</span>' +
     (delta != null ? '<span class="chip ' + (Math.abs(delta) < 0.05 ? '' : 'acc') + '" style="margin-left:10px">' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + fmt(Math.abs(delta)) + ' kg</span>' : '') +
     (imc ? '<p class="mut" style="font-size:13px;margin-top:6px">IMC ' + fmt(imc) + ' · ' + fmt(m.basics.height_cm, 0) + ' cm</p>' : '') + '</div>' + spark(series) + '</div>' +
     '<form class="mt-form" id="mtForm" novalidate><label class="field"><span class="lbl">Me pesei hoje</span><div class="mt-in"><input id="mtKg" inputmode="decimal" placeholder="' + (last != null ? fmt(last) : '70,0') + '" aria-label="Peso em kg" autocomplete="off"><span>kg</span></div></label>' +
     (needH ? '<label class="field"><span class="lbl">Altura (opcional)</span><div class="mt-in"><input id="mtCm" inputmode="numeric" placeholder="170" aria-label="Altura em cm" autocomplete="off"><span>cm</span></div></label>' : '') +
-    '<button class="btn" id="mtSave" type="submit">Salvar peso</button></form></section>';
+    '<button class="btn pri" id="mtSave" type="submit">Salvar peso</button></form></section>';
 };
 AL.bindMetrics = () => {
   const f = $('#mtForm'); if (!f) return;
@@ -107,20 +107,22 @@ let draft = { mood: 0, energy: 0, pain: false, note: '' };
 AL.checkinCard = () => {
   const c = x.checkin;
   if (c && !x.editCheckin) {
-    return '<section class="card rise" style="--k:3" id="ciDone"><div class="export"><span class="ico-wrap">' + ic('heart') + '</span><div style="flex:1"><b>Check-in de hoje feito</b><p>Humor ' + (MOOD[c.mood - 1] || '—') + ' · energia ' + (ENERGY[c.energy - 1] || '—').toLowerCase() + (c.pain ? ' · com dor' : '') + '</p></div><button class="btn sm" id="ciEdit">Mudar</button></div></section>';
+    return '<section class="card" id="ciDone"><div class="export"><span class="ico-wrap">' + ic('heart') + '</span><div style="flex:1"><b>Check-in de hoje feito</b><p>Humor ' + (MOOD[c.mood - 1] || '—') + ' · energia ' + (ENERGY[c.energy - 1] || '—').toLowerCase() + (c.pain ? ' · com dor' : '') + '</p></div><button class="btn sm" id="ciEdit">Mudar</button></div></section>';
   }
   if (c) draft = { mood: c.mood, energy: c.energy, pain: c.pain, note: c.note };
-  const scale = (key, labels) => '<div class="scale few" role="radiogroup" aria-label="' + key + '">' + labels.map((l, i) => '<button type="button" class="sc' + (draft[key] === i + 1 ? ' on' : '') + '" role="radio" aria-checked="' + (draft[key] === i + 1) + '" data-k="' + key + '" data-v="' + (i + 1) + '" title="' + l + '">' + (i + 1) + '</button>').join('') + '</div>';
-  return '<section class="card rise" style="--k:3" id="ciCard"><div class="card-h"><div><span class="lbl">Como tô hoje</span><h3 style="margin-top:6px;font-size:20px">Conta como tu tá</h3></div>' + (c ? '' : '<span class="chip warn"><i class="dot"></i>Pendente</span>') + '</div>' +
+  const scale = (key, labels) => '<div class="scale few" role="radiogroup" aria-label="' + (key === 'mood' ? 'Humor' : 'Energia') + '">' + labels.map((l, i) => '<button type="button" class="sc' + (draft[key] === i + 1 ? ' on' : '') + '" role="radio" aria-checked="' + (draft[key] === i + 1) + '" data-k="' + key + '" data-v="' + (i + 1) + '" title="' + l + '">' + (i + 1) + '</button>').join('') + '</div>';
+  return '<details class="card" id="ciCard"' + (x.editCheckin ? ' open' : '') + '>' +
+    '<summary><span class="lbl">' + ic('heart') + ' Check-in de hoje</span><strong>Como tu tá hoje?</strong><span class="ci-action">' + ic('upRight') + '</span></summary>' +
     '<div class="ci"><div class="ci-r"><span class="ci-l">Humor</span>' + scale('mood', MOOD) + '<span class="ci-h" id="ciMoodL">' + (draft.mood ? MOOD[draft.mood - 1] : '1 péssimo · 5 ótimo') + '</span></div>' +
     '<div class="ci-r"><span class="ci-l">Energia</span>' + scale('energy', ENERGY) + '<span class="ci-h" id="ciEnL">' + (draft.energy ? ENERGY[draft.energy - 1] : '1 zerado · 5 cheio') + '</span></div>' +
     '<button type="button" class="tog' + (draft.pain ? ' on' : '') + '" id="ciPain" role="switch" aria-checked="' + draft.pain + '"><span class="knob"></span><span>Tô sentindo alguma dor</span></button>' +
     '<label class="field"><span class="lbl">Quer contar mais? (opcional)</span><textarea class="in" id="ciNote" rows="2" placeholder="Ex.: essa semana tô meio mal, treinei menos">' + esc(draft.note) + '</textarea></label>' +
-    '<button class="btn" id="ciSave" type="button">Salvar check-in</button></div></section>';
+    '<button class="btn pri" id="ciSave" type="button">Salvar check-in</button></div></details>';
 };
 AL.bindCheckin = () => {
   const e = $('#ciEdit'); if (e) e.onclick = () => { x.editCheckin = true; rerender(null); };
   const card = $('#ciCard'); if (!card) return;
+  card.ontoggle = () => { if (card.open) card.parentElement.scrollLeft = 0; };
   card.querySelectorAll('.sc').forEach(b => b.onclick = () => {
     draft[b.dataset.k] = +b.dataset.v;
     b.parentElement.querySelectorAll('.sc').forEach(s => { s.classList.toggle('on', s === b); s.setAttribute('aria-checked', s === b); });
@@ -216,9 +218,17 @@ x.startTick = () => {
   clearInterval(tick);
   const el = $('#sessClock'); if (!el || !x.session) return;
   const upd = () => {
+    if (!x.session || !el.isConnected) return clearInterval(tick);
     const s = (Date.now() - new Date(x.session.started_at)) / 1000;
     if (s > MAX_OK_S) { el.textContent = 'aberto há muito tempo'; el.classList.add('stale'); const w = $('#sessWarn'); if (w) w.hidden = false; }
-    else { el.textContent = clock(s); const mi = $('#cMin'); if (mi && !mi.dataset.touched && x.kind === 'cardio') mi.value = Math.max(1, Math.round(s / 60)); }
+    else {
+      el.textContent = clock(s);
+      const mi = $('#cMin');
+      if (mi && !x.cardio.manual && x.kind === 'cardio') {
+        mi.value = Math.max(1, Math.round(s / 60));
+        x.cardio.minutes = mi.value;
+      }
+    }
   };
   upd(); tick = setInterval(upd, 1000);
 };
@@ -226,17 +236,18 @@ x.startTick = () => {
 /* ===== tipo de treino (musculação x cardio) ===== */
 const MODS = ['Esteira', 'Bike', 'Elíptico', 'Corrida', 'Caminhada', 'Natação', 'Remo', 'Outro'];
 x.cardio = { modality: '', minutes: '', distance: '' };
-AL.kindSwitch = () => '<div class="seg rise" style="--k:4" role="tablist" aria-label="Tipo de treino"><button role="tab" class="' + (x.kind === 'strength' ? 'on' : '') + '" data-kind="strength" aria-selected="' + (x.kind === 'strength') + '">Musculação</button><button role="tab" class="' + (x.kind === 'cardio' ? 'on' : '') + '" data-kind="cardio" aria-selected="' + (x.kind === 'cardio') + '">Cardio</button></div>';
+AL.kindSwitch = () => '<div class="seg" role="tablist" aria-label="Tipo de treino"><button role="tab" class="' + (x.kind === 'strength' ? 'on' : '') + '" data-kind="strength" aria-selected="' + (x.kind === 'strength') + '">Musculação</button><button role="tab" class="' + (x.kind === 'cardio' ? 'on' : '') + '" data-kind="cardio" aria-selected="' + (x.kind === 'cardio') + '">Cardio</button></div>';
 AL.cardioCard = () => {
   const c = x.cardio;
-  return '<section class="card feat rise" style="--k:5" id="cardioCard"><div class="card-h"><div><span class="lbl">Cardio</span><h3 style="margin-top:6px;font-size:20px">O que tu fez hoje?</h3></div></div>' +
+  return '<section class="card feat" id="cardioCard"><div class="card-h"><div><span class="lbl">Cardio</span><h3 style="margin-top:6px;font-size:20px">Qual foi o cardio de hoje?</h3></div></div>' +
     '<div class="opts" role="radiogroup" aria-label="Modalidade">' + MODS.map(m => '<button type="button" class="opt' + (c.modality === m ? ' on' : '') + '" role="radio" aria-checked="' + (c.modality === m) + '" data-m="' + m + '">' + m + '</button>').join('') + '</div>' +
     '<div class="two"><label class="field"><span class="lbl">Minutos</span><input class="in" id="cMin" inputmode="numeric" placeholder="30" value="' + esc(c.minutes) + '"></label><label class="field"><span class="lbl">Distância (opcional)</span><div class="mt-in"><input id="cKm" inputmode="decimal" placeholder="5,0" value="' + esc(c.distance) + '"><span>km</span></div></label></div></section>';
 };
 AL.bindKind = () => {
   document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (x.session) return toast('Finaliza o treino atual antes de trocar o tipo.'); x.kind = b.dataset.kind; AL.rerenderTrain(); });
   document.querySelectorAll('#cardioCard .opt').forEach(b => b.onclick = () => { x.cardio.modality = b.dataset.m; document.querySelectorAll('#cardioCard .opt').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', o === b); }); });
-  const mi = $('#cMin'); if (mi) mi.oninput = () => { x.cardio.minutes = mi.value; mi.dataset.touched = '1'; };
+  const mi = $('#cMin');
+  if (mi) mi.oninput = () => { x.cardio.minutes = mi.value; x.cardio.manual = true; mi.dataset.touched = '1'; };
   const km = $('#cKm'); if (km) km.oninput = () => { x.cardio.distance = km.value; };
 };
 
@@ -252,19 +263,35 @@ function history() {
 x.hist = () => (x._h = history());
 AL.lastUsed = name => { const h = (x._h || x.hist()).get(name); return h && h.last ? h : null; };
 AL.isPR = (name, load) => { const h = (x._h || x.hist()).get(name), kg = num(load); return !!(h && kg != null && kg > h.max); };
-AL.lastLine = name => { const h = AL.lastUsed(name); return h ? 'Última vez: ' + fmt(h.last.kg) + ' kg' + (h.last.reps ? ' × ' + h.last.reps : '') + (h.n > 1 ? ' · recorde ' + fmt(h.max) + ' kg' : '') : ''; };
+AL.lastLine = name => { const h = AL.lastUsed(name); return h ? 'Última vez · ' + fmt(h.last.kg) + ' kg' + (h.last.reps ? ' × ' + h.last.reps : '') + (h.n > 1 ? ' · Recorde ' + fmt(h.max) + ' kg' : '') : ''; };
 
-let restT, restEnd = 0;
-x.rest = (sec, name) => {
-  clearInterval(restT); restEnd = Date.now() + sec * 1000;
-  let el = $('#rest'); if (!el) { el = document.createElement('div'); el.id = 'rest'; el.className = 'rest'; document.body.appendChild(el); }
-  const draw = () => {
-    const left = Math.ceil((restEnd - Date.now()) / 1000);
-    if (left <= 0) { clearInterval(restT); el.innerHTML = '<span class="rest-t">Descanso acabou</span><button class="rest-x" aria-label="Fechar">' + ic('x') + '</button>'; try { navigator.vibrate && navigator.vibrate([180, 80, 180]); } catch {} el.querySelector('button').onclick = () => el.remove(); setTimeout(() => el.remove(), 6000); return; }
-    el.innerHTML = '<span class="lbl">Descanso</span><span class="num rest-n">' + clock(left) + '</span><button class="rest-x" aria-label="Cancelar descanso">' + ic('x') + '</button>';
-    el.querySelector('button').onclick = () => { clearInterval(restT); el.remove(); };
-  };
-  draw(); restT = setInterval(draw, 250);
+let restT, dismissRest;
+x.rest = sec => {
+  clearInterval(restT);
+  clearTimeout(dismissRest);
+  $('#rest')?.remove();
+  const end = Date.now() + sec * 1000;
+  const el = document.createElement('div');
+  el.id = 'rest';
+  el.className = 'rest';
+  el.innerHTML = '<span class="lbl">Descanso</span><span class="num rest-n" role="timer"></span>' +
+    '<button class="rest-x" aria-label="Cancelar descanso">' + ic('x') + '</button>';
+  document.body.appendChild(el);
+  const close = $('button', el), time = $('.rest-n', el);
+  close.onclick = () => { clearInterval(restT); clearTimeout(dismissRest); el.remove(); };
+  function draw() {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left > 0) { time.textContent = clock(left); return; }
+    clearInterval(restT);
+    el.classList.add('done');
+    $('.lbl', el).textContent = 'Descanso acabou';
+    time.remove();
+    close.setAttribute('aria-label', 'Fechar');
+    try { navigator.vibrate?.([180, 80, 180]); } catch {}
+    dismissRest = setTimeout(() => el.remove(), 6000);
+  }
+  restT = setInterval(draw, 250);
+  draw();
 };
 
 function rerender(sel, fn, bind) {
