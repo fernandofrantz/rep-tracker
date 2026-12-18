@@ -35,6 +35,10 @@ function open(i, file) {
   const close = () => { ifr.remove(); document.body.classList.remove('cam-on'); };
   ifr.onload = () => {
     const w = ifr.contentWindow;
+    const theme = w.document.createElement('link');
+    theme.rel = 'stylesheet';
+    theme.href = '/aluno/captura-embed.css';
+    w.document.head.appendChild(theme);
     w.camTarget = () => ({ ex: key });
     w.onCameraClosed = close;
     w.onCameraSets = sets => {
@@ -59,11 +63,14 @@ function sheet(i) {
   const { day } = AL.ctx(), e = day && day.exercises[i]; if (!e) return;
   const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'camSheet';
   sh.innerHTML = '<div class="box" role="dialog" aria-modal="true"><h2>' + esc(e.name) + '</h2>' +
-    '<p>Apoia o celular com o corpo inteiro no quadro. A câmera conta as repetições e separa as séries; no fim tu confere e põe a carga.</p>' +
-    '<div class="cam-acts"><button type="button" class="btn pri full" id="camLive">Abrir câmera</button>' +
+    '<p>Apoia o celular e deixa o corpo inteiro no quadro.</p>' +
+    '<p class="mut">A câmera conta as repetições. No fim, tu confere as séries e a carga.</p>' +
+    '<div class="cam-acts"><button type="button" class="btn pri full" id="camLive">Abrir câmera ↗</button>' +
     '<label class="btn full" id="camVidL">Analisar um vídeo<input type="file" accept="video/*" id="camFile" hidden></label></div></div>';
   document.body.appendChild(sh);
-  const shut = () => { sh.classList.add('out'); setTimeout(() => sh.remove(), 280); };
+  const onKey = ev => { if (ev.key === 'Escape') shut(); };
+  const shut = () => { document.removeEventListener('keydown', onKey); sh.classList.add('out'); setTimeout(() => sh.remove(), 280); };
+  document.addEventListener('keydown', onKey);
   sh.onclick = ev => { if (ev.target === sh) shut(); };
   $('#camLive', sh).onclick = () => { sh.remove(); open(i); };
   $('#camFile', sh).onchange = ev => { const f = ev.target.files[0]; if (!f) return; sh.remove(); open(i, f); };

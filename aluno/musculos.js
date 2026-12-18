@@ -17,13 +17,18 @@ const BODY = {
     ['gluteos', 'M78 190 C70 204 72 222 85 228 C95 230 99 222 99 212 L99 192 Z'], ['posteriores', 'M75 230 C68 254 70 278 76 296 C82 300 90 300 95 294 C99 272 99 248 97 230 C90 232 82 232 75 230 Z'],
     ['panturrilhas', 'M75 304 C66 322 68 346 76 362 C82 366 90 364 93 356 C97 338 95 320 90 304 C85 308 80 308 75 304 Z'], ['', 'M77 364 L89 364 L89 381 L77 381 Z'], ['', 'M77 383 C74 392 76 400 84 402 L92 402 C94 394 92 386 89 383 Z']]
 };
-function bodyMap(ms, max, low = []) {
-  const shape = ([m, d]) => {
-    const lv = m && ms[m] ? .3 + .7 * Math.min(1, ms[m] / max) : 0;
-    const st = m ? (lv ? `fill:var(--acc);fill-opacity:${lv.toFixed(2)};stroke:var(--acc)` : low.includes(m) ? 'fill:var(--panel2);stroke:var(--carb);stroke-dasharray:3 2' : 'fill:var(--panel2);stroke:var(--faint)') : 'fill:var(--line);stroke:none';
-    return `<path d="${d}" style="${st}" stroke-width="1"${m ? ` data-m="${m}"` : ''}/>`;
+function bodyMap(ms, max) {
+  const paint = m => {
+    const ratio = (ms[m] || 0) / max;
+    if (!ratio) return 'class="unlogged" fill="var(--cream)" stroke="var(--ink)" stroke-opacity=".25"';
+    if (ratio < .3) return 'class="low" fill="var(--sun)" fill-opacity=".4" stroke="var(--coral)" stroke-dasharray="3 2"';
+    if (ratio >= 1) return 'class="reached" fill="var(--mint)" stroke="var(--ink)"';
+    return `class="training" fill="var(--blue)" fill-opacity="${ratio.toFixed(2)}" stroke="var(--blue)"`;
   };
-  const fig = (list, ox) => { const half = list.map(shape).join(''); return `<g transform="translate(${ox} 0)"><ellipse cx="100" cy="33" rx="16" ry="20" style="fill:var(--line)"/><path d="M92 50 h16 l2 16 h-20 Z" style="fill:var(--line)"/>${half}<g transform="translate(200 0) scale(-1 1)">${half}</g></g>` };
+  const shape = ([m, d]) => m
+    ? `<path d="${d}" data-m="${m}" ${paint(m)}/>`
+    : `<path d="${d}" class="structure"/>`;
+  const fig = (list, ox) => { const half = list.map(shape).join(''); return `<g transform="translate(${ox} 0)"><ellipse cx="100" cy="33" rx="16" ry="20" class="structure"/><path d="M92 50 h16 l2 16 h-20 Z" class="structure"/>${half}<g transform="translate(200 0) scale(-1 1)">${half}</g></g>` };
   return `<svg viewBox="0 0 420 426" class="bodymap" role="img" aria-label="Mapa dos músculos treinados">${fig(BODY.front, 0)}${fig(BODY.back, 220)}
     <text x="100" y="422" text-anchor="middle" style="fill:var(--mut);font-size:13px;font-weight:650;letter-spacing:.08em">FRENTE</text><text x="320" y="422" text-anchor="middle" style="fill:var(--mut);font-size:13px;font-weight:650;letter-spacing:.08em">COSTAS</text></svg>`;
 }
@@ -79,8 +84,9 @@ AL.corpoCard = me => {
     const low = MUSCLES.filter(([m]) => (ms[m] || 0) < tgt * .3).map(x => x[0]);
     const lows = MUSCLES.filter(([m]) => low.includes(m)).map(x => x[1]);
     body = '<div class="tabs mini" role="tablist">' + [7, 30].map(d => '<button class="tab" data-cd="' + d + '" aria-selected="' + (days === d) + '">' + d + ' dias</button>').join('') + '</div>' +
-      bodyMap(ms, tgt, low) +
-      '<div class="musc-list">' + MUSCLES.map(([m, l]) => '<div class="musc"><span>' + l + '</span><b class="num">' + fmt(ms[m] || 0) + '</b><i style="width:' + Math.min(100, (ms[m] || 0) / mx * 100).toFixed(0) + '%"></i></div>').join('') + '</div>' +
+      bodyMap(ms, tgt) +
+      '<div class="lg"><span><i class="unlogged"></i>sem registro</span><span><i class="low"></i>abaixo de 30%</span><span><i class="fr"></i>em progresso</span><span><i class="met"></i>referência atingida</span></div>' +
+      '<div class="musc-list">' + MUSCLES.map(([m, l]) => '<div class="musc"><span>' + l + '</span><b class="num">' + fmt(ms[m] || 0) + '</b><i class="' + (ms[m] >= tgt ? 'met' : ms[m] < tgt * .3 ? 'cd' : 'fr') + '" style="width:' + Math.min(100, (ms[m] || 0) / mx * 100).toFixed(0) + '%"></i></div>').join('') + '</div>' +
       '<p class="plan-notes">Séries por grupo (exercício auxiliar conta meia). Referência: umas ' + tgt + ' séries ' + (days === 7 ? 'por semana' : 'por mês') + ' pra cada grupo.' +
       (lows.length && lows.length < MUSCLES.length ? ' Pouco treinado: <b>' + esc(lows.join(', ')) + '</b>.' : '') + '</p>';
   } else {
