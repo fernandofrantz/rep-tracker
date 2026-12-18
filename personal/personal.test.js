@@ -194,3 +194,56 @@ test('anamnese enviada e aguardando resposta aparece no Resumo e na aba Anamnese
   assert.equal(anamneseSource({ source: 'csv' }).label, 'Importada do Google Forms');
   assert.equal(anamneseSource({ source: 'manual' }).label, 'Preenchida por você');
 });
+
+const { libPreview, exSummary, intercalateExercises, removeIntercalated, isIntercalated } = require('./personal.js');
+
+test('prévia da biblioteca abre ao focar a busca e filtra ao digitar', () => {
+  const lib = Array.from({ length: 14 }, (_, i) => ({ name: 'Exercício ' + i, grupo: i % 2 ? 'Peito' : 'Costas' }));
+  const pv = libPreview(lib, '');
+  assert.equal(pv.hits.length, 10);
+  assert.equal(pv.custom, false);
+  assert.equal(libPreview(lib, 'peito').hits.length, 6);
+  assert.ok(libPreview(lib, 'peito').hits.every(x => x.grupo === 'Peito'));
+  assert.equal(libPreview(lib, 'Bicicleta').custom, true);
+  assert.match(personalSrc, /q\.onfocus = show; q\.onclick = show;/);
+  assert.match(personalSrc, /q\.oninput = show;/);
+  assert.match(personalSrc, /_dxCloseRes/);
+});
+
+test('cartões de exercício recolhidos preservam séries, reps, carga e observação', () => {
+  assert.equal(exSummary({ sets: 3, reps: '10', load: '20 kg' }), '3×10 · 20 kg');
+  assert.equal(exSummary({ sets: 1, reps: '2 min' }), '1×2 min');
+  // recolhido: sem inputs; expandido: inputs com data-k
+  assert.match(personalSrc, /open \? '<div class="dx-body">/);
+  assert.match(personalSrc, /class="dx-row' \+ \(open \? ' open' : ' collapsed'\)/);
+  assert.match(personalSrc, /dx-collapse/);
+  // syncDays ignora linhas recolhidas (sem inputs) e mantém os valores no objeto
+  assert.match(personalSrc, /const e = days\[\+x\.dataset\.d\]\?\.exercises\[\+x\.dataset\.x\]; if \(e\)/);
+  // exercício novo abre expandido; flags internas não vão pro servidor
+  assert.match(personalSrc, /_open: true/);
+  assert.match(personalSrc, /exercises\.map\(\(\{ _open, _inter, \.\.\.e \}\) => e\)/);
+});
+
+test('intercalar exercício depois de cada exercício e remover intercalados', () => {
+  const base = [{ name: 'A' }, { name: 'B' }, { name: 'C' }];
+  const bike = { name: 'Bicicleta', sets: 1, reps: '2 min' };
+  const r1 = intercalateExercises(base, bike);
+  assert.deepEqual(r1.list.map(e => e.name), ['A', 'Bicicleta', 'B', 'Bicicleta', 'C', 'Bicicleta']);
+  assert.equal(r1.added, 3);
+  assert.equal(r1.list[1].reps, '2 min');
+  // clicar de novo não duplica
+  const r2 = intercalateExercises(r1.list, bike);
+  assert.equal(r2.added, 0);
+  assert.equal(r2.list.length, 6);
+  // remover (na sessão, pela marca interna)
+  assert.deepEqual(removeIntercalated(r1.list, 'Bicicleta').map(e => e.name), ['A', 'B', 'C']);
+  // depois de salvar/recarregar a marca some: detecta pelo padrão
+  const reloaded = r1.list.map(({ _inter, ...e }) => e);
+  assert.equal(isIntercalated(reloaded, 'bicicleta'), true);
+  assert.deepEqual(removeIntercalated(reloaded, 'Bicicleta').map(e => e.name), ['A', 'B', 'C']);
+  assert.deepEqual(removeIntercalated(base, 'Bicicleta').map(e => e.name), ['A', 'B', 'C']);
+  assert.deepEqual(intercalateExercises([], bike).list, []);
+  assert.match(personalSrc, /id="interApply">Aplicar intercalado/);
+  assert.match(personalSrc, /id="interRemove">Remover intercalados/);
+  assert.match(personalSrc, /<option value="all">Todos os dias<\/option>/);
+});

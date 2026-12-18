@@ -6,7 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 if (typeof document === 'undefined') {
-  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays, trainedCount, adherence, metricTile, statusSentence, homeActions, anamnesePendingText, storyText, anamneseSource, alunoLink, tplList, planSaveTarget };
+  module.exports = { separarHash, destinoNotificacao, pendenciasAnamnese, dayExercises, dxMove, bindDays, trainedCount, adherence, metricTile, statusSentence, homeActions, anamnesePendingText, storyText, anamneseSource, alunoLink, tplList, planSaveTarget, libPreview, exSummary, intercalateExercises, removeIntercalated, isIntercalated };
   return;
 }
 const IS_ALUNO = document.body.classList.contains('aluno');
@@ -1358,17 +1358,62 @@ function dxMove(e, i, j, step, disabled) {
     (step < 0 ? 'Subir ' : 'Descer ') + esc(e.name) + '"' + (disabled ? ' disabled' : '') + '>' + (step < 0 ? '↑' : '↓') + '</button>';
 }
 const dxIn = (e, i, j, k, ph, w) => '<input class="dx-' + k + '" data-k="' + k + '" data-d="' + i + '" data-x="' + j + '"' + (k === 'sets' ? ' type="number" min="0" max="20" inputmode="numeric"' : ' maxlength="20"') + ' value="' + esc(e[k] || '') + '" placeholder="' + ph + '" aria-label="' + w + ' de ' + esc(e.name) + '">';
+/* prévia da biblioteca: sem busca mostra os primeiros; com busca filtra por nome/grupo */
+function libPreview(list, query, limit = 10) {
+  const n = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const raw = String(query || '').trim(), v = n(raw);
+  const all = Array.isArray(list) ? list : [];
+  const hits = (v ? all.filter(x => n(x.name + ' ' + (x.grupo || '')).includes(v)) : all).slice(0, v ? 6 : limit);
+  return { raw, hits, custom: !!v && !hits.some(x => n(x.name) === v) };
+}
+function libHitsHtml(pv) {
+  return (pv.raw ? '' : '<p class="small faint dx-res-h" style="margin:0">Sugestões da biblioteca · digite pra filtrar</p>') +
+    pv.hits.map(x => '<button type="button" class="dx-hit" data-n="' + esc(x.name) + '"><b>' + esc(x.name) + '</b><span class="small mut">' + esc(x.grupo || '') + '</span></button>').join('') +
+    (pv.custom ? '<button type="button" class="dx-hit" data-n="' + esc(pv.raw) + '"><b>Adicionar “' + esc(pv.raw) + '”</b><span class="small mut">fora da biblioteca</span></button>' : '') +
+    (!pv.hits.length && !pv.custom ? '<p class="small faint" style="margin:0">Nenhum exercício na biblioteca.</p>' : '');
+}
+/* resumo compacto do cartão recolhido: "3×10 · 20 kg" */
+function exSummary(e) {
+  const sr = e.sets && e.reps ? e.sets + '×' + e.reps : e.sets ? e.sets + ' séries' : e.reps ? String(e.reps) : '';
+  return [sr, e.load].filter(Boolean).join(' · ');
+}
+function sameEx(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
+/* intercala: [A, B, C] + X => [A, X, B, X, C, X]; não duplica se já estiver intercalado */
+function isIntercalated(list, name) {
+  if (!name || list.length < 2 || list.length % 2) return false;
+  return list.every((e, i) => i % 2 ? sameEx(e.name, name) : !sameEx(e.name, name));
+}
+function intercalateExercises(list, x) {
+  if (!list.length || isIntercalated(list, x.name) || list.some(e => e._inter && sameEx(e.name, x.name))) return { list, added: 0 };
+  const out = [];
+  for (const e of list) { out.push(e); out.push({ name: x.name, sets: +x.sets || 0, reps: x.reps || '', load: x.load || '', notes: x.notes || '', _inter: true }); }
+  return { list: out, added: list.length };
+}
+function removeIntercalated(list, name) {
+  if (list.some(e => e._inter)) return list.filter(e => !(e._inter && (!name || sameEx(e.name, name))));
+  if (isIntercalated(list, name)) return list.filter((_, i) => i % 2 === 0);
+  return list;
+}
 function daysHtml(days) {
   return days.map((d, i) => '<div class="tpl-day"><label class="field"><span class="lbl">Dia ' + (i + 1) + '</span><input id="dn' + i + '" value="' + esc(d.name) + '" placeholder="Nome do dia (ex.: Push)" maxlength="40"></label>' +
-    '<div class="dx-list">' + (d.exercises.length ? d.exercises.map((e, j) => '<div class="dx-row"><div class="dx-head"><b>' + esc(e.name) + '</b>' +
-      dxMove(e, i, j, -1, j === 0) + dxMove(e, i, j, 1, j === d.exercises.length - 1) +
-      '<button type="button" class="dx-del" data-d="' + i + '" data-x="' + j + '" aria-label="Tirar ' + esc(e.name) + '">×</button></div><span class="dx-f">' + dxIn(e, i, j, 'sets', 'séries', 'Séries') + '<span class="faint">×</span>' + dxIn(e, i, j, 'reps', 'reps', 'Repetições') + dxIn(e, i, j, 'load', 'carga', 'Carga') +
-      '</span><label class="field"><span class="lbl">Observação · opcional</span><textarea class="dx-notes" rows="2" data-k="notes" data-d="' + i + '" data-x="' + j + '" placeholder="Ex.: Se doer o ombro, me avisa que eu troco">' + esc(e.notes) + '</textarea></label></div>').join('') : '<p class="small faint" style="margin:0">Nenhum exercício ainda.</p>') + '</div>' +
+    '<div class="dx-list">' + (d.exercises.length ? d.exercises.map((e, j) => {
+      const open = !!e._open, sum = exSummary(e);
+      const tools = dxMove(e, i, j, -1, j === 0) + dxMove(e, i, j, 1, j === d.exercises.length - 1) +
+        '<button type="button" class="dx-del" data-d="' + i + '" data-x="' + j + '" aria-label="Tirar ' + esc(e.name) + '">×</button>' +
+        '<button type="button" class="dx-toggle" data-d="' + i + '" data-x="' + j + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Recolher ' : 'Expandir ') + esc(e.name) + '">' + ic('chev') + '</button>';
+      const head = '<div class="dx-head"><button type="button" class="dx-sum" data-d="' + i + '" data-x="' + j + '" aria-expanded="' + open + '"><b>' + esc(e.name) + '</b>' +
+        (e._inter ? '<span class="chip acc dx-inter">intercalado</span>' : '') + (sum ? '<span class="chip dx-pill">' + esc(sum) + '</span>' : '') +
+        (e.notes ? '<span class="dx-note-ic" title="Tem observação" aria-label="Tem observação">' + ic('note') + '</span>' : '') + '</button>' + tools + '</div>';
+      const body = open ? '<div class="dx-body"><span class="dx-f">' + dxIn(e, i, j, 'sets', 'séries', 'Séries') + '<span class="faint">×</span>' + dxIn(e, i, j, 'reps', 'reps', 'Repetições') + dxIn(e, i, j, 'load', 'carga', 'Carga') +
+        '</span><label class="field"><span class="lbl">Observação · opcional</span><textarea class="dx-notes" rows="2" data-k="notes" data-d="' + i + '" data-x="' + j + '" placeholder="Ex.: Se doer o ombro, me avisa que eu troco">' + esc(e.notes || '') + '</textarea></label>' +
+        '<button type="button" class="btn sm ghost dx-collapse" data-d="' + i + '" data-x="' + j + '">Recolher</button></div>' : '';
+      return '<div class="dx-row' + (open ? ' open' : ' collapsed') + (e._inter ? ' inter' : '') + '" data-d="' + i + '" data-x="' + j + '">' + head + body + '</div>';
+    }).join('') : '<p class="small faint" style="margin:0">Nenhum exercício ainda.</p>') + '</div>' +
     '<label class="search">' + ic('search') + '<input class="dx-q" data-d="' + i + '" type="search" autocomplete="off" placeholder="Adicionar da biblioteca…" aria-label="Adicionar exercício no dia ' + (i + 1) + '"></label><div class="dx-res" data-d="' + i + '" hidden></div></div>').join('');
 }
 function syncDays(root, days) {
   days.forEach((d, i) => { const n = $('#dn' + i, root); if (n) { if (n.value !== d.name) d.touched = true; d.name = n.value; } });
-  $$('.dx-row [data-k]', root).forEach(x => { const e = days[+x.dataset.d].exercises[+x.dataset.x]; e[x.dataset.k] = x.dataset.k === 'sets' ? (+x.value || 0) : x.value.trim(); });
+  $$('.dx-row [data-k]', root).forEach(x => { const e = days[+x.dataset.d]?.exercises[+x.dataset.x]; if (e) e[x.dataset.k] = x.dataset.k === 'sets' ? (+x.value || 0) : x.value.trim(); });
 }
 function bindDays(root, days, rerender) {
   $$('.dx-move', root).forEach(b => b.onclick = () => {
@@ -1380,18 +1425,84 @@ function bindDays(root, days, rerender) {
     (moves.find(m => m.dataset.step === b.dataset.step) || moves[0])?.focus();
   });
   $$('.dx-del', root).forEach(b => b.onclick = () => { syncDays(root, days); days[+b.dataset.d].exercises.splice(+b.dataset.x, 1); rerender(); });
+  const setOpen = (d, x, open) => { days.forEach(dd => dd.exercises.forEach(e => { e._open = false; })); if (open) days[d].exercises[x]._open = true; };
+  const toggle = b => { syncDays(root, days); const d = +b.dataset.d, x = +b.dataset.x; setOpen(d, x, !days[d].exercises[x]._open); rerender(); };
+  $$('.dx-sum, .dx-toggle', root).forEach(b => b.onclick = () => toggle(b));
+  $$('.dx-collapse', root).forEach(b => b.onclick = () => { syncDays(root, days); days[+b.dataset.d].exercises[+b.dataset.x]._open = false; rerender(); });
+  // clicar fora do cartão aberto recolhe (sem perder o que foi digitado)
+  if (typeof root.addEventListener === 'function') {
+  if (root._dxOutside) root.removeEventListener('pointerdown', root._dxOutside);
+  root._dxOutside = ev => {
+    const openRow = $('.dx-row.open', root); if (!openRow || openRow.contains(ev.target)) return;
+    if (ev.target.closest('.dx-sum, .dx-toggle, .dx-move, .dx-del')) return;
+    syncDays(root, days); days.forEach(dd => dd.exercises.forEach(e => { e._open = false; }));
+    setTimeout(() => rerender(), 0);
+  };
+  root.addEventListener('pointerdown', root._dxOutside);
   $$('.dx-q', root).forEach(q => {
     const i = +q.dataset.d, res = $('.dx-res[data-d="' + i + '"]', root);
-    q.oninput = async () => {
-      const raw = q.value.trim(), v = norm(raw); if (!v) { res.hidden = true; return; }
-      const hits = (await libList()).filter(x => norm(x.name + ' ' + (x.grupo || '')).includes(v)).slice(0, 6);
-      if (q.value.trim() !== raw) return;
-      res.innerHTML = hits.map(x => '<button type="button" class="dx-hit" data-n="' + esc(x.name) + '"><b>' + esc(x.name) + '</b><span class="small mut">' + esc(x.grupo || '') + '</span></button>').join('') +
-        (hits.some(x => norm(x.name) === v) ? '' : '<button type="button" class="dx-hit" data-n="' + esc(raw) + '"><b>Adicionar “' + esc(raw) + '”</b><span class="small mut">fora da biblioteca</span></button>');
+    const show = async () => {
+      const pv = libPreview(await libList(), q.value);
+      if (document.activeElement !== q && q.value.trim() !== pv.raw) return;
+      res.innerHTML = libHitsHtml(pv);
       res.hidden = false;
-      $$('.dx-hit', res).forEach(h => h.onclick = () => { syncDays(root, days); days[i].exercises.push({ name: h.dataset.n, sets: 3, reps: '10', load: '' }); rerender(i); });
+      $$('.dx-hit', res).forEach(h => h.onclick = () => {
+        syncDays(root, days); res.hidden = true; q.value = '';
+        setOpen(i, 0, false);
+        days[i].exercises.push({ name: h.dataset.n, sets: 3, reps: '10', load: '', notes: '', _open: true });
+        rerender(i);
+      });
     };
+    q.onfocus = show; q.onclick = show;
+    q.oninput = show;
+    q.onkeydown = ev => { if (ev.key === 'Escape') res.hidden = true; };
   });
+  if (root._dxCloseRes) root.removeEventListener('pointerdown', root._dxCloseRes);
+  root._dxCloseRes = ev => { if (!ev.target.closest('.dx-q, .dx-res')) $$('.dx-res', root).forEach(r => { r.hidden = true; }); };
+  root.addEventListener('pointerdown', root._dxCloseRes);
+  }
+}
+
+/* intercalar exercício (ex.: Bicicleta entre todos os exercícios) */
+function interHtml(days) {
+  return '<details class="inter-box" id="interBox"><summary>' + ic('history') + '<span>Intercalar exercício entre os treinos</span>' + ic('chev') + '</summary>' +
+    '<div class="inter-body"><p class="small mut" style="margin:0">Ex.: Bicicleta entre todos os exercícios. Entra depois de cada exercício do dia.</p>' +
+    '<label class="field inter-name"><span class="lbl">Exercício</span><input id="interName" autocomplete="off" maxlength="80" placeholder="Ex.: Bicicleta" value="Bicicleta"></label><div class="dx-res" id="interRes" hidden></div>' +
+    '<div class="row2"><label class="field"><span class="lbl">Séries</span><input id="interSets" type="number" min="0" max="20" inputmode="numeric" value="1"></label>' +
+    '<label class="field"><span class="lbl">Reps / tempo</span><input id="interReps" maxlength="20" value="2 min"></label></div>' +
+    '<label class="field"><span class="lbl">Aplicar em</span><select id="interDay"><option value="all">Todos os dias</option>' + days.map((d, i) => '<option value="' + i + '">Dia ' + (i + 1) + (d.name ? ' · ' + esc(d.name) + '</option>' : '</option>')).join('') + '</select></label>' +
+    '<div class="btnrow"><button type="button" class="btn sm pri" id="interApply">Aplicar intercalado</button><button type="button" class="btn sm ghost" id="interRemove">Remover intercalados</button></div>' +
+    '<p class="small" id="interMsg" role="status" hidden></p></div></details>';
+}
+function bindInter(root, days, rerender) {
+  const name = $('#interName', root), res = $('#interRes', root); if (!name) return;
+  const show = async () => {
+    const pv = libPreview(await libList(), name.value, 8);
+    res.innerHTML = pv.hits.map(x => '<button type="button" class="dx-hit" data-n="' + esc(x.name) + '"><b>' + esc(x.name) + '</b><span class="small mut">' + esc(x.grupo || '') + '</span></button>').join('');
+    res.hidden = !pv.hits.length;
+    $$('.dx-hit', res).forEach(h => h.onclick = () => { name.value = h.dataset.n; res.hidden = true; });
+  };
+  name.onfocus = show; name.onclick = show; name.oninput = show;
+  name.onblur = () => setTimeout(() => { res.hidden = true; }, 150);
+  const targets = () => { const v = $('#interDay', root).value; return v === 'all' ? days : [days[+v]].filter(Boolean); };
+  const msg = t => { const m = $('#interMsg', root); m.textContent = t; m.hidden = false; };
+  $('#interApply', root).onclick = () => {
+    syncDays(root, days);
+    const x = { name: name.value.trim(), sets: +$('#interSets', root).value || 0, reps: $('#interReps', root).value.trim() };
+    if (!x.name) return msg('Escolha o exercício pra intercalar.');
+    let added = 0, skipped = 0;
+    for (const d of targets()) { const r = intercalateExercises(d.exercises, x); d.exercises = r.list; added += r.added; if (!r.added) skipped++; }
+    rerender();
+    msg(added ? '“' + x.name + '” intercalado em ' + plural(added, 'exercício', 'exercícios') + '.' : skipped ? '“' + x.name + '” já está intercalado (ou o dia está vazio).' : 'Nenhum dia pra aplicar.');
+  };
+  $('#interRemove', root).onclick = () => {
+    syncDays(root, days);
+    const nm = name.value.trim();
+    let removed = 0;
+    for (const d of targets()) { const before = d.exercises.length; d.exercises = removeIntercalated(d.exercises, nm); removed += before - d.exercises.length; }
+    rerender();
+    msg(removed ? plural(removed, 'exercício intercalado removido', 'exercícios intercalados removidos') + '.' : 'Nenhum intercalado encontrado' + (nm ? ' de “' + nm + '”' : '') + '.');
+  };
 }
 
 /* mesmo formulário para o modelo (Meus treinos) e para a ficha do aluno (ficha = true) */
@@ -1407,6 +1518,9 @@ function tplForm(t, done, ficha, studentId) {
   if (isNew) fit();
   const render = (root, focus) => {
     $('#tplDays', root).innerHTML = daysHtml(st.days); bindDays(root, st.days, i => render(root, i));
+    const sel = $('#interDay', root);
+    if (sel) { const cur = sel.value; sel.innerHTML = '<option value="all">Todos os dias</option>' + st.days.map((d, i) => '<option value="' + i + '">Dia ' + (i + 1) + (d.name ? ' · ' + esc(d.name) : '') + '</option>').join(''); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; }
+    bindInter(root, st.days, () => render(root));
     if (focus != null) { const q = $('.dx-q[data-d="' + focus + '"]', root); if (q) q.focus(); }
   };
   const freqs = (ficha ? [0] : []).concat([2, 3, 4, 5, 6]), splits = (ficha ? [['', 'Sem divisão']] : []).concat(SPLITS);
@@ -1415,7 +1529,7 @@ function tplForm(t, done, ficha, studentId) {
     '<label class="field"><span class="lbl">Nome</span><input id="tTitle" maxlength="80" placeholder="Ex.: Hipertrofia ABC" value="' + esc(t ? t.title : '') + '"></label>' +
     '<div class="row2"><label class="field"><span class="lbl">Treinos por semana</span><select id="tFreq">' + freqs.map(n => '<option value="' + n + '"' + (n === st.freq ? ' selected' : '') + '>' + (n ? n + 'x' : 'Sem definir') + '</option>').join('') + '</select></label>' +
     '<label class="field"><span class="lbl">Divisão</span><select id="tSplit">' + splits.map(s => '<option value="' + esc(s[0]) + '"' + (s[0] === st.split ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('') + '</select></label></div>' +
-    '<div id="tplDays" class="tpl-days-edit"></div>' +
+    interHtml(st.days) + '<div id="tplDays" class="tpl-days-edit"></div>' +
     '<label class="field"><span class="lbl">Observações <span class="opt">· opcional</span></span><textarea id="tNotes" rows="2">' + esc(t ? t.notes : '') + '</textarea></label>' +
     '<p class="err" id="tErr" hidden></p><button class="btn pri full" type="submit">Salvar ' + what + '</button>' + (isNew || ficha ? '' : '<button class="btn ghost full" type="button" id="tDel">Apagar modelo</button>') + '</form>',
     root => {
@@ -1426,7 +1540,7 @@ function tplForm(t, done, ficha, studentId) {
         ev.preventDefault(); syncDays(root, st.days); const err = $('#tErr', root); err.hidden = true; const b = ev.target.querySelector('[type=submit]');
         const title = $('#tTitle', root).value.trim(); if (!title) return showErr(err, new Error('Dê um nome ao ' + what + '.'));
         const body = { title, notes: $('#tNotes', root).value, frequency: +$('#tFreq', root).value, split: $('#tSplit', root).value,
-          days: st.days.map(d => ({ name: d.name.trim(), exercises: d.exercises })) };
+          days: st.days.map(d => ({ name: d.name.trim(), exercises: d.exercises.map(({ _open, _inter, ...e }) => e) })) };
         busy(b, true);
         const target = planSaveTarget(ficha, t, studentId);
         try { await api(target.path, { method: target.method, body }); tplCache = null; closeSheet(); if (!(ficha && isNew)) toast(ficha ? 'Ficha salva' : 'Modelo salvo'); done && done(); }

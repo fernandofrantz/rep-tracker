@@ -40,3 +40,29 @@
 .fex small{display:block;margin-top:4px;font-weight:400;white-space:pre-wrap}
 #tDel{color:var(--ink);border-color:var(--coral)}
 #tDel:hover{background:var(--coral)}
+/* editor: cartões de exercício recolhíveis, prévia da biblioteca e intercalado */
+.dx-row.collapsed{padding:8px 0 8px;gap:0}
+.dx-row .dx-head{gap:4px}
+.dx-sum{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.dx-sum b{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.dx-pill{padding:3px 9px;font-size:12px;background:var(--cream)}
+.dx-inter{padding:3px 9px;font-size:11px}
+.dx-note-ic{display:inline-grid;place-items:center;color:var(--blue)}
+.dx-note-ic .ico{width:15px;height:15px}
+.dx-toggle{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--cream);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:transform .25s var(--spring)}
+.dx-toggle .ico{width:16px;height:16px;transform:rotate(90deg);transition:transform .25s var(--spring)}
+.dx-row.open .dx-toggle .ico{transform:rotate(-90deg)}
+.dx-row.collapsed .dx-move,.dx-row.collapsed .dx-del,.dx-row.collapsed .dx-toggle{width:34px;height:34px;font-size:17px}
+.dx-body{display:grid;gap:10px;justify-items:start}
+.dx-body .dx-f,.dx-body .field{width:100%}
+.dx-row.inter{opacity:.92}
+.dx-res-h{padding:2px 4px}
+.inter-box{border:1px solid var(--line);border-radius:24px;background:var(--white);padding:4px 16px}
+.inter-box summary{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;font-weight:700;list-style:none}
+.inter-box summary::-webkit-details-marker{display:none}
+.inter-box summary span{flex:1}
+.inter-box summary .ico{width:18px;height:18px}
+.inter-box summary .ico:last-child{transform:rotate(90deg);transition:transform .25s var(--spring)}
+.inter-box[open] summary .ico:last-child{transform:rotate(-90deg)}
+.inter-body{display:grid;gap:10px;padding:4px 0 14px}
+.inter-body .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
