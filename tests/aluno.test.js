@@ -68,7 +68,7 @@ test('séries por músculo e recordes saem dos treinos registrados', () => {
 const alunoDir = path.join(__dirname, '..', 'aluno');
 const source = file => readFileSync(path.join(alunoDir, file), 'utf8');
 
-test('paleta e fontes locais do sobe ↗ no app e na captura', () => {
+test('paleta e fontes locais do Open Health no app e na captura', () => {
   const colors = { blue: '#2B2EFF', cream: '#FFF4E4', surface: '#FFFFFF', coral: '#FF5B3A', mint: '#A6F4CF', sun: '#FFD84D', ink: '#0D0D12' };
   for (const file of ['aluno.css', 'captura-embed.css']) {
     const css = source(file);
@@ -82,10 +82,10 @@ test('paleta e fontes locais do sobe ↗ no app e na captura', () => {
   }
 });
 
-test('entrada do aluno tem tema Cobalto, título sobe ↗ e preloads locais', () => {
+test('entrada do aluno tem tema Cobalto, título Open Health e preloads locais', () => {
   const html = source('index.html');
   assert.match(html, /<meta name="theme-color" content="#2B2EFF">/);
-  assert.match(html, /<title>[^<]*sobe ↗[^<]*<\/title>/);
+  assert.match(html, /<title>[^<]*Open Health[^<]*<\/title>/);
   for (const font of ['unbounded', 'inter-tight']) {
     const url = 'assets/fonts/' + font + '.woff2';
     assert.ok(html.includes('rel="preload" href="' + url + '" as="font"'));

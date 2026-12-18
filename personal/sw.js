@@ -3,7 +3,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
-  const title = d.titulo || d.title || 'sobe ↗';
+  const title = d.titulo || d.title || 'Open Health';
   e.waitUntil(self.registration.showNotification(title, { body: d.texto || d.body || d.mensagem || '', icon: '/personal/icon-sobe.svg', badge: '/personal/icon-sobe.svg', tag: d.id ? 'n' + d.id : undefined, data: { url: d.url || (d.student_id ? '/personal/#/aluno/' + d.student_id : '/personal/') } }));
 });
 function caminhoInterno(url) {

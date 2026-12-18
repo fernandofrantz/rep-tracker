@@ -25,6 +25,17 @@ test('respeita o alvo do servidor e resolve notificações antigas', () => {
   assert.equal(destinoNotificacao({ kind: 'outro' }), '#/');
 });
 
+test('push sem título usa Open Health', async () => {
+  const eventos = {};
+  const self = {
+    addEventListener: (tipo, fn) => { eventos[tipo] = fn; },
+    registration: { showNotification: async titulo => titulo }
+  };
+  runInNewContext(readFileSync(__dirname + '/sw.js', 'utf8'), { self, URL });
+  const titulo = await new Promise(resolve => eventos.push({ waitUntil: resolve }));
+  assert.equal(titulo, 'Open Health');
+});
+
 test('o clique no push só abre caminhos internos do personal', async () => {
   const eventos = {};
   const self = {

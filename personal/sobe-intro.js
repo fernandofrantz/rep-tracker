@@ -7,7 +7,7 @@
   const splash = `<div class="s-splash"><div class="trail"></div>
     <div class="arrow">${svg('M12 20V5M5 11.5L12 4.5l7 7')}</div>
     <div class="flood"></div>
-    <div class="word"><b>sobe<i>${svg('M7 17L17 7M8 7h9v9')}</i></b><p>teus alunos, pra cima.</p></div>
+    <div class="word"><b>Open Health<i>${svg('M7 17L17 7M8 7h9v9')}</i></b><p>teus alunos, pra cima.</p></div>
     ${skip}</div>`;
 
   function slides({ total, trained, urgentSample: sample }) {
@@ -34,7 +34,7 @@
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    root.setAttribute('aria-label', 'Boas-vindas ao sobe');
+    root.setAttribute('aria-label', 'Boas-vindas ao Open Health');
     root.innerHTML = splash;
     root.showModal();
 

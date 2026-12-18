@@ -72,7 +72,7 @@ input::placeholder,textarea::placeholder{color:var(--faint)}
 /* Navegação */
 .shell{max-width:1000px;margin:auto;padding:0 18px calc(48px + var(--sb))}
 .top{display:flex;align-items:center;gap:10px;position:relative;z-index:5;padding:calc(12px + var(--st)) 18px 12px;margin:0 -18px;background:var(--cream)}
-.brand{display:inline-flex;align-items:center;gap:6px;font:800 24px/1 var(--disp);letter-spacing:-.06em;text-decoration:none;color:var(--ink)}
+.brand{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:800 clamp(16px,9vw - 12px,24px)/1 var(--disp);letter-spacing:-.06em;text-decoration:none;color:var(--ink)}
 .brand-mark{width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;background:var(--blue);color:var(--cream);flex:none;letter-spacing:0;font:800 21px/1 var(--sans)}
 .brand-mark:empty::after{content:"";width:50%;height:50%;background:currentColor;clip-path:polygon(0 79%,58% 21%,10% 21%,10% 0,100% 0,100% 90%,79% 90%,79% 42%,21% 100%)}
 .brand-mark svg{width:80%;height:80%}
@@ -127,7 +127,7 @@ body:has(.sheet:not([hidden]),.sobe-intro[open]){overflow:hidden}
 #sobeIntro .arrow svg{width:100%;height:100%}
 #sobeIntro .trail{position:absolute;left:50%;top:50%;width:14px;margin-left:-7px;height:0;border-radius:7px;background:linear-gradient(var(--blue),#2b2eff00);animation:trail 1.5s var(--out) both}
 #sobeIntro .word{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--cream);opacity:0;animation:wordIn .8s var(--spring) 1.55s forwards}
-#sobeIntro .word b{font-family:var(--disp);font-weight:800;font-size:min(19vw,76px);letter-spacing:-.06em;display:flex;align-items:center;gap:6px}
+#sobeIntro .word b{font-family:var(--disp);font-weight:800;font-size:min(10vw,76px);white-space:nowrap;letter-spacing:-.06em;display:flex;align-items:center;gap:6px}
 #sobeIntro .word b i{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--cream);color:var(--blue);margin-left:4px}
 #sobeIntro .word b i svg{width:26px;height:26px}
 #sobeIntro .word p{margin-top:18px;font-size:16px;opacity:.75}

@@ -186,7 +186,7 @@ function vError(e) {
 
 /* ---------- topo ---------- */
 function topbar(left) {
-  return '<header class="top">' + (left || '<a href="#/" class="brand" style="color:inherit;text-decoration:none">sobe<span class="brand-mark">↗</span></a>') +
+  return '<header class="top">' + (left || '<a href="#/" class="brand" style="color:inherit;text-decoration:none">Open Health<span class="brand-mark" aria-hidden="true">↗</span></a>') +
     '<nav class="topnav"><a href="#/"' + (/^#\/?$|^#\/aluno|^$/.test(location.hash) ? ' aria-current="page"' : '') + '>Alunos</a><a href="#/treinos"' + (location.hash === '#/treinos' ? ' aria-current="page"' : '') + '>Meus treinos</a><a href="#/biblioteca"' + (location.hash === '#/biblioteca' ? ' aria-current="page"' : '') + '>Biblioteca</a><a href="#/anamnese"' + (location.hash === '#/anamnese' ? ' aria-current="page"' : '') + '>Anamnese</a></nav><button class="iconbtn bell" id="bellBtn" aria-label="Notificações">' + ic('bell') + '<span class="badge" id="bellBadge"' + (notif.unread ? '' : ' hidden') + '>' + (notif.unread > 9 ? '9+' : notif.unread) + '</span></button><div class="menu"><button class="ava" id="meBtn" aria-label="Sua conta" style="--c:var(--cream);color:var(--ink)">' + esc(initials(me && (me.name || me.email))) + '</button></div></header>';
 }
 function bindTop() {
@@ -205,7 +205,7 @@ function bindTop() {
 function vAuth(mode) {
   const sign = mode === 'signup';
   app.innerHTML = '<section class="auth"><div class="auth-card">' +
-    '<div class="brand rise">sobe<span class="brand-mark">↗</span></div>' +
+    '<div class="brand rise">Open Health<span class="brand-mark" aria-hidden="true">↗</span></div>' +
     '<div class="rise" style="--k:1"><h1 class="auth-title">' + (sign ? 'Tua turma, <em>pra cima.</em>' : 'Bom te ver <em>de novo.</em>') + '</h1>' +
     '<p class="mut lead" style="margin-top:12px">' + (sign ? 'Treinos, check-ins e anamnese num lugar só.' : 'Veja quem treinou esta semana e quem precisa de você.') + '</p></div>' +
     '<div class="seg rise" style="--k:2;--i:' + (sign ? 1 : 0) + '" role="group" aria-label="Modo"><button type="button" data-m="login" aria-pressed="' + !sign + '">Entrar</button><button type="button" data-m="signup" aria-pressed="' + sign + '">Criar conta</button></div>' +
@@ -238,7 +238,7 @@ async function vOnboarding(first) {
   try { me = { ...me, ...(await api('/me')) }; localStorage.setItem(ME, JSON.stringify(me)); } catch {}
   if (my !== navId) return;
   app.innerHTML = '<div class="shell">' + (first ? '' : topbar()) + '<div class="narrow">' +
-    (first ? '<div class="top" style="border:0"><span class="brand">sobe<span class="brand-mark">↗</span></span></div><div class="page-h rise"><div class="steps"><i class="on"></i><i class="on"></i></div><span class="lbl">Passo 2 de 2 · seu perfil</span><h1 style="margin-top:10px">Como você quer <em>aparecer?</em></h1><p>É assim que seus alunos vão ver você no convite.</p></div>'
+    (first ? '<div class="top" style="border:0"><span class="brand">Open Health<span class="brand-mark" aria-hidden="true">↗</span></span></div><div class="page-h rise"><div class="steps"><i class="on"></i><i class="on"></i></div><span class="lbl">Passo 2 de 2 · seu perfil</span><h1 style="margin-top:10px">Como você quer <em>aparecer?</em></h1><p>É assim que seus alunos vão ver você no convite.</p></div>'
       : '<a class="back" href="#/">' + ic('back') + 'Alunos</a><div class="page-h rise"><h1>Seu perfil</h1><p>É assim que a turma vê você no convite.</p></div>') +
     '<form id="meForm" class="form rise" style="--k:1" novalidate>' +
     '<label class="field"><span class="lbl">Nome</span><input id="mName" required autocomplete="name" placeholder="Como você quer ser chamado" value="' + esc(me && me.name) + '"></label>' +

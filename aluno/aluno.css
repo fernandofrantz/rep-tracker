@@ -161,7 +161,7 @@ input::placeholder,textarea::placeholder { color:var(--mut) }
   margin-inline:calc(-1 * var(--edge)); padding:calc(var(--st) + 20px) 24px 24px;
   background:var(--blue); color:var(--cream); border-radius:0 0 var(--r-hero) var(--r-hero)
 }
-.brand { display:inline-flex; align-items:center; gap:.12em; font:800 40px/1 var(--disp); letter-spacing:-.06em; margin-right:auto }
+.brand { display:inline-flex; align-items:center; gap:.12em; white-space:nowrap; font:800 clamp(18px,10vw - 12px,34px)/1 var(--disp); letter-spacing:-.06em; margin-right:auto }
 .mark { background:var(--cream); color:var(--blue); width:.7em; height:.7em; animation:ascend .6s var(--out) }
 .mark .ico { width:72%; height:72%; stroke-width:3 }
 .ava { width:36px; height:36px; font-size:14px; font-weight:700; background:var(--cream); color:var(--blue) }
@@ -176,7 +176,7 @@ input::placeholder,textarea::placeholder { color:var(--mut) }
 .sky .zero { background:rgb(255 244 228 / 24%) }
 .hero small { display:block; text-align:center; font-size:12px }
 .login .hero { padding-block:calc(36px + var(--st)) 32px; animation:flood .65s var(--out) }
-.login .brand { font-size:clamp(46px,16vw,76px) }
+.login .brand { font-size:min(10vw,52px) }
 .login h1 { margin:32px 0 10px; max-width:10ch }
 .lead { max-width:34ch }
 #lf,.ci,.qs,.swap-form,.cam-acts { display:grid; gap:16px }

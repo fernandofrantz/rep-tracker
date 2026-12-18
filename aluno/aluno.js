@@ -1,4 +1,4 @@
-/* App do aluno — sobe ↗. Vanilla, sem build. Fala com /api/v1/student/*. */
+/* App do aluno — Open Health. Vanilla, sem build. Fala com /api/v1/student/*. */
 (() => {
 'use strict';
 const TK = 'rt_aluno_token';
@@ -48,7 +48,7 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 function brandHtml() {
-  return '<span class="brand" aria-label="sobe ↗">sobe<span class="mark">' + ic('upRight') + '</span></span>';
+  return '<span class="brand" aria-label="Open Health">Open Health<span class="mark">' + ic('upRight') + '</span></span>';
 }
 
 function animateCounts(root = document) {
@@ -78,7 +78,7 @@ function previewGrid() {
 }
 
 function viewLogin(err) {
-  document.title = 'Entrar · sobe ↗';
+  document.title = 'Entrar · Open Health';
   const q = new URLSearchParams(location.search);
   app.innerHTML = '<section class="login"><header class="hero">' + brandHtml() +
     '<h1>Teu treino, pra cima.</h1>' +
@@ -235,7 +235,7 @@ function heroHtml(me, days) {
     <div class="top">${brandHtml()}<span class="ava" title="${esc(name)}">${esc(initials(name))}</span>
       <button class="iconbtn" id="out" aria-label="Sair">${ic('out')}</button></div>
     <h1>Bora, ${esc(first(name))}.</h1>
-    <p>${me.trainer?.name ? 'com ' + esc(me.trainer.name) : 'sobe ↗'}</p>
+    <p>${me.trainer?.name ? 'com ' + esc(me.trainer.name) : 'Open Health'}</p>
     <div class="headline"><span class="sr">${n}</span><span aria-hidden="true" data-count="${n}">${n}</span>
       <span>${n === 1 ? 'treino' : 'treinos'} nos<br>últimos 7 dias</span></div>
     ${bars ? '<div class="sky">' + bars + '</div><small>Registros por dia</small>' : ''}
@@ -268,7 +268,7 @@ function render() {
   const me = state.me, days = me.activity?.days || [], events = me.activity?.events || [];
   const plan = me.active_plan?.days?.length ? me.active_plan : null;
   const suggested = plan ? nextDayIndex(plan, events) : -1;
-  document.title = 'Meu treino · sobe ↗';
+  document.title = 'Meu treino · Open Health';
   window.AL.ex?.hist?.();
   app.innerHTML = '<div class="wrap">' + heroHtml(me, days) + insightsHtml() +
     '<div id="train">' + trainHtml(plan, suggested) + '</div>' + activityHtml(days, events, me.student) +
